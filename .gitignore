@@ -1,0 +1,9 @@
+build/
+build-*/
+tests/vendor/
+tests/node-compat/report-*.json
+*.o
+*.a
+*.so
+*.node
+.DS_Store
