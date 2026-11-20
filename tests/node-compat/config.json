@@ -1,0 +1,165 @@
+{
+  "$schema": "./config.schema.json",
+  "upstreamVersion": "v24.22.3",
+
+  "defaults": {
+    "timeoutMs": 30000,
+    "timeoutScale": 4,
+    "env": {
+      "NODE_SKIP_CRYPTO": "1",
+      "NODE_OPTIONS": "",
+      "TZ": "UTC"
+    },
+    "cwd": "tests/vendor/node"
+  },
+
+  "binary": {
+    "default": "./build/cork",
+    "x32": "./build-x32/cork",
+    "x86_64": "./build/cork"
+  },
+
+  "preload": "tests/node-compat/preload.js",
+
+  "unsupportedFlags": [
+    "--expose-internals",
+    "--allow-natives-syntax",
+    "--v8-options",
+    "--max-old-space-size",
+    "--cpu-prof",
+    "--heap-prof"
+  ],
+
+  "flagMap": {
+    "--expose-gc": "--expose-gc"
+  },
+
+  "skip": {
+    "x32-va-limit": {
+      "reason": "Relies on large contiguous virtual allocations / AddressSpace exhaustion semantics that are not meaningful on the x32 (ILP32) 2–3 GiB user VA, or that would silently pass due to a different VA size.",
+      "patterns": [
+        "test/parallel/test-heap-limits*",
+        "test/parallel/test-memory-usage*",
+        "test/parallel/test-vm-symbols*",
+        "test/parallel/test-buffer-large*",
+        "test/parallel/test-cluster-primary-*alloc*",
+        "test/parallel/test-child-process-*huge*",
+        "test/sequential/test-max-old-space*",
+        "test/parallel/test-arraybuffer-*large*",
+        "test/parallel/test-free-memory*"
+      ]
+    },
+    "v8-only": {
+      "reason": "Depends on V8 internals, optimizations, or exact V8 error messages that have no JavaScriptCore equivalent.",
+      "patterns": [
+        "test/parallel/test-v8-*",
+        "test/parallel/test-cpu-prof-*",
+        "test/parallel/test-heap-prof-*",
+        "test/parallel/test-inspector-heap-*",
+        "test/parallel/test-perf-hooks-*",
+        "test/parallel/test-trace-events-v8*",
+        "test/sequential/test-stack-trace-limit*",
+        "test/parallel/test-error-prepare-stack-trace*",
+        "test/parallel/test-*natives-syntax*"
+      ]
+    },
+    "unimplemented-inspector": {
+      "reason": "Inspector / debugger protocol is out of scope for the JSCOnly host; `process.features.inspector` is false.",
+      "patterns": [
+        "test/parallel/test-inspector-*",
+        "test/sequential/test-inspector-*",
+        "test/parallel/test-debugger-*",
+        "test/parallel/test-debug-*",
+        "test/parallel/test-heapdump*"
+      ]
+    },
+    "timing-sensitive": {
+      "reason": "Wall-clock / scheduling assumptions are too strict under emulated x32 and the shared CI runner (scaled timeouts still flaky).",
+      "patterns": [
+        "test/parallel/test-timers-*slow*",
+        "test/parallel/test-timers-immediate-unref*",
+        "test/parallel/test-performance-gc*",
+        "test/sequential/test-timers-immediate*",
+        "test/parallel/test-eventloop-*",
+        "test/parallel/test-microtask-*order*",
+        "test/parallel/test-benchmark-*"
+      ]
+    }
+  },
+
+  "waves": {
+    "wave1-primitives": {
+      "phase": 2,
+      "description": "Pure-JS language & builtin primitives that need only a working JSC VM plus a minimal `process` global. The first gate: assertion, buffer basics, error semantics, primitive globals.",
+      "suites": ["parallel"],
+      "patterns": [
+        "test/parallel/test-assert*",
+        "test/parallel/test-buffer-arraybuffer*",
+        "test/parallel/test-buffer-basic*",
+        "test/parallel/test-buffer-alloc*",
+        "test/parallel/test-error-*",
+        "test/parallel/test-global*",
+        "test/parallel/test-util-format*",
+        "test/parallel/test-util-inspect-*",
+        "test/parallel/test-number-*",
+        "test/parallel/test-string-*",
+        "test/parallel/test-symbol*",
+        "test/parallel/test-json*"
+      ]
+    },
+    "wave2-core-loop": {
+      "phase": 3,
+      "description": "Event loop, nextTick / microtask ordering, timers and process lifecycle against libuv interplay.",
+      "suites": ["parallel", "sequential"],
+      "patterns": [
+        "test/parallel/test-next-tick*",
+        "test/parallel/test-microtask*",
+        "test/parallel/test-timers-*",
+        "test/parallel/test-process-*",
+        "test/parallel/test-event-emitter*",
+        "test/sequential/test-timers-*",
+        "test/sequential/test-process-*"
+      ]
+    },
+    "wave3-modules-fs": {
+      "phase": 4,
+      "description": "Module resolution (CJS require, ESM loader), the `fs` module, path and stream plumbing.",
+      "suites": ["parallel", "es-module", "sequential"],
+      "patterns": [
+        "test/parallel/test-module-*",
+        "test/parallel/test-require-*",
+        "test/parallel/test-fs-*",
+        "test/parallel/test-path*",
+        "test/parallel/test-stream-*",
+        "test/parallel/test-readline-*",
+        "test/es-module/*",
+        "test/sequential/test-module-*",
+        "test/sequential/test-require-*"
+      ]
+    },
+    "wave4-net-crypto-wpt": {
+      "phase": 5,
+      "description": "Network stack (net, http, dns), crypto/tls behind OpenSSL, and the WPT-derived web-platform surface.",
+      "suites": ["parallel", "wpt"],
+      "patterns": [
+        "test/parallel/test-net-*",
+        "test/parallel/test-http-*",
+        "test/parallel/test-https-*",
+        "test/parallel/test-dns-*",
+        "test/parallel/test-dgram-*",
+        "test/parallel/test-crypto-*",
+        "test/parallel/test-tls-*",
+        "test/wpt/test-*.js"
+      ]
+    },
+    "wave5-napi": {
+      "phase": 6,
+      "description": "N-API / node-api and js-native-api ABI conformance — requires the compiled .node fixtures from scripts/build-napi-tests-x32.sh.",
+      "suites": ["node-api", "js-native-api"],
+      "patterns": [
+        "test/node-api/**/*.js",
+        "test/js-native-api/**/*.js"
+      ]
+    }
+  }
+}

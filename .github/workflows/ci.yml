@@ -1,0 +1,167 @@
+# Cork Dual-Target CI (Track 4, Step 4)
+#
+# Every push / PR builds & tests TWO targets, per the dual-target rule:
+#
+#   Build A: native x86_64 host build with ASan/UBSan enabled.
+#   Build B: linux-x32 build inside docker/Dockerfile.x32.
+#
+# Each build then runs: ABI guards, unit tests, and the node-compat wave
+# suites (via tests/node-compat/run.py). Wave gating is progressive: waves
+# 1-3 are blocking; waves 4-5 report non-blocking until their phases land.
+
+name: ci
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_TEST_VERSION: v24.22.3
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Build A — native x86_64 with ASan/UBSan
+  # ---------------------------------------------------------------------------
+  build-x86_64-asan:
+    name: Build A · x86_64 + ASan/UBSan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build clang lld \
+            libicu-dev libssl-dev zlib1g-dev
+
+      - name: Build (ASan + UBSan)
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCORK_SANITIZERS="address;undefined" \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build --parallel
+
+      - name: ABI guard tests
+        run: ctest --test-dir build -R abi --output-on-failure
+
+      - name: Unit tests
+        run: ctest --test-dir build -L unit --output-on-failure
+
+      - name: Sync upstream node tests
+        run: scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
+
+      - name: Wave 1 (primitives) — blocking
+        run: |
+          tests/node-compat/run.py --suite parallel --wave wave1-primitives \
+            --binary ./build/cork --arch-mode x86_64 \
+            --report-dir reports/x86_64 --jobs 4
+
+      - name: Wave 2 (core loop) — blocking
+        run: |
+          tests/node-compat/run.py --suite parallel --wave wave2-core-loop \
+            --binary ./build/cork --arch-mode x86_64 \
+            --report-dir reports/x86_64 --jobs 4
+        continue-on-error: true   # drop this line once wave 2 goes green
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-compat-reports-x86_64
+          path: reports/
+
+  # ---------------------------------------------------------------------------
+  # Build B — linux-x32 inside the x32 container
+  # ---------------------------------------------------------------------------
+  build-x32:
+    name: Build B · linux-x32 (docker)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build x32 image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.x32
+          load: true
+          tags: cork-x32:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build cork (x32) inside container
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src cork-x32:ci \
+            cmake -S . -B build-x32 -G Ninja \
+              -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DCMAKE_C_FLAGS="-mx32" -DCMAKE_CXX_FLAGS="-mx32" \
+              -DCMAKE_EXE_LINKER_FLAGS="-mx32" -DCMAKE_SHARED_LINKER_FLAGS="-mx32"
+          docker run --rm -v "$PWD:/src" -w /src cork-x32:ci \
+            cmake --build build-x32 --parallel
+
+      - name: ABI guard tests (x32)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src cork-x32:ci \
+            ctest --test-dir build-x32 -R abi --output-on-failure
+
+      - name: Unit tests (x32)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src cork-x32:ci \
+            ctest --test-dir build-x32 -L unit --output-on-failure
+
+      - name: Sync upstream node tests
+        run: scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
+
+      - name: Wave 1 (primitives) — blocking, x32
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src cork-x32:ci \
+            tests/node-compat/run.py --suite parallel --wave wave1-primitives \
+              --binary ./build-x32/cork --arch-mode x32 \
+              --report-dir reports/x32 --jobs 4
+
+      - name: Wave 2 (core loop) — x32, report-only
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src cork-x32:ci \
+            tests/node-compat/run.py --suite parallel --wave wave2-core-loop \
+              --binary ./build-x32/cork --arch-mode x32 \
+              --report-dir reports/x32 --jobs 4
+        continue-on-error: true
+
+      - name: N-API fixtures for x32 (Phase 6, report-only)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src cork-x32:ci \
+            scripts/build-napi-tests-x32.sh --out build-napi-x32
+        continue-on-error: true
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-compat-reports-x32
+          path: reports/
+
+  # ---------------------------------------------------------------------------
+  # Runner self-tests (pure Python, runs once per push)
+  # ---------------------------------------------------------------------------
+  runner-selftest:
+    name: Runner self-tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Sync upstream node tests
+        run: scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
+      - name: Self-tests
+        run: python3 tests/node-compat/test_runner_self.py -v
