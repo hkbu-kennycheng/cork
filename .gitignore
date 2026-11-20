@@ -7,3 +7,9 @@ tests/node-compat/report-*.json
 *.so
 *.node
 .DS_Store
+
+# Downloaded / built dependency sources (pinned via deps/*.pin)
+deps/libuv/
+deps/libuv-*/
+deps/.cache/
+deps/*.tar.gz
