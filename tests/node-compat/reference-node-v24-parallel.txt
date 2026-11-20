@@ -1,6 +1,9 @@
-# Cork node-compat baseline — suite: parallel — upstream v24.22.3
+# Reference snapshot (NOT a Cork baseline) — Wave 1 on system node v24.14.0,
+# upstream nodejs/node v24.22.3. Informational only: shows what a conforming
+# runtime achieves for this selection. The committed baseline that CI diffs
+# against is baseline-parallel.txt, generated from real Cork runs via
+# `run.py --suite parallel --wave wave1-primitives --update-baseline`.
 # Format: <STATUS> <test-path>   (STATUS in PASS/FAIL/SKIP/TIMEOUT/ERROR)
-# Regenerate with: tests/node-compat/run.py --suite parallel --update-baseline
 PASS    test/parallel/test-assert-async.js
 PASS    test/parallel/test-assert-calltracker-calls.js
 PASS    test/parallel/test-assert-calltracker-getCalls.js

@@ -292,5 +292,44 @@ class SystemNodeWave1Tests(unittest.TestCase):
                                     f"unexpectedly low pass rate on real node: {report['summary']}")
 
 
+class CommittedBaselinePolicyTests(unittest.TestCase):
+    """Guard: committed baseline-<suite>.txt files must come from real Cork
+    runs, never from a system-node snapshot.
+
+    Rationale: diffing early Cork CI against a node-produced baseline produces
+    false "PASS -> FAIL" regressions. The node snapshot is kept as a *reference*
+    (reference-*.txt) and must never masquerade as the baseline.
+    """
+
+    def test_no_baseline_generated_from_node_snapshot(self):
+        offenders = []
+        for candidate in HERE.glob("baseline-*.txt"):
+            text = candidate.read_text(encoding="utf-8")
+            head = "\n".join(text.splitlines()[:6])
+            if "Reference snapshot" in head:
+                offenders.append(candidate.name)
+            # A reference snapshot is dominated by PASS lines; a fresh Cork
+            # baseline will not pass 90%+ of Wave 1 on day one.
+            body = [ln for ln in text.splitlines() if ln and not ln.startswith("#")]
+            if len(body) > 10:
+                pass_count = sum(1 for ln in body if ln.split(None, 1)[0].upper() == "PASS")
+                if pass_count / len(body) > 0.9:
+                    offenders.append(f"{candidate.name} (node-snapshot shape)")
+        self.assertEqual(
+            offenders, [],
+            f"baseline files look like node snapshots: {offenders}. "
+            "Regenerate from a real Cork run with --update-baseline.",
+        )
+
+    def test_reference_snapshot_kept_separate(self):
+        # The reference snapshot must exist under its reference- prefix.
+        refs = list(HERE.glob("reference-*.txt"))
+        self.assertTrue(any(r.name == "reference-node-v24-parallel.txt" for r in refs),
+                        "expected reference-node-v24-parallel.txt to exist")
+        for ref in refs:
+            self.assertNotIn("baseline-", ref.name,
+                             f"{ref.name} is a reference snapshot, not a baseline")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

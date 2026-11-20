@@ -79,9 +79,12 @@ Branch: `feat/node-compat-harness`
 - Wave 1 against system `node v24.14.0`: 35 executed, 34 PASS, 1 FAIL, 9 rule
   skips → 97.14% (the single failure is a known upstream deep-equality edge
   case unrelated to the harness).
-- Initial `tests/node-compat/baseline-parallel.txt` generated from the Wave 1
-  system-node run via `--update-baseline`, demonstrating the regression/XPASS
-  workflow on real test paths.
+- The Wave 1 system-node result is kept as a *reference snapshot* in
+  `tests/node-compat/reference-node-v24-parallel.txt` (informational only).
+  It is deliberately **not** committed as `baseline-parallel.txt`: a
+  node-produced baseline would make early Cork CI red with false "PASS -> FAIL"
+  regressions. Real baselines are generated from actual Cork runs via
+  `--update-baseline` (guarded by `CommittedBaselinePolicyTests`).
 
 ## Known gaps / follow-ups
 - `--arch-mode` selects the default binary; actual x32 binary paths are
