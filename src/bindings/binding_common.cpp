@@ -190,13 +190,13 @@ std::string EncodedToString(const uint8_t* data, size_t len,
 }
 
 bool GetBackingStore(JSC::JSValue value, uint8_t** data, size_t* length) {
-  // JSArrayBufferView is the JSCell base of all typed arrays; JSArrayBuffer
-  // wraps the RefCounted JSC::ArrayBuffer. dynamicDowncast<T>(JSValue) is
-  // the modern (1-arg) cast.
-  JSC::JSObject* obj = value.getObject();
-  if (!obj) return false;
+  // JSArrayBufferView is the JSCell base of all typed arrays. The backing
+  // ArrayBuffer is RefCounted (not a JSCell): possiblySharedBuffer() covers
+  // both materialized and shared cases; unsharedBuffer() is for callers that
+  // require a non-shared buffer. dynamicDowncast<T>(JSValue) is the modern
+  // (1-arg) cast.
   if (JSC::JSArrayBufferView* view = JSC::dynamicDowncast<JSC::JSArrayBufferView>(value)) {
-    JSC::ArrayBuffer* buffer = view->buffer();
+    RefPtr<JSC::ArrayBuffer> buffer = view->possiblySharedBuffer();
     if (!buffer) return false;
     *data = static_cast<uint8_t*>(buffer->data()) + view->byteOffset();
     *length = view->byteLength();
@@ -214,16 +214,18 @@ bool GetBackingStore(JSC::JSValue value, uint8_t** data, size_t* length) {
 
 void* PinBuffer(JSC::JSValue value) {
   // ArrayBuffer is RefCounted (NOT a JSCell): Strong<> would not compile.
-  // Heap-allocate a RefPtr to keep the backing store alive across ticks.
+  // buffer->ref() keeps the backing store alive across ticks; UnpinBuffer
+  // releases it. possiblySharedBuffer() handles views whose ArrayBuffer has
+  // not been materialized (fast/wasteful modes) as well as shared ones.
   JSC::JSArrayBufferView* view = JSC::dynamicDowncast<JSC::JSArrayBufferView>(value);
   JSC::ArrayBuffer* buffer = nullptr;
   if (view) {
-    buffer = view->buffer();
+    RefPtr<JSC::ArrayBuffer> b = view->possiblySharedBuffer();
+    if (b) buffer = b.leakRef();
   } else if (JSC::JSArrayBuffer* ab = JSC::dynamicDowncast<JSC::JSArrayBuffer>(value)) {
     buffer = ab->impl();
+    if (buffer) buffer->ref();
   }
-  if (!buffer) return nullptr;
-  buffer->ref();  // RefCounted::ref / deref
   return buffer;
 }
 

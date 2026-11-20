@@ -85,10 +85,12 @@ bool PropBool(JSGlobalObject* global, JSValue opts, const char* name) {
 struct FsRequest {
   uv_fs_t req;
   std::unique_ptr<JSC::Strong<JSC::Unknown>> callback;
-  std::unique_ptr<JSC::Strong<JSC::Unknown>> pin;  // pinned ArrayBuffer
+  std::unique_ptr<JSC::Strong<JSC::Unknown>> pin;  // pinned ArrayBuffer (JS wrapper)
+  void* buffer_pin = nullptr;                      // PinBuffer (ArrayBuffer ref())
   std::string path;
   std::vector<uint8_t> owned_data;                 // writeFile/appendFile snapshot
   uv_file fd = -1;
+  uv_buf_t iov{};  // owned iovec: uv_buf_t must outlive the uv_fs_* call (stack-use-after-return otherwise)
   bool pending_result = false;  // result delivered via FsAfter
 };
 
@@ -107,7 +109,12 @@ void FsAfter(uv_fs_t* req) {
   if (it == g_requests.end()) return;
   FsRequestPtr owned = std::move(it->second);
   g_requests.erase(it);
+  uv_fs_req_cleanup(&owned->req);
   owned->pin.reset();  // async I/O memory rule: release the pin
+  if (owned->buffer_pin) {
+    UnpinBuffer(owned->buffer_pin);
+    owned->buffer_pin = nullptr;
+  }
   if (g_completer) g_completer(std::move(owned));
 }
 
@@ -536,6 +543,7 @@ void StartStat(JSGlobalObject* global, JSC::CallFrame* frame, int type, JSValue 
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
   r->path = path;
   uv_fs_t* req = &r->req;
+  req->data = r.get();
   g_requests.emplace(req, std::move(r));
   if (type == UV_FS_STAT)
     uv_fs_stat(event_loop(), req, path.c_str(), FsAfter);
@@ -558,6 +566,7 @@ EncodedJSValue js_fstat(JSGlobalObject* global, JSC::CallFrame* frame) {
   auto r = std::make_unique<FsRequest>();
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), frame->argument(2));
   uv_fs_t* req = &r->req;
+  req->data = r.get();
   g_requests.emplace(req, std::move(r));
   uv_fs_fstat(event_loop(), req, fd, FsAfter);
   return JSValue::encode(jsUndefined());
@@ -573,6 +582,7 @@ EncodedJSValue StartSimple(JSGlobalObject* global, JSValue callback, StartFn sta
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
   r->path = path;
   uv_fs_t* req = &r->req;
+  req->data = r.get();
   g_requests.emplace(req, std::move(r));
   start(req);
   return JSValue::encode(jsUndefined());
@@ -655,6 +665,7 @@ EncodedJSValue js_readFile(JSGlobalObject* global, JSC::CallFrame* frame) {
   r->path = path;
   uv_fs_t* req = &r->req;
   FsRequest* raw = r.get();
+  req->data = raw;
   g_requests.emplace(req, std::move(r));
   uv_fs_open(event_loop(), req, path.c_str(), UV_FS_O_RDONLY, 0,
              [](uv_fs_t* open_req) {
@@ -721,6 +732,7 @@ EncodedJSValue StartWrite(JSGlobalObject* global, JSC::CallFrame* frame, bool ap
   }
 
   uv_fs_t* req = &r->req;
+  req->data = r.get();
   g_requests.emplace(req, std::move(r));
   int flags = append ? (UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY)
                      : (UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY);
@@ -760,18 +772,24 @@ EncodedJSValue js_read(JSGlobalObject* global, JSC::CallFrame* frame) {
 
   auto r = std::make_unique<FsRequest>();
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
-  r->pin = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), buffer);  // pin
+  // x32 async I/O memory rule: pin the ArrayBuffer backing store across ticks.
+  // PinBuffer uses unsharedBuffer() so a not-yet-materialized view is handled.
+  r->buffer_pin = PinBuffer(buffer);
+  r->pin = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), buffer);
   uint8_t* data = nullptr;
   size_t len = 0;
-  GetBackingStore( buffer, &data, &len);
+  GetBackingStore(buffer, &data, &len);
   if (offset > len) offset = len;
   if (length > len - offset) length = len - offset;
   r->owned_data.clear();
   uv_fs_t* req = &r->req;
-  uv_buf_t buf = uv_buf_init(reinterpret_cast<char*>(data + offset),
-                             static_cast<unsigned int>(length));
+  req->data = r.get();
+  // uv_buf_t must be owned by the request: libuv's threadpool reads
+  // req->bufs asynchronously (stack-use-after-return otherwise).
+  r->iov = uv_buf_init(reinterpret_cast<char*>(data + offset),
+                       static_cast<unsigned int>(length));
   g_requests.emplace(req, std::move(r));
-  uv_fs_read(event_loop(), req, fd, &buf, 1,
+  uv_fs_read(event_loop(), req, fd, &r->iov, 1,
              position >= 0 ? static_cast<int64_t>(position) : -1, FsAfter);
   return JSValue::encode(jsUndefined());
 }
@@ -786,17 +804,22 @@ EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
 
   auto r = std::make_unique<FsRequest>();
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
-  r->pin = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), buffer);  // pin
+  // x32 async I/O memory rule: pin the ArrayBuffer backing store across ticks.
+  r->buffer_pin = PinBuffer(buffer);
+  r->pin = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), buffer);
   uint8_t* data = nullptr;
   size_t len = 0;
-  GetBackingStore( buffer, &data, &len);
+  GetBackingStore(buffer, &data, &len);
   if (offset > len) offset = len;
   if (length > len - offset) length = len - offset;
   uv_fs_t* req = &r->req;
-  uv_buf_t buf = uv_buf_init(reinterpret_cast<char*>(data + offset),
-                             static_cast<unsigned int>(length));
+  req->data = r.get();
+  // uv_buf_t must be owned by the request: libuv's threadpool reads
+  // req->bufs asynchronously (stack-use-after-return otherwise).
+  r->iov = uv_buf_init(reinterpret_cast<char*>(data + offset),
+                       static_cast<unsigned int>(length));
   g_requests.emplace(req, std::move(r));
-  uv_fs_write(event_loop(), req, fd, &buf, 1,
+  uv_fs_write(event_loop(), req, fd, &r->iov, 1,
               position >= 0 ? static_cast<int64_t>(position) : -1, FsAfter);
   return JSValue::encode(jsUndefined());
 }
