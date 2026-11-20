@@ -1,0 +1,11 @@
+# Cork — pinned WebKit source for the x32 JSCOnly build.
+# WebKit is NOT committed to this repo. Fetch with:
+#   scripts/build-jsc-x32.sh --clone
+# which shallow-clones the ref below into deps/webkit/.
+#
+# All x32-specific modifications live as patches in deps/webkit-patches/
+# (applied on top of this commit, in numeric order).
+
+repo: https://github.com/WebKit/WebKit.git
+ref:  refs/tags/webkitgtk-2.54.3
+commit: eb74cd57254e5b9738fbaa5ad13df320a68a7119
