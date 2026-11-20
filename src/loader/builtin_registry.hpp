@@ -42,10 +42,14 @@ struct EmbeddedSource {
 // exports object (e.g. "fs" -> native fs bindings consumed by lib/fs.js).
 // Implementations live in src/bindings/binding_*.cpp and register themselves
 // at startup via RegisterBuiltinBinding().
+//
+// The contract uses the JSC C++ API type (JSC::JSValue) — bindings are written
+// against the C++ API; Track 2's bootstrap adapts to the embedder's JSValue
+// representation at the JS boundary.
 #if defined(CORK_HAS_JSC)
 using BindingProvider =
-    std::function<JSValueRef(JSC::JSGlobalObject* global,
-                             const std::string& name)>;
+    std::function<JSC::JSValue(JSC::JSGlobalObject* global,
+                               const std::string& name)>;
 #endif
 
 class BuiltinRegistry {
