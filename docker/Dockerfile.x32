@@ -1,0 +1,121 @@
+# =============================================================================
+# Cork — Track 1: Reproducible x32 (x86-64 ILP32) build environment
+# =============================================================================
+# Target ABI: __x86_64__ && __ILP32__  (ELF 32-bit, x86-64, x32 psABI)
+#
+# BASE: docker.io/kennycheng/gentoo-stage4:x32-openrc, pinned by digest.
+# (Gentoo stage4 for x86_64-pc-linux-gnux32, gcc 16.2.1, profile
+#  default/linux/amd64/23.0/x32/splitusr, OpenRC, systemd-free.)
+# See https://github.com/hkbu-kennycheng/gentoo-x32-docker for the source.
+#
+# The stage4-openrc image is a full daily-use Gentoo system: it provides
+# gcc/g++ 16.2 (full C++20), cmake, ninja, python3, ruby, perl, bison,
+# flex, gperf, pkg-config, file, git, curl, make, binutils, and the
+# x32 libraries WebKit/JSC needs: ICU 78, zlib, OpenSSL, libxml2, harfbuzz,
+# sqlite. The stage4 Containerfile also sets up the x32-overlay at
+# /var/db/repos/x32-overlay and symlinks its patch tree into
+# /etc/portage/patches, so portage's eapply_user auto-applies the ABI fixes
+# to every package we emerge.
+#
+# The only tool missing from stage4 is gdb, which we build from the stable
+# ::gentoo ebuild (gdb-16.3) with the overlay's ABI patches auto-applied.
+# gdb-16.3 is stable-keyworded; for the x32 profile we add `**` to accept_keywords.
+#
+# WHY NOT DEBIAN PORTS x32?
+# --------------------------
+# The original plan preferred Debian sid/ports x32. We evaluated it
+# (2026-11-20) and rejected it as the primary base: Debian's x32 archive
+# ships NO x32-native C++ toolchain (`gcc-x32-linux-gnu` / g++ equivalents
+# do not exist; Debian's x32 port is bootstrapped by native builders on
+# x32 machines). A reproducible, self-contained Dockerfile that produces a
+# full C++20 (g++ >= 13) x32-native compiler + ICU 78 x32 dev libraries in
+# one image is therefore not achievable via apt alone. Gentoo's x32 project
+# (the user's repo) provides exactly that, fully binhosted.
+#
+# VERIFICATION GATE (run inside the image):
+#   echo 'int main(){return 0;}' | gcc -mx32 -x c - -o /tmp/test_x32
+#   file /tmp/test_x32   # -> ELF 32-bit LSB ... x86-64
+#   /tmp/test_x32        # -> exit 0
+# =============================================================================
+
+FROM docker.io/kennycheng/gentoo-stage4@sha256:cd8147d15076ba12448a65284dacb990ec94c2fb5cc132ae9c697cd6355f5d28
+
+LABEL org.opencontainers.image.title="cork-x32-builder" \
+      org.opencontainers.image.description="Reproducible x32 (ILP32) toolchain for the Cork JSC runtime" \
+      org.opencontainers.image.source="https://github.com/hkbu-kennycheng/gentoo-x32-docker" \
+      cork.abi="x32" \
+      cork.triple="x86_64-unknown-linux-gnux32"
+
+# -----------------------------------------------------------------------------
+# 1. Sync the portage tree (stage4 ships webrsync; we need current ebuilds).
+#    The x32-overlay is already registered by stage4's Containerfile; sync
+#    and pin it to the same commit stage4 was built with (47b302f7), so gdb's
+#    x32 ABI patches (profiles/x32/patches/dev-debug/gdb-16.3/) are applied.
+#    NOTE: overlay sync + git checkout needs its own HOME (overlay sync as
+#    root in a buildah container can leave a stale index lock; use a clean
+#    HOME + --quiet and run the checkout before emerge sees the repo).
+# -----------------------------------------------------------------------------
+ARG X32_OVERLAY_COMMIT=47b302f75472d6615204cfcb61ecbde8def39d6c
+RUN set -eux; \
+    export HOME=/root; \
+    emerge --sync -q >/dev/null; \
+    emerge --sync x32-overlay -q >/dev/null; \
+    rm -f /var/db/repos/x32-overlay/.git/index.lock; \
+    git -C /var/db/repos/x32-overlay checkout --force "${X32_OVERLAY_COMMIT}"; \
+    git -C /var/db/repos/x32-overlay rev-parse HEAD; \
+    test -d /var/db/repos/x32-overlay/profiles/x32/patches/dev-debug/gdb-16.3
+
+# -----------------------------------------------------------------------------
+# 2. Build gdb (stable ::gentoo ebuild) with the overlay's ABI patches.
+#    - gdb-16.3 is a stable release; the overlay carries its x32 patches.
+#    - The overlay's x32 patch tree is already symlinked to /etc/portage/
+#      patches by stage4's Containerfile, so portage's eapply_user applies
+#      profiles/x32/patches/dev-debug/gdb-16.3/*.patch during the build.
+#    - USE=-python: minimal gdb, no in-gdb Python scripting (we don't need
+#      it, and it avoids the x32 python-stdlib dependency chain).
+# -----------------------------------------------------------------------------
+RUN set -eux; \
+    printf 'dev-debug/gdb **\n' > /etc/portage/package.accept_keywords/cork-gdb; \
+    printf 'dev-debug/gdb -python -mpx -nls -server -source -test -vanilla\n' \
+      > /etc/portage/package.use/cork-gdb; \
+    # Stable ebuild; deps (expat, ncurses, readline, mpfr) already in stage4 world.
+    emerge -q --binpkg-respect-use=y =dev-debug/gdb-16.3; \
+    gdb --version | head -1
+
+# -----------------------------------------------------------------------------
+# 3. Environment. CHOST/triple for CMake toolchain integration.
+#    -mx32 in CFLAGS/CXXFLAGS is redundant on a native x32 sysroot (the
+#    compiler's default is x32) but harmless and explicit, matching the
+#    plan's flags and the toolchain file.
+# -----------------------------------------------------------------------------
+ENV CHOST=x86_64-pc-linux-gnux32 \
+    CFLAGS="-O2 -pipe" \
+    CXXFLAGS="-O2 -pipe" \
+    LDFLAGS="" \
+    CORK_ABI=x32 \
+    CORK_LIBDIR=/usr/libx32 \
+    CORK_TRIPLE=x86_64-unknown-linux-gnux32 \
+    PATH=/usr/lib/llvm/21/bin:${PATH}
+
+WORKDIR /cork
+
+# -----------------------------------------------------------------------------
+# 4. In-image verification gate. Build fails loudly if the ABI is wrong.
+#    Checks: ELF32-x86-64 for C and C++20, ILP32 pointer size, tool presence.
+# -----------------------------------------------------------------------------
+RUN set -eux; \
+    echo 'int main(){return 0;}' | gcc -mx32 -x c - -o /tmp/test_x32; \
+    file /tmp/test_x32 | grep -q 'ELF 32-bit LSB.*x86-64'; \
+    /tmp/test_x32; \
+    echo 'int main(){return 0;}' | g++ -std=c++20 -mx32 -x c++ - -o /tmp/test_x32_cc; \
+    file /tmp/test_x32_cc | grep -q 'ELF 32-bit LSB.*x86-64'; \
+    /tmp/test_x32_cc; \
+    printf '#include <cstdio>\nint main(){return sizeof(void*)==4?0:1;}\n' > /tmp/ptrsize.cc; \
+    g++ -std=c++20 -mx32 /tmp/ptrsize.cc -o /tmp/ptrsize; /tmp/ptrsize; \
+    for t in cmake ninja python3 ruby perl bison flex gperf pkg-config file gdb git; do \
+      command -v "$t" >/dev/null || { echo "MISSING TOOL: $t" >&2; exit 1; }; \
+    done; \
+    cmake --version | head -1; ninja --version; \
+    rm -f /tmp/test_x32 /tmp/test_x32_cc /tmp/ptrsize*
+
+CMD ["/bin/bash", "-l"]

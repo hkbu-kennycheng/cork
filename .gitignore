@@ -1,5 +1,6 @@
 build/
 build-*/
+deps/webkit/
 tests/vendor/
 tests/node-compat/report-*.json
 *.o
