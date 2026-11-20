@@ -1,0 +1,12 @@
+# Pinned upstream dependency: libuv
+#
+# The source tree is *not* committed. scripts/build-libuv-x32.sh downloads the
+# tarball at this exact tag, verifies the SHA-256, and unpacks it into
+# deps/libuv (gitignored). Bump tag+sha together and rerun the x32 test suite.
+#
+# v1.48.0 is the last release whose CMakeLists supports the 32-bit builds we
+# need without pulling in newer C23 assumptions; it is also what Node 20/22 LTS
+# ship, so uv_* semantics match the Node.js turn model we emulate.
+LIBUV_TAG=v1.48.0
+LIBUV_SHA256=8c253adb0f800926a6cbd1c6576abae0bc8eb86a4f891049b72f9e5b7dc58f33
+LIBUV_URL=https://github.com/libuv/libuv/archive/refs/tags/v1.48.0.tar.gz

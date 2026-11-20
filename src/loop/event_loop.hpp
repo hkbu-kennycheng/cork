@@ -1,0 +1,124 @@
+// EventLoop: owns the uv_loop_t and wires the timer wheel + setImmediate +
+// the Node.js turn model (nextTick + microtask checkpoint) together.
+//
+// Per-tick ordering matches Node.js exactly:
+//
+//   timers phase       — uv timers (setTimeout/setInterval) fire; after each
+//                        callback we run the nextTick + microtask checkpoint.
+//   pending phase      — uv poll callbacks (fs, sockets) fire; checkpoint after
+//                        each callback.
+//   check phase        — setImmediate callbacks (uv_check_t + uv_idle_t) fire;
+//                        checkpoint after each callback.
+//   close phase        — 'exit' / beforeExit shutdown bookkeeping.
+//
+// The host-only unit tests drive this class directly with a stub JSC engine
+// (microtask drain hook = nullptr) and a synchronous "tick" entrypoint.
+
+#pragma once
+
+#include <uv.h>
+
+#include <cstdint>
+#include <functional>
+#include <vector>
+
+#include "loop/cork_loop_fwd.hpp"
+#include "loop/microtask_checkpoint.hpp"
+#include "loop/timers.hpp"
+
+namespace cork {
+
+// Callback invoked once per loop turn, just before uv_run returns. Used by
+// tests and by the engine to know when to print / flush.
+using TickHook = std::function<void()>;
+
+// Callbacks for process lifecycle events.
+struct EventLoopCallbacks {
+  // Fired when the loop would otherwise exit with no pending handles.
+  // Returning false from this callback keeps the loop alive (Node's
+  // beforeExit semantics). Returning true (or not setting it) lets the loop
+  // exit. We model it as a plain bool-returning callback for now.
+  std::function<bool()> before_exit;
+  // Fired exactly once when the loop is about to exit.
+  std::function<void()> exit;
+};
+
+class EventLoop {
+ public:
+  EventLoop();
+  ~EventLoop();
+
+  EventLoop(const EventLoop&) = delete;
+  EventLoop& operator=(const EventLoop&) = delete;
+
+  uv_loop_t* uv() { return &loop_; }
+  TimerWheel& timers() { return timers_; }
+  MicrotaskCheckpoint& checkpoint() { return checkpoint_; }
+
+  // setImmediate(cb). Backed by a dedicated uv_check_t + uv_idle_t pair, which
+  // libuv runs in the "check" phase of each loop iteration after poll.
+  // Returns an opaque id for clearImmediate.
+  uint64_t SetImmediate(Callback cb);
+  void ClearImmediate(uint64_t id);
+
+  // Run the loop. Returns the process exit code (set via SetExitCode).
+  int Run();
+
+  // process.exitCode. When set, Run() returns it instead of 0. Setting it
+  // after Run() has started but before it returns takes effect on next exit.
+  void SetExitCode(int code) { exit_code_ = code; }
+  int exit_code() const { return exit_code_; }
+
+  EventLoopCallbacks& callbacks() { return callbacks_; }
+
+  // Install the JSC-backed microtask drain hook. Pass nullptr for host-only
+  // tests that use EnqueueMicrotask instead.
+  void SetMicrotaskDrainHook(MicrotaskDrainHook hook, void* ctx = nullptr) {
+    drain_hook_ = hook;
+    drain_ctx_ = ctx;
+  }
+
+  // Run a single Node "tick": drain nextTick + microtasks. Called after each
+  // libuv callback and after each top-level evaluation.
+  void RunCheckpoint();
+
+  // Number of setImmediate callbacks still queued (not yet run).
+  size_t ImmediateCount() const { return immediates_.size(); }
+
+ private:
+  static void OnCheck(uv_check_t* handle);
+  static void OnIdle(uv_idle_t* handle);
+  static void OnKickTimer(uv_timer_t* handle);
+
+  uv_loop_t loop_;
+  TimerWheel timers_;
+  MicrotaskCheckpoint checkpoint_;
+  EventLoopCallbacks callbacks_;
+  int exit_code_ = 0;
+  bool exit_emitted_ = false;
+  bool before_exit_requested_exit_ = false;
+
+  // setImmediate queue. A single uv_check_t drives all of them: each immediate
+  // is enqueued with a unique id; the check callback drains the queue.
+  // The kick timer is a 0ms one-shot started alongside the check handle so
+  // libuv's uv__io_poll does not block forever when only a check is pending.
+  uv_check_t check_handle_;
+  uv_idle_t idle_handle_;
+  uv_timer_t kick_timer_;
+  bool check_armed_ = false;
+
+  struct ImmediateEntry {
+    uint64_t id;
+    Callback cb;
+  };
+  std::vector<ImmediateEntry> immediates_;
+  uint64_t next_immediate_id_ = 1;
+
+  MicrotaskDrainHook drain_hook_ = nullptr;
+  void* drain_ctx_ = nullptr;
+
+  // Set by the run loop when beforeExit returns false (keep looping).
+  bool loop_should_continue_ = true;
+};
+
+}  // namespace cork
