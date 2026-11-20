@@ -6,4 +6,5 @@ tests/node-compat/report-*.json
 *.a
 *.so
 *.node
+__pycache__/
 .DS_Store

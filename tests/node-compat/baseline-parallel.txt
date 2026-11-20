@@ -1,0 +1,47 @@
+# Cork node-compat baseline — suite: parallel — upstream v24.22.3
+# Format: <STATUS> <test-path>   (STATUS in PASS/FAIL/SKIP/TIMEOUT/ERROR)
+# Regenerate with: tests/node-compat/run.py --suite parallel --update-baseline
+PASS    test/parallel/test-assert-async.js
+PASS    test/parallel/test-assert-calltracker-calls.js
+PASS    test/parallel/test-assert-calltracker-getCalls.js
+PASS    test/parallel/test-assert-calltracker-report.js
+PASS    test/parallel/test-assert-calltracker-verify.js
+PASS    test/parallel/test-assert-checktag.js
+PASS    test/parallel/test-assert-class-destructuring.js
+PASS    test/parallel/test-assert-class.js
+PASS    test/parallel/test-assert-deep-with-error.js
+FAIL    test/parallel/test-assert-deep.js
+PASS    test/parallel/test-assert-esm-cjs-message-verify.js
+PASS    test/parallel/test-assert-fail-deprecation.js
+PASS    test/parallel/test-assert-fail.js
+PASS    test/parallel/test-assert-first-line.js
+PASS    test/parallel/test-assert-if-error.js
+SKIP    test/parallel/test-assert-myers-diff.js
+PASS    test/parallel/test-assert-partial-deep-equal.js
+PASS    test/parallel/test-assert-typedarray-deepequal.js
+PASS    test/parallel/test-assert.js
+SKIP    test/parallel/test-buffer-alloc-unsafe-is-initialized-with-zero-fill-flag.js
+SKIP    test/parallel/test-buffer-alloc-unsafe-is-uninitialized.js
+PASS    test/parallel/test-buffer-alloc.js
+PASS    test/parallel/test-buffer-arraybuffer.js
+SKIP    test/parallel/test-error-aggregateTwoErrors.js
+SKIP    test/parallel/test-error-format-list.js
+SKIP    test/parallel/test-error-prepare-stack-trace.js
+PASS    test/parallel/test-error-reporting.js
+PASS    test/parallel/test-global-console-exists.js
+SKIP    test/parallel/test-global-customevent.js
+PASS    test/parallel/test-global-domexception.js
+PASS    test/parallel/test-global-encoder.js
+PASS    test/parallel/test-global-setters.js
+SKIP    test/parallel/test-global-webcrypto-classes.js
+PASS    test/parallel/test-global-webcrypto.js
+PASS    test/parallel/test-global-webstreams.js
+PASS    test/parallel/test-global.js
+PASS    test/parallel/test-string-decoder-end.js
+PASS    test/parallel/test-string-decoder-fuzz.js
+PASS    test/parallel/test-string-decoder.js
+PASS    test/parallel/test-util-format.js
+PASS    test/parallel/test-util-inspect-getters-accessing-this.js
+PASS    test/parallel/test-util-inspect-long-running.js
+PASS    test/parallel/test-util-inspect-namespace.js
+SKIP    test/parallel/test-util-inspect-proxy.js
