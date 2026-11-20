@@ -26,10 +26,7 @@ namespace cork {
 namespace bindings {
 namespace {
 
-using JSC::CallFrameTrampoline;
-using JSC::ConstructMode;
 using JSC::EncodedJSValue;
-using JSC::ExecState;
 using JSC::JSFunction;
 using JSC::JSObject;
 using JSC::JSGlobalObject;
@@ -40,116 +37,116 @@ std::string Utf8FromC(const char* s) {
   return s ? std::string(s) : std::string();
 }
 
-EncodedJSValue js_tmpdir(ExecState* exec) {
+EncodedJSValue js_tmpdir(JSGlobalObject* global, JSC::CallFrame* frame) {
   char buf[1024];
   size_t len = sizeof(buf);
-  if (uv_os_tmpdir(buf, &len) == 0) return JSValue::encode(NewString(exec->vm(), std::string(buf, len)));
-  return JSValue::encode(NewString(exec->vm(), "/tmp"));
+  if (uv_os_tmpdir(buf, &len) == 0) return JSValue::encode(NewString(global->vm(), std::string(buf, len)));
+  return JSValue::encode(NewString(global->vm(), "/tmp"));
 }
 
-EncodedJSValue js_hostname(ExecState* exec) {
+EncodedJSValue js_hostname(JSGlobalObject* global, JSC::CallFrame* frame) {
   char buf[256];
   gethostname(buf, sizeof(buf));
   buf[sizeof(buf) - 1] = '\0';
-  return JSValue::encode(NewString(exec->vm(), buf));
+  return JSValue::encode(NewString(global->vm(), buf));
 }
 
-EncodedJSValue js_release(ExecState* exec) {
+EncodedJSValue js_release(JSGlobalObject* global, JSC::CallFrame* frame) {
   struct utsname u;
-  if (uname(&u) == 0) return JSValue::encode(NewString(exec->vm(), u.release));
-  return JSValue::encode(NewString(exec->vm(), ""));
+  if (uname(&u) == 0) return JSValue::encode(NewString(global->vm(), u.release));
+  return JSValue::encode(NewString(global->vm(), ""));
 }
 
-EncodedJSValue js_type(ExecState* exec) {
+EncodedJSValue js_type(JSGlobalObject* global, JSC::CallFrame* frame) {
   struct utsname u;
-  if (uname(&u) == 0) return JSValue::encode(NewString(exec->vm(), u.sysname));
-  return JSValue::encode(NewString(exec->vm(), "Linux"));
+  if (uname(&u) == 0) return JSValue::encode(NewString(global->vm(), u.sysname));
+  return JSValue::encode(NewString(global->vm(), "Linux"));
 }
 
-EncodedJSValue js_machine(ExecState* exec) {
+EncodedJSValue js_machine(JSGlobalObject* global, JSC::CallFrame* frame) {
   struct utsname u;
-  if (uname(&u) == 0) return JSValue::encode(NewString(exec->vm(), u.machine));
-  return JSValue::encode(NewString(exec->vm(), ""));
+  if (uname(&u) == 0) return JSValue::encode(NewString(global->vm(), u.machine));
+  return JSValue::encode(NewString(global->vm(), ""));
 }
 
-EncodedJSValue js_uptime(ExecState* exec) {
+EncodedJSValue js_uptime(JSGlobalObject* global, JSC::CallFrame* frame) {
   // Node returns uptime in seconds as a float.
-  return JSValue::encode(NewNumber(exec->vm(), static_cast<double>(uv_uptime())));
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(uv_uptime())));
 }
 
-EncodedJSValue js_loadavg(ExecState* exec) {
+EncodedJSValue js_loadavg(JSGlobalObject* global, JSC::CallFrame* frame) {
   double avg[3];
   if (uv_loadavg(avg) == 0) {
-    VM& vm = exec->vm();
-    JSObject* arr = jsCast<JSObject*>(NewPlainObject(exec));
-    for (int i = 0; i < 3; ++i) arr->putIndexProperty(exec, i, NewNumber(vm, avg[i]));
+    VM& vm = global->vm();
+    JSObject* arr = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+    for (int i = 0; i < 3; ++i) arr->putIndexProperty(global, i, NewNumber(vm, avg[i]));
     return JSValue::encode(arr);
   }
-  return JSValue::encode(NewPlainObject(exec));
+  return JSValue::encode(NewPlainObject(global));
 }
 
-EncodedJSValue js_totalmem(ExecState* exec) {
+EncodedJSValue js_totalmem(JSGlobalObject* global, JSC::CallFrame* frame) {
   uint64_t mem = uv_get_total_memory();
-  return JSValue::encode(NewNumber(exec->vm(), static_cast<double>(mem)));
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(mem)));
 }
 
-EncodedJSValue js_freemem(ExecState* exec) {
+EncodedJSValue js_freemem(JSGlobalObject* global, JSC::CallFrame* frame) {
   uint64_t mem = uv_get_free_memory();
-  return JSValue::encode(NewNumber(exec->vm(), static_cast<double>(mem)));
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(mem)));
 }
 
-EncodedJSValue js_cpus(ExecState* exec) {
+EncodedJSValue js_cpus(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_cpu_info_t* infos = nullptr;
   int count = 0;
-  if (uv_cpu_info(&infos, &count) != 0) return JSValue::encode(NewPlainObject(exec));
-  VM& vm = exec->vm();
-  JSObject* arr = jsCast<JSObject*>(NewPlainObject(exec));
+  if (uv_cpu_info(&infos, &count) != 0) return JSValue::encode(NewPlainObject(global));
+  VM& vm = global->vm();
+  JSObject* arr = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   for (int i = 0; i < count; ++i) {
-    JSObject* cpu = jsCast<JSObject*>(NewPlainObject(exec));
-    SetProperty(exec, cpu, "model", NewString(vm, infos[i].model));
-    SetProperty(exec, cpu, "speed", NewNumber(vm, infos[i].speed));
+    JSObject* cpu = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+    SetProperty(global, cpu, "model", NewString(vm, infos[i].model));
+    SetProperty(global, cpu, "speed", NewNumber(vm, infos[i].speed));
     // times: { user, nice, sys, idle, irq } (ms)
-    JSObject* times = jsCast<JSObject*>(NewPlainObject(exec));
-    SetProperty(exec, times, "user", NewNumber(vm, infos[i].cpu_times.user));
-    SetProperty(exec, times, "nice", NewNumber(vm, infos[i].cpu_times.nice));
-    SetProperty(exec, times, "sys", NewNumber(vm, infos[i].cpu_times.sys));
-    SetProperty(exec, times, "idle", NewNumber(vm, infos[i].cpu_times.idle));
-    SetProperty(exec, times, "irq", NewNumber(vm, infos[i].cpu_times.irq));
-    SetProperty(exec, cpu, "times", times);
-    arr->putIndexProperty(exec, i, cpu);
+    JSObject* times = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+    SetProperty(global, times, "user", NewNumber(vm, infos[i].cpu_times.user));
+    SetProperty(global, times, "nice", NewNumber(vm, infos[i].cpu_times.nice));
+    SetProperty(global, times, "sys", NewNumber(vm, infos[i].cpu_times.sys));
+    SetProperty(global, times, "idle", NewNumber(vm, infos[i].cpu_times.idle));
+    SetProperty(global, times, "irq", NewNumber(vm, infos[i].cpu_times.irq));
+    SetProperty(global, cpu, "times", times);
+    arr->putIndexProperty(global, i, cpu);
   }
   uv_free_cpu_info(infos, count);
   return JSValue::encode(arr);
 }
 
-EncodedJSValue js_version(ExecState* exec) {
-  return JSValue::encode(NewString(exec->vm(), uv_os_getpid() ? "22.11.0" : "22.11.0"));
+EncodedJSValue js_version(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return JSValue::encode(NewString(global->vm(), uv_os_getpid() ? "22.11.0" : "22.11.0"));
 }
 
 // Parses a sockaddr into a JS object { address, netmask, family, internal,
 // cidr, mac } (lib/os.js passes it through mostly unchanged).
-JSValue InterfaceToJs(ExecState* exec, const uv_interface_address_t* iface) {
-  VM& vm = exec->vm();
-  JSObject* obj = jsCast<JSObject*>(NewPlainObject(exec));
+JSValue InterfaceToJs(JSGlobalObject* global, const uv_interface_address_t* iface) {
+  VM& vm = global->vm();
+  JSObject* obj = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   char host[NI_MAXHOST];
   socklen_t len = sizeof(host);
 
-  SetProperty(exec, obj, "name", NewString(vm, iface->name));
-  SetProperty(exec, obj, "internal", jsBoolean(iface->is_internal));
+  SetProperty(global, obj, "name", NewString(vm, iface->name));
+  SetProperty(global, obj, "internal", jsBoolean(iface->is_internal));
 
   if (iface->address.address4.sin_family == AF_INET) {
     if (uv_ip4_name(&iface->address.address4, host, len) == 0) {
-      SetProperty(exec, obj, "address", NewString(vm, host));
+      SetProperty(global, obj, "address", NewString(vm, host));
     }
-    SetProperty(exec, obj, "family", NewString(vm, "IPv4"));
+    SetProperty(global, obj, "family", NewString(vm, "IPv4"));
   } else if (iface->address.address4.sin_family == AF_INET6) {
     if (uv_ip6_name(&iface->address.address6, host, len) == 0) {
-      SetProperty(exec, obj, "address", NewString(vm, host));
+      SetProperty(global, obj, "address", NewString(vm, host));
     }
-    SetProperty(exec, obj, "family", NewString(vm, "IPv6"));
+    SetProperty(global, obj, "family", NewString(vm, "IPv6"));
   } else {
-    SetProperty(exec, obj, "address", NewString(vm, ""));
-    SetProperty(exec, obj, "family", NewString(vm, ""));
+    SetProperty(global, obj, "address", NewString(vm, ""));
+    SetProperty(global, obj, "family", NewString(vm, ""));
   }
 
   char mac[18] = {0};
@@ -158,43 +155,43 @@ JSValue InterfaceToJs(ExecState* exec, const uv_interface_address_t* iface) {
              iface->phys_addr[0], iface->phys_addr[1], iface->phys_addr[2],
              iface->phys_addr[3], iface->phys_addr[4], iface->phys_addr[5]);
   }
-  SetProperty(exec, obj, "mac", NewString(vm, mac));
+  SetProperty(global, obj, "mac", NewString(vm, mac));
   return obj;
 }
 
-EncodedJSValue js_networkInterfaces(ExecState* exec) {
+EncodedJSValue js_networkInterfaces(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_interface_address_t* infos = nullptr;
   int count = 0;
   if (uv_interface_addresses(&infos, &count) != 0) {
-    return JSValue::encode(NewPlainObject(exec));
+    return JSValue::encode(NewPlainObject(global));
   }
-  VM& vm = exec->vm();
-  JSObject* result = jsCast<JSObject*>(NewPlainObject(exec));
+  VM& vm = global->vm();
+  JSObject* result = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   for (int i = 0; i < count; ++i) {
     std::string name(infos[i].name);
-    JSValue addr = InterfaceToJs(exec, &infos[i]);
-    JSValue list = GetProperty(exec, jsCast<JSObject*>(result), name.c_str());
+    JSValue addr = InterfaceToJs(global, &infos[i]);
+    JSValue list = GetProperty(global, JSC::dynamicDowncast<JSC::JSObject>(result), name.c_str());
     JSObject* arr;
     if (list.isUndefined()) {
-      arr = jsCast<JSObject*>(NewPlainObject(exec));
-      SetProperty(exec, jsCast<JSObject*>(result), name.c_str(), arr);
+      arr = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+      SetProperty(global, JSC::dynamicDowncast<JSC::JSObject>(result), name.c_str(), arr);
     } else {
-      arr = jsCast<JSObject*>(list);
+      arr = JSC::dynamicDowncast<JSC::JSObject>(list);
     }
-    arr->putIndexProperty(exec, arr->getArrayLength(), addr);
+    arr->putIndexProperty(global, arr->getArrayLength(), addr);
   }
   uv_free_interface_addresses(infos, count);
   return JSValue::encode(result);
 }
 
-EncodedJSValue js_userInfo(ExecState* exec) {
+EncodedJSValue js_userInfo(JSGlobalObject* global, JSC::CallFrame* frame) {
   // options: { uid, gid, encoding } — uid/gid lookups or the current user.
   int64_t uid_q = -1;
   int64_t gid_q = -1;
-  JSValue uid_v = exec->argument(0);
-  JSValue gid_v = exec->argument(1);
-  if (!uid_v.isUndefined()) uid_q = static_cast<int64_t>(uid_v.toNumber(exec));
-  if (!gid_v.isUndefined()) gid_q = static_cast<int64_t>(gid_v.toNumber(exec));
+  JSValue uid_v = frame->argument(0);
+  JSValue gid_v = frame->argument(1);
+  if (!uid_v.isUndefined()) uid_q = static_cast<int64_t>(uid_v.toNumber(global));
+  if (!gid_v.isUndefined()) gid_q = static_cast<int64_t>(gid_v.toNumber(global));
 
   passwd pwd;
   passwd* result = nullptr;
@@ -203,83 +200,80 @@ EncodedJSValue js_userInfo(ExecState* exec) {
                  sizeof(buf), &result) != 0 || result == nullptr) {
     return JSValue::encode(jsNull());
   }
-  VM& vm = exec->vm();
-  JSObject* obj = jsCast<JSObject*>(NewPlainObject(exec));
-  SetProperty(exec, obj, "username", NewString(vm, Utf8FromC(pwd.pw_name)));
-  SetProperty(exec, obj, "uid", NewNumber(vm, pwd.pw_uid));
-  SetProperty(exec, obj, "gid", NewNumber(vm, pwd.pw_gid));
-  SetProperty(exec, obj, "shell", NewString(vm, Utf8FromC(pwd.pw_shell)));
-  SetProperty(exec, obj, "homedir", NewString(vm, Utf8FromC(pwd.pw_dir)));
+  VM& vm = global->vm();
+  JSObject* obj = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  SetProperty(global, obj, "username", NewString(vm, Utf8FromC(pwd.pw_name)));
+  SetProperty(global, obj, "uid", NewNumber(vm, pwd.pw_uid));
+  SetProperty(global, obj, "gid", NewNumber(vm, pwd.pw_gid));
+  SetProperty(global, obj, "shell", NewString(vm, Utf8FromC(pwd.pw_shell)));
+  SetProperty(global, obj, "homedir", NewString(vm, Utf8FromC(pwd.pw_dir)));
   return JSValue::encode(obj);
 }
 
-EncodedJSValue js_homeDir(ExecState* exec) {
+EncodedJSValue js_homeDir(JSGlobalObject* global, JSC::CallFrame* frame) {
   const char* home = getenv("HOME");
   if (!home) {
     passwd pwd;
     if (getpwuid(getuid(), &pwd) == &pwd && pwd.pw_dir) home = pwd.pw_dir;
   }
-  return JSValue::encode(NewString(exec->vm(), home ? home : "/"));
+  return JSValue::encode(NewString(global->vm(), home ? home : "/"));
 }
 
-EncodedJSValue js_getPriority(ExecState* exec) {
-  pid_t pid = static_cast<pid_t>(exec->argument(0).toNumber(exec));
+EncodedJSValue js_getPriority(JSGlobalObject* global, JSC::CallFrame* frame) {
+  pid_t pid = static_cast<pid_t>(frame->argument(0).toNumber(global));
   errno = 0;
   int prio = getpriority(PRIO_PROCESS, pid);
   if (errno != 0) {
-    exec->throwException(exec, NewSystemError(exec, -errno, "getpriority", ""));
+    throwException(global, NewSystemError(global, -errno, "getpriority", ""));
     return JSValue::encode(jsUndefined());
   }
-  return JSValue::encode(NewNumber(exec->vm(), prio));
+  return JSValue::encode(NewNumber(global->vm(), prio));
 }
 
-EncodedJSValue js_setPriority(ExecState* exec) {
-  pid_t pid = static_cast<pid_t>(exec->argument(0).toNumber(exec));
-  int prio = static_cast<int>(exec->argument(1).toNumber(exec));
+EncodedJSValue js_setPriority(JSGlobalObject* global, JSC::CallFrame* frame) {
+  pid_t pid = static_cast<pid_t>(frame->argument(0).toNumber(global));
+  int prio = static_cast<int>(frame->argument(1).toNumber(global));
   if (setpriority(PRIO_PROCESS, pid, prio) != 0) {
-    exec->throwException(exec, NewSystemError(exec, -errno, "setpriority", ""));
+    throwException(global, NewSystemError(global, -errno, "setpriority", ""));
   }
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_getuid(ExecState* exec) {
-  return JSValue::encode(NewNumber(exec->vm(), getuid()));
+EncodedJSValue js_getuid(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return JSValue::encode(NewNumber(global->vm(), getuid()));
 }
-EncodedJSValue js_getgid(ExecState* exec) {
-  return JSValue::encode(NewNumber(exec->vm(), getgid()));
+EncodedJSValue js_getgid(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return JSValue::encode(NewNumber(global->vm(), getgid()));
 }
-EncodedJSValue js_geteuid(ExecState* exec) {
-  return JSValue::encode(NewNumber(exec->vm(), geteuid()));
+EncodedJSValue js_geteuid(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return JSValue::encode(NewNumber(global->vm(), geteuid()));
 }
-EncodedJSValue js_getegid(ExecState* exec) {
-  return JSValue::encode(NewNumber(exec->vm(), getegid()));
+EncodedJSValue js_getegid(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return JSValue::encode(NewNumber(global->vm(), getegid()));
 }
 
-EncodedJSValue js_groups(ExecState* exec) {
+EncodedJSValue js_groups(JSGlobalObject* global, JSC::CallFrame* frame) {
   // gid_t groups[NGROUPS_MAX] is small; getgroups(0, NULL) then fill.
   int ngroups = getgroups(0, nullptr);
-  if (ngroups <= 0) return JSValue::encode(NewPlainObject(exec));
+  if (ngroups <= 0) return JSValue::encode(NewPlainObject(global));
   std::vector<gid_t> gids(static_cast<size_t>(ngroups));
-  if (getgroups(ngroups, gids.data()) < 0) return JSValue::encode(NewPlainObject(exec));
-  VM& vm = exec->vm();
-  JSObject* arr = jsCast<JSObject*>(NewPlainObject(exec));
+  if (getgroups(ngroups, gids.data()) < 0) return JSValue::encode(NewPlainObject(global));
+  VM& vm = global->vm();
+  JSObject* arr = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   for (size_t i = 0; i < gids.size(); ++i) {
-    arr->putIndexProperty(exec, i, NewNumber(vm, gids[i]));
+    arr->putIndexProperty(global, i, NewNumber(vm, gids[i]));
   }
   return JSValue::encode(arr);
 }
 
 JSValueRef ProvideOs(JSC::JSGlobalObject* global, const std::string& name) {
   (void)name;
-  CallFrameTrampoline frame(global);
-  ExecState* exec = &frame;
   VM& vm = global->vm();
   JSObject* binding =
-      jsCast<JSObject*>(JSC::constructWithoutArguments(exec, global->objectStructure(),
-                                                       ConstructMode::NonCustom));
+      JSC::dynamicDowncast<JSC::JSObject>(JSC::constructEmptyObject(global, global->objectPrototype()));
 
   auto add = [&](const char* prop, JSC::NativeFunction fn) {
-    SetProperty(exec, binding, prop,
+    SetProperty(global, binding, prop,
                 JSFunction::create(vm, global, 0, prop, fn));
   };
 

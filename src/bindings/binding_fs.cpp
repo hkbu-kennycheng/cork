@@ -30,10 +30,7 @@ namespace cork {
 namespace bindings {
 namespace {
 
-using JSC::CallFrameTrampoline;
-using JSC::ConstructMode;
 using JSC::EncodedJSValue;
-using JSC::ExecState;
 using JSC::JSFunction;
 using JSC::JSObject;
 using JSC::JSGlobalObject;
@@ -49,31 +46,31 @@ struct FsOptions {
   int mode = 0666;
 };
 
-std::string PropStr(ExecState* exec, JSObject* o, const char* name,
+std::string PropStr(JSGlobalObject* global, JSObject* o, const char* name,
                     const std::string& fallback = "") {
-  JSValue v = GetProperty(exec, o, name);
+  JSValue v = GetProperty(global, o, name);
   if (v.isUndefined() || v.isNull()) return fallback;
-  return ToUtf8(exec, v);
+  return ToUtf8(global, v);
 }
-int64_t PropInt(ExecState* exec, JSObject* o, const char* name, int64_t fb) {
-  JSValue v = GetProperty(exec, o, name);
+int64_t PropInt(JSGlobalObject* global, JSObject* o, const char* name, int64_t fb) {
+  JSValue v = GetProperty(global, o, name);
   if (v.isUndefined() || v.isNull()) return fb;
-  return static_cast<int64_t>(v.toNumber(exec));
+  return static_cast<int64_t>(v.toNumber(global));
 }
 
-FsOptions DecodeOptions(ExecState* exec, JSValue opts) {
+FsOptions DecodeOptions(JSGlobalObject* global, JSValue opts) {
   FsOptions out;
   if (!opts.isObject()) return out;
-  JSObject* o = jsCast<JSObject*>(opts);
-  out.encoding = PropStr(exec, o, "encoding");
-  out.flag = PropStr(exec, o, "flag", "r");
-  out.mode = static_cast<int>(PropInt(exec, o, "mode", 0666));
+  JSObject* o = JSC::dynamicDowncast<JSC::JSObject>(opts);
+  out.encoding = PropStr(global, o, "encoding");
+  out.flag = PropStr(global, o, "flag", "r");
+  out.mode = static_cast<int>(PropInt(global, o, "mode", 0666));
   return out;
 }
 
-bool PropBool(ExecState* exec, JSValue opts, const char* name) {
+bool PropBool(JSGlobalObject* global, JSValue opts, const char* name) {
   if (!opts.isObject()) return false;
-  return PropInt(exec, jsCast<JSObject*>(opts), name, 0) != 0;
+  return PropInt(global, JSC::dynamicDowncast<JSC::JSObject>(opts), name, 0) != 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -87,8 +84,8 @@ bool PropBool(ExecState* exec, JSValue opts, const char* name) {
 // ---------------------------------------------------------------------------
 struct FsRequest {
   uv_fs_t req;
-  std::unique_ptr<JSC::Strong<JSC::JSValue>> callback;
-  std::unique_ptr<JSC::Strong<JSC::JSValue>> pin;  // pinned ArrayBuffer
+  std::unique_ptr<JSC::Strong<JSC::Unknown>> callback;
+  std::unique_ptr<JSC::Strong<JSC::Unknown>> pin;  // pinned ArrayBuffer
   std::string path;
   std::vector<uint8_t> owned_data;                 // writeFile/appendFile snapshot
   uv_file fd = -1;
@@ -117,13 +114,13 @@ void FsAfter(uv_fs_t* req) {
 // ---------------------------------------------------------------------------
 // Stats.
 // ---------------------------------------------------------------------------
-JSValue StatsToJs(ExecState* exec, const uv_stat_t* st, bool bigint) {
-  VM& vm = exec->vm();
-  JSObject* obj = jsCast<JSObject*>(NewPlainObject(exec));
-  auto num = [&](const char* k, double v) { SetProperty(exec, obj, k, NewNumber(vm, v)); };
+JSValue StatsToJs(JSGlobalObject* global, const uv_stat_t* st, bool bigint) {
+  VM& vm = global->vm();
+  JSObject* obj = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  auto num = [&](const char* k, double v) { SetProperty(global, obj, k, NewNumber(vm, v)); };
   auto integer = [&](const char* k, int64_t v) {
-    SetProperty(exec, obj, k,
-                bigint ? NewInteger(exec, v) : NewNumber(vm, static_cast<double>(v)));
+    SetProperty(global, obj, k,
+                bigint ? NewInteger(global, v) : NewNumber(vm, static_cast<double>(v)));
   };
   integer("dev", st->st_dev);
   integer("mode", st->st_mode);
@@ -149,60 +146,60 @@ JSValue StatsToJs(ExecState* exec, const uv_stat_t* st, bool bigint) {
 // ---------------------------------------------------------------------------
 // Synchronous fs family (lib/fs.js's *Sync functions).
 // ---------------------------------------------------------------------------
-EncodedJSValue js_statSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  bool bigint = PropBool(exec, exec->argument(1), "bigint");
+EncodedJSValue js_statSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  bool bigint = PropBool(global, frame->argument(1), "bigint");
   uv_fs_t req;
   int rc = uv_fs_stat(event_loop(), &req, path.c_str(), nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    exec->throwException(exec, NewSystemError(exec, rc, "stat", path));
+    throwException(global, NewSystemError(global, rc, "stat", path));
     return JSValue::encode(jsUndefined());
   }
-  JSValue result = StatsToJs(exec, &req.statbuf, bigint);
+  JSValue result = StatsToJs(global, &req.statbuf, bigint);
   uv_fs_req_cleanup(&req);
   return JSValue::encode(result);
 }
 
-EncodedJSValue js_lstatSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  bool bigint = PropBool(exec, exec->argument(1), "bigint");
+EncodedJSValue js_lstatSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  bool bigint = PropBool(global, frame->argument(1), "bigint");
   uv_fs_t req;
   int rc = uv_fs_lstat(event_loop(), &req, path.c_str(), nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    exec->throwException(exec, NewSystemError(exec, rc, "lstat", path));
+    throwException(global, NewSystemError(global, rc, "lstat", path));
     return JSValue::encode(jsUndefined());
   }
-  JSValue result = StatsToJs(exec, &req.statbuf, bigint);
+  JSValue result = StatsToJs(global, &req.statbuf, bigint);
   uv_fs_req_cleanup(&req);
   return JSValue::encode(result);
 }
 
-EncodedJSValue js_fstatSync(ExecState* exec) {
-  int fd = static_cast<int>(exec->argument(0).toNumber(exec));
-  bool bigint = PropBool(exec, exec->argument(1), "bigint");
+EncodedJSValue js_fstatSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
+  bool bigint = PropBool(global, frame->argument(1), "bigint");
   uv_fs_t req;
   int rc = uv_fs_fstat(event_loop(), &req, fd, nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    exec->throwException(exec, NewSystemError(exec, rc, "fstat", ""));
+    throwException(global, NewSystemError(global, rc, "fstat", ""));
     return JSValue::encode(jsUndefined());
   }
-  JSValue result = StatsToJs(exec, &req.statbuf, bigint);
+  JSValue result = StatsToJs(global, &req.statbuf, bigint);
   uv_fs_req_cleanup(&req);
   return JSValue::encode(result);
 }
 
-EncodedJSValue js_readFileSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  FsOptions o = DecodeOptions(exec, exec->argument(1));
+EncodedJSValue js_readFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  FsOptions o = DecodeOptions(global, frame->argument(1));
 
   uv_fs_t req;
   uv_file fd = uv_fs_open(event_loop(), &req, path.c_str(), UV_FS_O_RDONLY, 0, nullptr);
   if (fd < 0) {
     uv_fs_req_cleanup(&req);
-    exec->throwException(exec, NewSystemError(exec, fd, "open", path));
+    throwException(global, NewSystemError(global, fd, "open", path));
     return JSValue::encode(jsUndefined());
   }
   uv_fs_fstat(event_loop(), &req, fd, nullptr);
@@ -212,10 +209,10 @@ EncodedJSValue js_readFileSync(ExecState* exec) {
   if (size < 0) size = 0;
   if (size > 0x3FFFFFFF) size = 0x3FFFFFFF;  // x32 MAX_LENGTH cap
 
-  JSValue buffer = NewUint8Array(exec, static_cast<size_t>(size));
+  JSValue buffer = NewUint8Array(global, static_cast<size_t>(size));
   uint8_t* data = nullptr;
   size_t len = 0;
-  GetBackingStore(exec, buffer, &data, &len);
+  GetBackingStore( buffer, &data, &len);
   int64_t total = 0;
   while (total < size) {
     uv_buf_t buf = uv_buf_init(reinterpret_cast<char*>(data + total),
@@ -226,7 +223,7 @@ EncodedJSValue js_readFileSync(ExecState* exec) {
       uv_fs_close(event_loop(), &req, fd, nullptr);
       uv_fs_req_cleanup(&req);
       uv_fs_req_cleanup(&rreq);
-      exec->throwException(exec, NewSystemError(exec, static_cast<int>(n), "read", path));
+      throwException(global, NewSystemError(global, static_cast<int>(n), "read", path));
       return JSValue::encode(jsUndefined());
     }
     uv_fs_req_cleanup(&rreq);
@@ -241,23 +238,23 @@ EncodedJSValue js_readFileSync(ExecState* exec) {
     return JSValue::encode(buffer);
   }
   std::string text = EncodedToString(data, static_cast<size_t>(total), o.encoding);
-  return JSValue::encode(NewString(exec->vm(), text));
+  return JSValue::encode(NewString(global->vm(), text));
 }
 
-EncodedJSValue js_writeFileSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  FsOptions o = DecodeOptions(exec, exec->argument(2));
-  JSValue data = exec->argument(1);
+EncodedJSValue js_writeFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  FsOptions o = DecodeOptions(global, frame->argument(2));
+  JSValue data = frame->argument(1);
 
   std::string str_data;
   uint8_t* buf = nullptr;
   size_t len = 0;
   if (data.isString()) {
-    str_data = ToUtf8(exec, data);
+    str_data = ToUtf8(global, data);
     buf = reinterpret_cast<uint8_t*>(const_cast<char*>(str_data.data()));
     len = str_data.size();
-  } else if (!GetBackingStore(exec, data, &buf, &len)) {
-    exec->throwException(exec, NewError(exec, "data must be a string or Buffer"));
+  } else if (!GetBackingStore( data, &buf, &len)) {
+    throwException(global, NewError(global, "data must be a string or Buffer"));
     return JSValue::encode(jsUndefined());
   }
 
@@ -266,7 +263,7 @@ EncodedJSValue js_writeFileSync(ExecState* exec) {
                           UV_FS_O_WRONLY | UV_FS_O_CREAT | UV_FS_O_TRUNC, o.mode, nullptr);
   if (fd < 0) {
     uv_fs_req_cleanup(&req);
-    exec->throwException(exec, NewSystemError(exec, fd, "open", path));
+    throwException(global, NewSystemError(global, fd, "open", path));
     return JSValue::encode(jsUndefined());
   }
   uv_fs_req_cleanup(&req);
@@ -278,7 +275,7 @@ EncodedJSValue js_writeFileSync(ExecState* exec) {
   if (written < 0) {
     uv_fs_close(event_loop(), &req, fd, nullptr);
     uv_fs_req_cleanup(&req);
-    exec->throwException(exec, NewSystemError(exec, static_cast<int>(written), "write", path));
+    throwException(global, NewSystemError(global, static_cast<int>(written), "write", path));
     return JSValue::encode(jsUndefined());
   }
   uv_fs_t creq;
@@ -287,40 +284,40 @@ EncodedJSValue js_writeFileSync(ExecState* exec) {
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_openSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  int flags = static_cast<int>(exec->argument(1).toNumber(exec));
-  int mode = static_cast<int>(exec->argument(2).toNumber(exec));
+EncodedJSValue js_openSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  int flags = static_cast<int>(frame->argument(1).toNumber(global));
+  int mode = static_cast<int>(frame->argument(2).toNumber(global));
   uv_fs_t req;
   int fd = uv_fs_open(event_loop(), &req, path.c_str(), flags, mode, nullptr);
   uv_fs_req_cleanup(&req);
   if (fd < 0) {
-    exec->throwException(exec, NewSystemError(exec, fd, "open", path));
+    throwException(global, NewSystemError(global, fd, "open", path));
     return JSValue::encode(jsUndefined());
   }
-  return JSValue::encode(NewNumber(exec->vm(), fd));
+  return JSValue::encode(NewNumber(global->vm(), fd));
 }
 
-EncodedJSValue js_closeSync(ExecState* exec) {
-  int fd = static_cast<int>(exec->argument(0).toNumber(exec));
+EncodedJSValue js_closeSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
   uv_fs_t req;
   int rc = uv_fs_close(event_loop(), &req, fd, nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) exec->throwException(exec, NewSystemError(exec, rc, "close", ""));
+  if (rc < 0) throwException(global, NewSystemError(global, rc, "close", ""));
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_readSync(ExecState* exec) {
-  int fd = static_cast<int>(exec->argument(0).toNumber(exec));
+EncodedJSValue js_readSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
   uint8_t* data = nullptr;
   size_t len = 0;
-  if (!GetBackingStore(exec, exec->argument(1), &data, &len)) {
-    return JSValue::encode(NewNumber(exec->vm(), 0));
+  if (!GetBackingStore( frame->argument(1), &data, &len)) {
+    return JSValue::encode(NewNumber(global->vm(), 0));
   }
-  size_t offset = static_cast<size_t>(exec->argument(2).toNumber(exec));
-  size_t length = static_cast<size_t>(exec->argument(3).toNumber(exec));
-  double position = exec->argument(4).toNumber(exec);
-  if (offset > len) return JSValue::encode(NewNumber(exec->vm(), 0));
+  size_t offset = static_cast<size_t>(frame->argument(2).toNumber(global));
+  size_t length = static_cast<size_t>(frame->argument(3).toNumber(global));
+  double position = frame->argument(4).toNumber(global);
+  if (offset > len) return JSValue::encode(NewNumber(global->vm(), 0));
   if (length > len - offset) length = len - offset;
   uv_buf_t uvbuf = uv_buf_init(reinterpret_cast<char*>(data + offset),
                                static_cast<unsigned int>(length));
@@ -329,23 +326,23 @@ EncodedJSValue js_readSync(ExecState* exec) {
                          position >= 0 ? static_cast<int64_t>(position) : -1, nullptr);
   uv_fs_req_cleanup(&req);
   if (n < 0) {
-    exec->throwException(exec, NewSystemError(exec, static_cast<int>(n), "read", ""));
-    return JSValue::encode(NewNumber(exec->vm(), 0));
+    throwException(global, NewSystemError(global, static_cast<int>(n), "read", ""));
+    return JSValue::encode(NewNumber(global->vm(), 0));
   }
-  return JSValue::encode(NewNumber(exec->vm(), static_cast<double>(n)));
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(n)));
 }
 
-EncodedJSValue js_writeSync(ExecState* exec) {
-  int fd = static_cast<int>(exec->argument(0).toNumber(exec));
+EncodedJSValue js_writeSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
   uint8_t* data = nullptr;
   size_t len = 0;
-  if (!GetBackingStore(exec, exec->argument(1), &data, &len)) {
-    return JSValue::encode(NewNumber(exec->vm(), 0));
+  if (!GetBackingStore( frame->argument(1), &data, &len)) {
+    return JSValue::encode(NewNumber(global->vm(), 0));
   }
-  size_t offset = static_cast<size_t>(exec->argument(2).toNumber(exec));
-  size_t length = static_cast<size_t>(exec->argument(3).toNumber(exec));
-  double position = exec->argument(4).toNumber(exec);
-  if (offset > len) return JSValue::encode(NewNumber(exec->vm(), 0));
+  size_t offset = static_cast<size_t>(frame->argument(2).toNumber(global));
+  size_t length = static_cast<size_t>(frame->argument(3).toNumber(global));
+  double position = frame->argument(4).toNumber(global);
+  if (offset > len) return JSValue::encode(NewNumber(global->vm(), 0));
   if (length > len - offset) length = len - offset;
   uv_buf_t uvbuf = uv_buf_init(reinterpret_cast<char*>(data + offset),
                                static_cast<unsigned int>(length));
@@ -354,135 +351,135 @@ EncodedJSValue js_writeSync(ExecState* exec) {
                           position >= 0 ? static_cast<int64_t>(position) : -1, nullptr);
   uv_fs_req_cleanup(&req);
   if (n < 0) {
-    exec->throwException(exec, NewSystemError(exec, static_cast<int>(n), "write", ""));
-    return JSValue::encode(NewNumber(exec->vm(), 0));
+    throwException(global, NewSystemError(global, static_cast<int>(n), "write", ""));
+    return JSValue::encode(NewNumber(global->vm(), 0));
   }
-  return JSValue::encode(NewNumber(exec->vm(), static_cast<double>(n)));
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(n)));
 }
 
-EncodedJSValue js_unlinkSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
+EncodedJSValue js_unlinkSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
   uv_fs_t req;
   int rc = uv_fs_unlink(event_loop(), &req, path.c_str(), nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) exec->throwException(exec, NewSystemError(exec, rc, "unlink", path));
+  if (rc < 0) throwException(global, NewSystemError(global, rc, "unlink", path));
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_rmdirSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
+EncodedJSValue js_rmdirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
   uv_fs_t req;
   int rc = uv_fs_rmdir(event_loop(), &req, path.c_str(), nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) exec->throwException(exec, NewSystemError(exec, rc, "rmdir", path));
+  if (rc < 0) throwException(global, NewSystemError(global, rc, "rmdir", path));
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_mkdirSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  JSValue opts = exec->argument(1);
-  bool recursive = PropBool(exec, opts, "recursive");
+EncodedJSValue js_mkdirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  JSValue opts = frame->argument(1);
+  bool recursive = PropBool(global, opts, "recursive");
   int mode = opts.isObject()
-                 ? static_cast<int>(PropInt(exec, jsCast<JSObject*>(opts), "mode", 0777))
+                 ? static_cast<int>(PropInt(global, JSC::dynamicDowncast<JSC::JSObject>(opts), "mode", 0777))
                  : 0777;
   uv_fs_t req;
   int rc = uv_fs_mkdir(event_loop(), &req, path.c_str(), mode, nullptr);
   if (rc == UV_ENOENT && recursive) {
     uv_fs_req_cleanup(&req);
-    exec->throwException(exec, NewSystemError(exec, rc, "mkdir", path));
+    throwException(global, NewSystemError(global, rc, "mkdir", path));
     return JSValue::encode(jsUndefined());
   }
   uv_fs_req_cleanup(&req);
-  if (rc < 0) exec->throwException(exec, NewSystemError(exec, rc, "mkdir", path));
+  if (rc < 0) throwException(global, NewSystemError(global, rc, "mkdir", path));
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_renameSync(ExecState* exec) {
-  std::string from = ToUtf8(exec, exec->argument(0));
-  std::string to = ToUtf8(exec, exec->argument(1));
+EncodedJSValue js_renameSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string from = ToUtf8(global, frame->argument(0));
+  std::string to = ToUtf8(global, frame->argument(1));
   uv_fs_t req;
   int rc = uv_fs_rename(event_loop(), &req, from.c_str(), to.c_str(), nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) exec->throwException(exec, NewSystemError(exec, rc, "rename", from));
+  if (rc < 0) throwException(global, NewSystemError(global, rc, "rename", from));
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_accessSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  int mode = static_cast<int>(exec->argument(1).toNumber(exec));
+EncodedJSValue js_accessSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  int mode = static_cast<int>(frame->argument(1).toNumber(global));
   uv_fs_t req;
   int rc = uv_fs_access(event_loop(), &req, path.c_str(), mode, nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) exec->throwException(exec, NewSystemError(exec, rc, "access", path));
+  if (rc < 0) throwException(global, NewSystemError(global, rc, "access", path));
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_chmodSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  int mode = static_cast<int>(exec->argument(1).toNumber(exec));
+EncodedJSValue js_chmodSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  int mode = static_cast<int>(frame->argument(1).toNumber(global));
   uv_fs_t req;
   int rc = uv_fs_chmod(event_loop(), &req, path.c_str(), mode, nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) exec->throwException(exec, NewSystemError(exec, rc, "chmod", path));
+  if (rc < 0) throwException(global, NewSystemError(global, rc, "chmod", path));
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_realpathSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
+EncodedJSValue js_realpathSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
   uv_fs_t req;
   int rc = uv_fs_realpath(event_loop(), &req, path.c_str(), nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    exec->throwException(exec, NewSystemError(exec, rc, "realpath", path));
+    throwException(global, NewSystemError(global, rc, "realpath", path));
     return JSValue::encode(jsUndefined());
   }
   std::string resolved(req.ptr);
   uv_fs_req_cleanup(&req);
-  return JSValue::encode(NewString(exec->vm(), resolved));
+  return JSValue::encode(NewString(global->vm(), resolved));
 }
 
-EncodedJSValue js_readlinkSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
+EncodedJSValue js_readlinkSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
   uv_fs_t req;
   int rc = uv_fs_readlink(event_loop(), &req, path.c_str(), nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    exec->throwException(exec, NewSystemError(exec, rc, "readlink", path));
+    throwException(global, NewSystemError(global, rc, "readlink", path));
     return JSValue::encode(jsUndefined());
   }
   std::string target(req.ptr);
   uv_fs_req_cleanup(&req);
-  return JSValue::encode(NewString(exec->vm(), target));
+  return JSValue::encode(NewString(global->vm(), target));
 }
 
-EncodedJSValue js_readdirSync(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  JSValue opts = exec->argument(1);
-  bool with_types = PropBool(exec, opts, "withFileTypes");
+EncodedJSValue js_readdirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  JSValue opts = frame->argument(1);
+  bool with_types = PropBool(global, opts, "withFileTypes");
   uv_fs_t req;
   int rc = uv_fs_scandir(event_loop(), &req, path.c_str(), 0, nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    exec->throwException(exec, NewSystemError(exec, rc, "scandir", path));
+    throwException(global, NewSystemError(global, rc, "scandir", path));
     return JSValue::encode(jsUndefined());
   }
-  VM& vm = exec->vm();
-  JSObject* arr = jsCast<JSObject*>(NewPlainObject(exec));
+  VM& vm = global->vm();
+  JSObject* arr = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   uv_dirent_t ent;
   while (uv_fs_scandir_next(&req, &ent) == 0) {
     if (!with_types) {
       arr->putIndexProperty(exec, arr->getArrayLength(), NewString(vm, ent.name));
     } else {
-      JSObject* d = jsCast<JSObject*>(NewPlainObject(exec));
-      SetProperty(exec, d, "name", NewString(vm, ent.name));
-      SetProperty(exec, d, "parentPath", NewString(vm, path));
-      SetProperty(exec, d, "isFile", jsBoolean(ent.type == UV_DIRENT_FILE));
-      SetProperty(exec, d, "isDirectory", jsBoolean(ent.type == UV_DIRENT_DIR));
-      SetProperty(exec, d, "isSymbolicLink", jsBoolean(ent.type == UV_DIRENT_LINK));
-      SetProperty(exec, d, "isBlockDevice", jsBoolean(ent.type == UV_DIRENT_BLOCK));
-      SetProperty(exec, d, "isCharacterDevice", jsBoolean(ent.type == UV_DIRENT_CHAR));
-      SetProperty(exec, d, "isFIFO", jsBoolean(ent.type == UV_DIRENT_FIFO));
-      SetProperty(exec, d, "isSocket", jsBoolean(ent.type == UV_DIRENT_SOCKET));
+      JSObject* d = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+      SetProperty(global, d, "name", NewString(vm, ent.name));
+      SetProperty(global, d, "parentPath", NewString(vm, path));
+      SetProperty(global, d, "isFile", jsBoolean(ent.type == UV_DIRENT_FILE));
+      SetProperty(global, d, "isDirectory", jsBoolean(ent.type == UV_DIRENT_DIR));
+      SetProperty(global, d, "isSymbolicLink", jsBoolean(ent.type == UV_DIRENT_LINK));
+      SetProperty(global, d, "isBlockDevice", jsBoolean(ent.type == UV_DIRENT_BLOCK));
+      SetProperty(global, d, "isCharacterDevice", jsBoolean(ent.type == UV_DIRENT_CHAR));
+      SetProperty(global, d, "isFIFO", jsBoolean(ent.type == UV_DIRENT_FIFO));
+      SetProperty(global, d, "isSocket", jsBoolean(ent.type == UV_DIRENT_SOCKET));
       arr->putIndexProperty(exec, arr->getArrayLength(), d);
     }
   }
@@ -490,53 +487,53 @@ EncodedJSValue js_readdirSync(ExecState* exec) {
   return JSValue::encode(arr);
 }
 
-EncodedJSValue js_parseFlags(ExecState* exec) {
-  std::string f = ToUtf8(exec, exec->argument(0));
-  if (f == "r") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_RDONLY));
-  if (f == "rs" || f == "sr") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_RDONLY | UV_FS_O_SYNC));
-  if (f == "r+") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_RDWR));
-  if (f == "rs+" || f == "sr+") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_RDWR | UV_FS_O_SYNC));
-  if (f == "w") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY));
-  if (f == "wx" || f == "xw") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_EXCL));
-  if (f == "w+") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_RDWR));
-  if (f == "wx+" || f == "xw+") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_EXCL));
-  if (f == "a") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY));
-  if (f == "ax" || f == "xa") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_EXCL));
-  if (f == "a+") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR));
-  if (f == "ax+" || f == "xa+") return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_EXCL));
-  return JSValue::encode(NewNumber(exec->vm(), UV_FS_O_RDONLY));
+EncodedJSValue js_parseFlags(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string f = ToUtf8(global, frame->argument(0));
+  if (f == "r") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDONLY));
+  if (f == "rs" || f == "sr") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDONLY | UV_FS_O_SYNC));
+  if (f == "r+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDWR));
+  if (f == "rs+" || f == "sr+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDWR | UV_FS_O_SYNC));
+  if (f == "w") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY));
+  if (f == "wx" || f == "xw") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_EXCL));
+  if (f == "w+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_RDWR));
+  if (f == "wx+" || f == "xw+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_EXCL));
+  if (f == "a") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY));
+  if (f == "ax" || f == "xa") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_EXCL));
+  if (f == "a+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR));
+  if (f == "ax+" || f == "xa+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_EXCL));
+  return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDONLY));
 }
 
-EncodedJSValue js_constants(ExecState* exec) {
-  VM& vm = exec->vm();
-  JSObject* c = jsCast<JSObject*>(NewPlainObject(exec));
-  SetProperty(exec, c, "F_OK", NewNumber(vm, 0));
-  SetProperty(exec, c, "R_OK", NewNumber(vm, 4));
-  SetProperty(exec, c, "W_OK", NewNumber(vm, 2));
-  SetProperty(exec, c, "X_OK", NewNumber(vm, 1));
-  SetProperty(exec, c, "O_RDONLY", NewNumber(vm, UV_FS_O_RDONLY));
-  SetProperty(exec, c, "O_WRONLY", NewNumber(vm, UV_FS_O_WRONLY));
-  SetProperty(exec, c, "O_RDWR", NewNumber(vm, UV_FS_O_RDWR));
-  SetProperty(exec, c, "O_CREAT", NewNumber(vm, UV_FS_O_CREAT));
-  SetProperty(exec, c, "O_EXCL", NewNumber(vm, UV_FS_O_EXCL));
-  SetProperty(exec, c, "O_TRUNC", NewNumber(vm, UV_FS_O_TRUNC));
-  SetProperty(exec, c, "O_APPEND", NewNumber(vm, UV_FS_O_APPEND));
-  SetProperty(exec, c, "COPYFILE_EXCL", NewNumber(vm, 1));
-  SetProperty(exec, c, "COPYFILE_FICLONE", NewNumber(vm, 2));
-  SetProperty(exec, c, "COPYFILE_FICLONE_FORCE", NewNumber(vm, 4));
-  SetProperty(exec, c, "UV_FS_SYMLINK_DIR", NewNumber(vm, 1));
-  SetProperty(exec, c, "UV_FS_SYMLINK_JUNCTION", NewNumber(vm, 2));
+EncodedJSValue js_constants(JSGlobalObject* global, JSC::CallFrame* frame) {
+  VM& vm = global->vm();
+  JSObject* c = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  SetProperty(global, c, "F_OK", NewNumber(vm, 0));
+  SetProperty(global, c, "R_OK", NewNumber(vm, 4));
+  SetProperty(global, c, "W_OK", NewNumber(vm, 2));
+  SetProperty(global, c, "X_OK", NewNumber(vm, 1));
+  SetProperty(global, c, "O_RDONLY", NewNumber(vm, UV_FS_O_RDONLY));
+  SetProperty(global, c, "O_WRONLY", NewNumber(vm, UV_FS_O_WRONLY));
+  SetProperty(global, c, "O_RDWR", NewNumber(vm, UV_FS_O_RDWR));
+  SetProperty(global, c, "O_CREAT", NewNumber(vm, UV_FS_O_CREAT));
+  SetProperty(global, c, "O_EXCL", NewNumber(vm, UV_FS_O_EXCL));
+  SetProperty(global, c, "O_TRUNC", NewNumber(vm, UV_FS_O_TRUNC));
+  SetProperty(global, c, "O_APPEND", NewNumber(vm, UV_FS_O_APPEND));
+  SetProperty(global, c, "COPYFILE_EXCL", NewNumber(vm, 1));
+  SetProperty(global, c, "COPYFILE_FICLONE", NewNumber(vm, 2));
+  SetProperty(global, c, "COPYFILE_FICLONE_FORCE", NewNumber(vm, 4));
+  SetProperty(global, c, "UV_FS_SYMLINK_DIR", NewNumber(vm, 1));
+  SetProperty(global, c, "UV_FS_SYMLINK_JUNCTION", NewNumber(vm, 2));
   return JSValue::encode(c);
 }
 
 // ---------------------------------------------------------------------------
 // Async stat family: (path, opts, callback(err, stats|null)).
 // ---------------------------------------------------------------------------
-void StartStat(ExecState* exec, int type, JSValue path_v, JSValue opts,
+void StartStat(JSGlobalObject* global, JSC::CallFrame* frame, int type, JSValue path_v, JSValue opts,
                JSValue callback, const char* syscall) {
-  std::string path = ToUtf8(exec, path_v);
+  std::string path = ToUtf8(global, path_v);
   auto r = std::make_unique<FsRequest>();
-  r->callback = std::make_unique<JSC::Strong<JSC::JSValue>>(exec->vm(), callback);
+  r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
   r->path = path;
   uv_fs_t* req = &r->req;
   g_requests.emplace(req, std::move(r));
@@ -548,18 +545,18 @@ void StartStat(ExecState* exec, int type, JSValue path_v, JSValue opts,
   (void)opts;
 }
 
-EncodedJSValue js_stat(ExecState* exec) {
-  StartStat(exec, UV_FS_STAT, exec->argument(0), exec->argument(1), exec->argument(2), "stat");
+EncodedJSValue js_stat(JSGlobalObject* global, JSC::CallFrame* frame) {
+  StartStat(global, frame, UV_FS_STAT, frame->argument(0), frame->argument(1), frame->argument(2), "stat");
   return JSValue::encode(jsUndefined());
 }
-EncodedJSValue js_lstat(ExecState* exec) {
-  StartStat(exec, UV_FS_LSTAT, exec->argument(0), exec->argument(1), exec->argument(2), "lstat");
+EncodedJSValue js_lstat(JSGlobalObject* global, JSC::CallFrame* frame) {
+  StartStat(global, frame, UV_FS_LSTAT, frame->argument(0), frame->argument(1), frame->argument(2), "lstat");
   return JSValue::encode(jsUndefined());
 }
-EncodedJSValue js_fstat(ExecState* exec) {
-  int fd = static_cast<int>(exec->argument(0).toNumber(exec));
+EncodedJSValue js_fstat(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
   auto r = std::make_unique<FsRequest>();
-  r->callback = std::make_unique<JSC::Strong<JSC::JSValue>>(exec->vm(), exec->argument(2));
+  r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), frame->argument(2));
   uv_fs_t* req = &r->req;
   g_requests.emplace(req, std::move(r));
   uv_fs_fstat(event_loop(), req, fd, FsAfter);
@@ -570,10 +567,10 @@ EncodedJSValue js_fstat(ExecState* exec) {
 // Async simple ops: callback-only completions.
 // ---------------------------------------------------------------------------
 template <typename StartFn>
-EncodedJSValue StartSimple(ExecState* exec, JSValue callback, StartFn start,
+EncodedJSValue StartSimple(JSGlobalObject* global, JSValue callback, StartFn start,
                            const std::string& path) {
   auto r = std::make_unique<FsRequest>();
-  r->callback = std::make_unique<JSC::Strong<JSC::JSValue>>(exec->vm(), callback);
+  r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
   r->path = path;
   uv_fs_t* req = &r->req;
   g_requests.emplace(req, std::move(r));
@@ -581,80 +578,80 @@ EncodedJSValue StartSimple(ExecState* exec, JSValue callback, StartFn start,
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_unlink(ExecState* exec) {
-  std::string p = ToUtf8(exec, exec->argument(0));
-  return StartSimple(exec, exec->argument(1),
+EncodedJSValue js_unlink(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  return StartSimple(global, frame->argument(1),
                      [&](uv_fs_t* r) { uv_fs_unlink(event_loop(), r, p.c_str(), FsAfter); }, p);
 }
-EncodedJSValue js_rmdir(ExecState* exec) {
-  std::string p = ToUtf8(exec, exec->argument(0));
-  return StartSimple(exec, exec->argument(2),
+EncodedJSValue js_rmdir(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  return StartSimple(global, frame->argument(2),
                      [&](uv_fs_t* r) { uv_fs_rmdir(event_loop(), r, p.c_str(), FsAfter); }, p);
 }
-EncodedJSValue js_mkdir(ExecState* exec) {
-  std::string p = ToUtf8(exec, exec->argument(0));
-  JSValue opts = exec->argument(1);
+EncodedJSValue js_mkdir(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  JSValue opts = frame->argument(1);
   int mode = opts.isObject()
-                 ? static_cast<int>(PropInt(exec, jsCast<JSObject*>(opts), "mode", 0777))
+                 ? static_cast<int>(PropInt(global, JSC::dynamicDowncast<JSC::JSObject>(opts), "mode", 0777))
                  : 0777;
-  return StartSimple(exec, exec->argument(2),
+  return StartSimple(global, frame->argument(2),
                      [&](uv_fs_t* r) { uv_fs_mkdir(event_loop(), r, p.c_str(), mode, FsAfter); }, p);
 }
-EncodedJSValue js_rename(ExecState* exec) {
-  std::string from = ToUtf8(exec, exec->argument(0));
-  std::string to = ToUtf8(exec, exec->argument(1));
-  return StartSimple(exec, exec->argument(2),
+EncodedJSValue js_rename(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string from = ToUtf8(global, frame->argument(0));
+  std::string to = ToUtf8(global, frame->argument(1));
+  return StartSimple(global, frame->argument(2),
                      [&](uv_fs_t* r) { uv_fs_rename(event_loop(), r, from.c_str(), to.c_str(), FsAfter); }, from);
 }
-EncodedJSValue js_access(ExecState* exec) {
-  std::string p = ToUtf8(exec, exec->argument(0));
-  int mode = static_cast<int>(exec->argument(1).toNumber(exec));
-  return StartSimple(exec, exec->argument(2),
+EncodedJSValue js_access(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  int mode = static_cast<int>(frame->argument(1).toNumber(global));
+  return StartSimple(global, frame->argument(2),
                      [&](uv_fs_t* r) { uv_fs_access(event_loop(), r, p.c_str(), mode, FsAfter); }, p);
 }
-EncodedJSValue js_chmod(ExecState* exec) {
-  std::string p = ToUtf8(exec, exec->argument(0));
-  int mode = static_cast<int>(exec->argument(1).toNumber(exec));
-  return StartSimple(exec, exec->argument(2),
+EncodedJSValue js_chmod(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  int mode = static_cast<int>(frame->argument(1).toNumber(global));
+  return StartSimple(global, frame->argument(2),
                      [&](uv_fs_t* r) { uv_fs_chmod(event_loop(), r, p.c_str(), mode, FsAfter); }, p);
 }
-EncodedJSValue js_chown(ExecState* exec) {
-  std::string p = ToUtf8(exec, exec->argument(0));
-  int uid = static_cast<int>(exec->argument(1).toNumber(exec));
-  int gid = static_cast<int>(exec->argument(2).toNumber(exec));
-  return StartSimple(exec, exec->argument(3),
+EncodedJSValue js_chown(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  int uid = static_cast<int>(frame->argument(1).toNumber(global));
+  int gid = static_cast<int>(frame->argument(2).toNumber(global));
+  return StartSimple(global, frame->argument(3),
                      [&](uv_fs_t* r) { uv_fs_chown(event_loop(), r, p.c_str(), uid, gid, FsAfter); }, p);
 }
-EncodedJSValue js_realpath(ExecState* exec) {
-  std::string p = ToUtf8(exec, exec->argument(0));
-  return StartSimple(exec, exec->argument(2),
+EncodedJSValue js_realpath(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  return StartSimple(global, frame->argument(2),
                      [&](uv_fs_t* r) { uv_fs_realpath(event_loop(), r, p.c_str(), FsAfter); }, p);
 }
-EncodedJSValue js_readlink(ExecState* exec) {
-  std::string p = ToUtf8(exec, exec->argument(0));
-  return StartSimple(exec, exec->argument(2),
+EncodedJSValue js_readlink(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  return StartSimple(global, frame->argument(2),
                      [&](uv_fs_t* r) { uv_fs_readlink(event_loop(), r, p.c_str(), FsAfter); }, p);
 }
-EncodedJSValue js_close(ExecState* exec) {
-  int fd = static_cast<int>(exec->argument(0).toNumber(exec));
-  return StartSimple(exec, exec->argument(1),
+EncodedJSValue js_close(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
+  return StartSimple(global, frame->argument(1),
                      [&](uv_fs_t* r) { uv_fs_close(event_loop(), r, fd, FsAfter); }, "");
 }
-EncodedJSValue js_readdir(ExecState* exec) {
-  std::string p = ToUtf8(exec, exec->argument(0));
-  return StartSimple(exec, exec->argument(2),
+EncodedJSValue js_readdir(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  return StartSimple(global, frame->argument(2),
                      [&](uv_fs_t* r) { uv_fs_scandir(event_loop(), r, p.c_str(), 0, FsAfter); }, p);
 }
 
 // ---------------------------------------------------------------------------
 // Async readFile: open -> fstat -> read -> close state machine.
 // ---------------------------------------------------------------------------
-EncodedJSValue js_readFile(ExecState* exec) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  JSValue opts = exec->argument(1);
-  JSValue callback = exec->argument(2);
+EncodedJSValue js_readFile(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  JSValue opts = frame->argument(1);
+  JSValue callback = frame->argument(2);
   auto r = std::make_unique<FsRequest>();
-  r->callback = std::make_unique<JSC::Strong<JSC::JSValue>>(exec->vm(), callback);
+  r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
   r->path = path;
   uv_fs_t* req = &r->req;
   FsRequest* raw = r.get();
@@ -700,26 +697,27 @@ EncodedJSValue js_readFile(ExecState* exec) {
 // Async writeFile/appendFile: open -> write -> close. The JS-visible Buffer
 // is pinned across ticks (async I/O memory rule).
 // ---------------------------------------------------------------------------
-EncodedJSValue StartWrite(ExecState* exec, bool append) {
-  std::string path = ToUtf8(exec, exec->argument(0));
-  FsOptions o = DecodeOptions(exec, exec->argument(2));
-  JSValue callback = exec->argument(3);
-  JSValue data = exec->argument(1);
+EncodedJSValue StartWrite(JSGlobalObject* global, JSC::CallFrame* frame, bool append) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  FsOptions o = DecodeOptions(global, frame->argument(2));
+  JSValue callback = frame->argument(3);
+  JSValue data = frame->argument(1);
 
   auto r = std::make_unique<FsRequest>();
-  r->callback = std::make_unique<JSC::Strong<JSC::JSValue>>(exec->vm(), callback);
+  r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
   r->path = path;
   if (data.isString()) {
-    std::string s = ToUtf8(exec, data);
+    std::string s = ToUtf8(global, data);
     r->owned_data.assign(s.begin(), s.end());
-  } else if (GetBackingStore(exec, data, nullptr, nullptr)) {
-    // Copy the bytes out (the pin below keeps the store alive until the
-    // write completes; the copy makes the snapshot robust to reuse).
+  } else {
     uint8_t* buf = nullptr;
     size_t len = 0;
-    GetBackingStore(exec, data, &buf, &len);
-    r->owned_data.assign(buf, buf + len);
-    r->pin = std::make_unique<JSC::Strong<JSC::JSValue>>(exec->vm(), data);
+    if (GetBackingStore(data, &buf, &len)) {
+      // Copy the bytes out; the pin keeps the store alive until the write
+      // completes (x32 async I/O memory rule).
+      r->owned_data.assign(buf, buf + len);
+      r->pin = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), data);
+    }
   }
 
   uv_fs_t* req = &r->req;
@@ -746,26 +744,26 @@ EncodedJSValue StartWrite(ExecState* exec, bool append) {
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_writeFile(ExecState* exec) { return StartWrite(exec, false); }
-EncodedJSValue js_appendFile(ExecState* exec) { return StartWrite(exec, true); }
+EncodedJSValue js_writeFile(JSGlobalObject* global, JSC::CallFrame* frame) { return StartWrite(global, frame, false); }
+EncodedJSValue js_appendFile(JSGlobalObject* global, JSC::CallFrame* frame) { return StartWrite(global, frame, true); }
 
 // ---------------------------------------------------------------------------
 // Async read/write (fd + Buffer): pin the Buffer's ArrayBuffer across ticks.
 // ---------------------------------------------------------------------------
-EncodedJSValue js_read(ExecState* exec) {
-  int fd = static_cast<int>(exec->argument(0).toNumber(exec));
-  JSValue buffer = exec->argument(1);
-  size_t offset = static_cast<size_t>(exec->argument(2).toNumber(exec));
-  size_t length = static_cast<size_t>(exec->argument(3).toNumber(exec));
-  double position = exec->argument(4).toNumber(exec);
-  JSValue callback = exec->argument(5);
+EncodedJSValue js_read(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
+  JSValue buffer = frame->argument(1);
+  size_t offset = static_cast<size_t>(frame->argument(2).toNumber(global));
+  size_t length = static_cast<size_t>(frame->argument(3).toNumber(global));
+  double position = frame->argument(4).toNumber(global);
+  JSValue callback = frame->argument(5);
 
   auto r = std::make_unique<FsRequest>();
-  r->callback = std::make_unique<JSC::Strong<JSC::JSValue>>(exec->vm(), callback);
-  r->pin = std::make_unique<JSC::Strong<JSC::JSValue>>(exec->vm(), buffer);  // pin
+  r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
+  r->pin = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), buffer);  // pin
   uint8_t* data = nullptr;
   size_t len = 0;
-  GetBackingStore(exec, buffer, &data, &len);
+  GetBackingStore( buffer, &data, &len);
   if (offset > len) offset = len;
   if (length > len - offset) length = len - offset;
   r->owned_data.clear();
@@ -778,20 +776,20 @@ EncodedJSValue js_read(ExecState* exec) {
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_write(ExecState* exec) {
-  int fd = static_cast<int>(exec->argument(0).toNumber(exec));
-  JSValue buffer = exec->argument(1);
-  size_t offset = static_cast<size_t>(exec->argument(2).toNumber(exec));
-  size_t length = static_cast<size_t>(exec->argument(3).toNumber(exec));
-  double position = exec->argument(4).toNumber(exec);
-  JSValue callback = exec->argument(5);
+EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
+  JSValue buffer = frame->argument(1);
+  size_t offset = static_cast<size_t>(frame->argument(2).toNumber(global));
+  size_t length = static_cast<size_t>(frame->argument(3).toNumber(global));
+  double position = frame->argument(4).toNumber(global);
+  JSValue callback = frame->argument(5);
 
   auto r = std::make_unique<FsRequest>();
-  r->callback = std::make_unique<JSC::Strong<JSC::JSValue>>(exec->vm(), callback);
-  r->pin = std::make_unique<JSC::Strong<JSC::JSValue>>(exec->vm(), buffer);  // pin
+  r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
+  r->pin = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), buffer);  // pin
   uint8_t* data = nullptr;
   size_t len = 0;
-  GetBackingStore(exec, buffer, &data, &len);
+  GetBackingStore( buffer, &data, &len);
   if (offset > len) offset = len;
   if (length > len - offset) length = len - offset;
   uv_fs_t* req = &r->req;
@@ -805,15 +803,12 @@ EncodedJSValue js_write(ExecState* exec) {
 
 JSValueRef ProvideFs(JSC::JSGlobalObject* global, const std::string& name) {
   (void)name;
-  CallFrameTrampoline frame(global);
-  ExecState* exec = &frame;
   VM& vm = global->vm();
   JSObject* binding =
-      jsCast<JSObject*>(JSC::constructWithoutArguments(exec, global->objectStructure(),
-                                                       ConstructMode::NonCustom));
+      JSC::dynamicDowncast<JSC::JSObject>(JSC::constructEmptyObject(global, global->objectPrototype()));
 
   auto add = [&](const char* prop, JSC::NativeFunction fn) {
-    SetProperty(exec, binding, prop,
+    SetProperty(global, binding, prop,
                 JSFunction::create(vm, global, 0, prop, fn));
   };
 
@@ -858,7 +853,7 @@ JSValueRef ProvideFs(JSC::JSGlobalObject* global, const std::string& name) {
   add("readdirSync", js_readdirSync);
   add("parseFlags", js_parseFlags);
 
-  SetProperty(exec, binding, "constants", js_constants(exec));
+  SetProperty(global, binding, "constants", js_constants(global, frame));
 
   return JSValue::encode(binding);
 }

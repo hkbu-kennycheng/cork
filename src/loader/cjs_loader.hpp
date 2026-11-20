@@ -166,11 +166,11 @@ class CjsLoader {
 
   // require(request) from a parent module identified by `parent_url` (a
   // file:// URL, "node:*", or an absolute path). Returns module.exports.
-  JSC::JSValue Require(JSC::ExecState* exec, std::string_view request,
+  JSC::JSValue Require(JSC::JSGlobalObject* global, std::string_view request,
                        std::string_view parent_url);
 
   // require.resolve(request, options)
-  JSC::JSValue Resolve(JSC::ExecState* exec, std::string_view request,
+  JSC::JSValue Resolve(JSC::JSGlobalObject* global, std::string_view request,
                        std::string_view parent_url);
 
   // The pure-C++ core (exposed for ESM loader interop: dynamic import() of
@@ -178,9 +178,9 @@ class CjsLoader {
   CjsLoaderCore& core() { return core_; }
 
  private:
-  JSC::JSValue LoadBuiltin(JSC::ExecState* exec, const std::string& id);
-  JSC::JSValue LoadFile(JSC::ExecState* exec, const CjsSource& source);
-  JSC::JSValue LoadJson(JSC::ExecState* exec, const CjsSource& source);
+  JSC::JSValue LoadBuiltin(JSC::JSGlobalObject* global, const std::string& id);
+  JSC::JSValue LoadFile(JSC::JSGlobalObject* global, const CjsSource& source);
+  JSC::JSValue LoadJson(JSC::JSGlobalObject* global, const CjsSource& source);
 
   Resolver& resolver_;
   BuiltinRegistry& registry_;

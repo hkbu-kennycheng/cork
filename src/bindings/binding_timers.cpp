@@ -31,10 +31,7 @@ namespace cork {
 namespace bindings {
 namespace {
 
-using JSC::CallFrameTrampoline;
-using JSC::ConstructMode;
 using JSC::EncodedJSValue;
-using JSC::ExecState;
 using JSC::JSFunction;
 using JSC::JSObject;
 using JSC::JSGlobalObject;
@@ -55,7 +52,7 @@ int64_t g_next_id = 1;
 
 // Engine bridge: called from DrainTimers with a live ExecState to run the
 // callback. Registered by the bootstrap; nil before that (loop inert).
-using TimerFirer = void (*)(int64_t id, ExecState* exec);
+using TimerFirer = void (*)(int64_t id, JSGlobalObject* global);
 TimerFirer g_firer = nullptr;
 
 void UvTimerCb(uv_timer_t* handle) {
@@ -69,7 +66,7 @@ void UvTimerCb(uv_timer_t* handle) {
   }
 }
 
-int64_t AddTimer(ExecState* exec, bool repeat) {
+int64_t AddTimer(JSGlobalObject* global, JSC::CallFrame* frame, bool repeat) {
   int64_t id = g_next_id++;
   Timer* t = new Timer;
   t->id = id;
@@ -77,13 +74,13 @@ int64_t AddTimer(ExecState* exec, bool repeat) {
   uv_timer_init(event_loop(), &t->handle);
   t->handle.data = t;
   // Store [callback, ...args] (arg(0)=fn, arg(2)=args array).
-  t->callback_and_args.emplace_back(exec->vm(), exec->argument(0));
-  JSValue args = exec->argument(2);
+  t->callback_and_args.emplace_back(global->vm(), frame->argument(0));
+  JSValue args = frame->argument(2);
   if (args.isObject()) {
-    JSObject* arr = jsCast<JSObject*>(args);
+    JSObject* arr = JSC::dynamicDowncast<JSC::JSObject>(args);
     uint32_t n = arr->getArrayLength();
     for (uint32_t i = 0; i < n; ++i) {
-      t->callback_and_args.emplace_back(exec->vm(), arr->getIndexProperty(exec, i));
+      t->callback_and_args.emplace_back(global->vm(), arr->getIndexProperty(global, i));
     }
   }
   g_timers.emplace(id, t);
@@ -104,102 +101,98 @@ void StopTimer(int64_t id) {
   g_timers.erase(it);
 }
 
-EncodedJSValue js_setTimeout(ExecState* exec) {
-  int64_t id = AddTimer(exec, /*repeat=*/false);
+EncodedJSValue js_setTimeout(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int64_t id = AddTimer(global, frame, /*repeat=*/false);
   Timer* t = g_timers[id];
-  double ms = exec->argument(1).toNumber(exec);
+  double ms = frame->argument(1).toNumber(global);
   if (ms < 0) ms = 0;
   uv_timer_start(&t->handle, UvTimerCb, static_cast<uint64_t>(ms), 0);
-  return JSValue::encode(NewNumber(exec->vm(), static_cast<double>(id)));
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(id)));
 }
 
-EncodedJSValue js_clearTimeout(ExecState* exec) {
-  double id_q = exec->argument(0).toNumber(exec);
+EncodedJSValue js_clearTimeout(JSGlobalObject* global, JSC::CallFrame* frame) {
+  double id_q = frame->argument(0).toNumber(global);
   StopTimer(static_cast<int64_t>(id_q));
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_setInterval(ExecState* exec) {
-  int64_t id = AddTimer(exec, /*repeat=*/true);
+EncodedJSValue js_setInterval(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int64_t id = AddTimer(global, frame, /*repeat=*/true);
   Timer* t = g_timers[id];
-  double ms = exec->argument(1).toNumber(exec);
+  double ms = frame->argument(1).toNumber(global);
   if (ms <= 0) ms = 1;
   uv_timer_start(&t->handle, UvTimerCb, static_cast<uint64_t>(ms),
                  static_cast<uint64_t>(ms));
-  return JSValue::encode(NewNumber(exec->vm(), static_cast<double>(id)));
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(id)));
 }
 
-EncodedJSValue js_clearInterval(ExecState* exec) { return js_clearTimeout(exec); }
+EncodedJSValue js_clearInterval(JSGlobalObject* global, JSC::CallFrame* frame) { return js_clearTimeout(global, frame); }
 
-EncodedJSValue js_setImmediate(ExecState* exec) {
-  int64_t id = AddTimer(exec, /*repeat=*/false);
+EncodedJSValue js_setImmediate(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int64_t id = AddTimer(global, frame, /*repeat=*/false);
   Timer* t = g_timers[id];
   uv_timer_start(&t->handle, UvTimerCb, 0, 0);
-  return JSValue::encode(NewNumber(exec->vm(), static_cast<double>(id)));
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(id)));
 }
 
-EncodedJSValue js_clearImmediate(ExecState* exec) { return js_clearTimeout(exec); }
+EncodedJSValue js_clearImmediate(JSGlobalObject* global, JSC::CallFrame* frame) { return js_clearTimeout(global, frame); }
 
-EncodedJSValue js_refTimer(ExecState* exec) {
-  double id_q = exec->argument(0).toNumber(exec);
+EncodedJSValue js_refTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
+  double id_q = frame->argument(0).toNumber(global);
   auto it = g_timers.find(static_cast<int64_t>(id_q));
   if (it != g_timers.end())
     uv_ref(reinterpret_cast<uv_handle_t*>(&it->second->handle));
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_unrefTimer(ExecState* exec) {
-  double id_q = exec->argument(0).toNumber(exec);
+EncodedJSValue js_unrefTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
+  double id_q = frame->argument(0).toNumber(global);
   auto it = g_timers.find(static_cast<int64_t>(id_q));
   if (it != g_timers.end())
     uv_unref(reinterpret_cast<uv_handle_t*>(&it->second->handle));
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_refreshTimer(ExecState* exec) {
-  double id_q = exec->argument(0).toNumber(exec);
+EncodedJSValue js_refreshTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
+  double id_q = frame->argument(0).toNumber(global);
   auto it = g_timers.find(static_cast<int64_t>(id_q));
   if (it != g_timers.end()) uv_timer_again(&it->second->handle);
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_activeCount(ExecState* exec) {
+EncodedJSValue js_activeCount(JSGlobalObject* global, JSC::CallFrame* frame) {
   size_t n = 0;
   for (const auto& [id, t] : g_timers) {
     (void)id;
     if (t->active) ++n;
   }
-  return JSValue::encode(NewNumber(exec->vm(), static_cast<double>(n)));
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(n)));
 }
 
-EncodedJSValue js_queueMicrotask(ExecState* exec) {
+EncodedJSValue js_queueMicrotask(JSGlobalObject* global, JSC::CallFrame* frame) {
   // lib/timers.js wraps the callback (try/catch -> _fatalException); invoking
   // it directly runs it as a microtask (JSC drains microtasks at the end of
   // the current execution).
-  JSValue callback = exec->argument(0);
-  CallData call_data;
-  if (getCallData(callback, call_data) == CallType::None) {
+  JSValue callback = frame->argument(0);
+  CallData call_data = JSC::getCallData(callback);
+  if (call_data.type == JSC::CallData::Type::None) {
     return JSValue::encode(jsUndefined());
   }
   MarkedArgumentBuffer argv;
-  auto scope = DECLARE_THROW_SCOPE(exec->vm());
-  CallFrameTrampoline frame(exec);
-  call(exec, callback, call_data, &argv);
-  clearException(&scope);
+  ArgList args_list(argv);
+  call(global, callback, call_data, jsUndefined(), args_list);
+  if (global->vm().exception()) global->vm().clearException();
   return JSValue::encode(jsUndefined());
 }
 
 JSValueRef ProvideTimers(JSC::JSGlobalObject* global, const std::string& name) {
   (void)name;
-  CallFrameTrampoline frame(global);
-  ExecState* exec = &frame;
   VM& vm = global->vm();
   JSObject* binding =
-      jsCast<JSObject*>(JSC::constructWithoutArguments(exec, global->objectStructure(),
-                                                       ConstructMode::NonCustom));
+      JSC::dynamicDowncast<JSC::JSObject>(JSC::constructEmptyObject(global, global->objectPrototype()));
 
   auto add = [&](const char* prop, JSC::NativeFunction fn) {
-    SetProperty(exec, binding, prop,
+    SetProperty(global, binding, prop,
                 JSFunction::create(vm, global, 0, prop, fn));
   };
 

@@ -1,4 +1,7 @@
 // Cork — native binding helper implementation. See binding_common.hpp.
+// Modern WebKit API: JSGlobalObject* + CallFrame* (no ExecState), JSCell
+// casts via WTF::dynamicDowncast<T>(value), ArrayBuffer pinning via
+// WTF::RefPtr<JSC::ArrayBuffer> (RefCounted, not a JSCell).
 // x32 ABI: int32_t/int64_t/size_t only; no `long`.
 #include "bindings/binding_common.hpp"
 
@@ -8,13 +11,19 @@
 
 #include <JavaScriptCore/ArrayBuffer.h>
 #include <JavaScriptCore/ArrayPrototype.h>
+#include <JavaScriptCore/CallFrame.h>
+#include <JavaScriptCore/CatchScope.h>
 #include <JavaScriptCore/ErrorInstance.h>
+#include <JavaScriptCore/JSArrayBuffer.h>
 #include <JavaScriptCore/JSBigInt.h>
 #include <JavaScriptCore/JSFunction.h>
-#include <JavaScriptCore/JSObject.h>
 #include <JavaScriptCore/JSGlobalObject.h>
-#include <JavaScriptCore/TypedArrayViewInlines.h>
+#include <JavaScriptCore/JSObject.h>
+#include <JavaScriptCore/JSGenericTypedArrayView.h>
+#include <JavaScriptCore/JSTypedArrays.h>
+#include <JavaScriptCore/ThrowScope.h>
 #include <JavaScriptCore/VM.h>
+#include <wtf/RefPtr.h>
 
 #include <cstring>
 #include <string>
@@ -51,47 +60,49 @@ JSValue NewString(JSC::VM& vm, const std::string& utf8) {
 
 JSValue NewNumber(JSC::VM& vm, double value) { return JSC::jsNumber(value); }
 
-JSValue NewInteger(JSC::ExecState* exec, int64_t value) {
+JSValue NewInteger(JSC::JSGlobalObject* global, int64_t value) {
   // Exact-int32 fits in a JS number; beyond that, BigInt (x32-safe int64_t).
   if (value >= INT32_MIN && value <= UINT32_MAX)
     return JSC::jsNumber(static_cast<double>(value));
-  return JSC::JSBigInt::createFrom(exec->vm(), value);
+  return JSC::JSBigInt::createFrom(global, value);
 }
 
-std::string ToUtf8(JSC::ExecState* exec, JSC::JSValue value) {
-  JSString* str = value.toString(exec);
+std::string ToUtf8(JSC::JSGlobalObject* global, JSC::JSValue value) {
+  JSC::JSString* str = value.toString(global);
   if (!str) return {};
-  String utf16 = jsCast<JSString*>(str)->value(exec);
+  String utf16 = str->value(global);
   auto utf8 = utf16.utf8();
   return std::string(utf8.characters8(), utf8.length());
 }
 
-JSValue NewPlainObject(JSC::ExecState* exec) {
-  return constructWithoutArguments(
-      exec, exec->lexicalGlobalObject()->objectStructure(),
-      ConstructMode::NonCustom);
+JSValue NewPlainObject(JSC::JSGlobalObject* global) {
+  return JSC::constructEmptyObject(global, global->objectPrototype());
 }
 
-JSValue NewFunction(JSC::ExecState* exec, const char* name,
+JSValue NewFunction(JSC::JSGlobalObject* global, const char* name,
                     JSC::NativeFunction fn) {
-  return JSC::JSFunction::create(exec->vm(), exec->lexicalGlobalObject(), 0,
-                                 name, fn);
+  return JSC::JSFunction::create(global->vm(), global, 0, name, fn);
 }
 
-void SetProperty(JSC::ExecState* exec, JSObject* target, const char* name,
-                 JSValue value) {
-  target->putDirect(exec->vm(), Identifier::fromString(exec, name), value,
-                    static_cast<unsigned>(PropertyAttribute::DontEnum));
+void SetProperty(JSC::JSGlobalObject* global, JSC::JSObject* target,
+                 const char* name, JSC::JSValue value) {
+  target->putDirect(global->vm(), JSC::Identifier::fromString(global, name),
+                    value, static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
 }
 
-JSValue GetProperty(JSC::ExecState* exec, JSObject* target, const char* name) {
-  return target->get(exec, Identifier::fromString(exec, name));
+JSValue GetProperty(JSC::JSGlobalObject* global, JSC::JSObject* target,
+                    const char* name) {
+  return target->get(global, JSC::Identifier::fromString(global, name));
 }
 
-JSValue NewUint8Array(JSC::ExecState* exec, size_t length) {
-  VM& vm = exec->vm();
-  JSC::ArrayBuffer* buffer = JSC::ArrayBuffer::create(newArray, length);
-  return JSC::constructArrayBuffer(exec, exec->lexicalGlobalObject(), buffer);
+JSValue NewUint8Array(JSC::JSGlobalObject* global, size_t length) {
+  // ArrayBuffer::create(newArray) zero-fills; JSGenericTypedArrayView::create
+  // wraps it in a Uint8Array view (modern WebKit has no createUint8Array
+  // free function; construct via JSUint8Array::create directly).
+  RefPtr<JSC::ArrayBuffer> buffer =
+      JSC::ArrayBuffer::tryCreate(length, 1);
+  if (!buffer) return jsNull();
+  return JSC::JSUint8Array::create(global, global->typedArrayStructure(JSC::TypeUint8, false), buffer, 0, length);
 }
 
 std::string EncodedToString(const uint8_t* data, size_t len,
@@ -178,102 +189,98 @@ std::string EncodedToString(const uint8_t* data, size_t len,
   return std::string(reinterpret_cast<const char*>(data), len);
 }
 
-bool GetBackingStore(JSC::ExecState* exec, JSC::JSValue value, uint8_t** data,
-                     size_t* length) {
-  VM& vm = exec->vm();
-  ArrayBuffer* buffer = nullptr;
-  size_t offset = 0;
-  size_t len = 0;
-  if (JSObject* obj = value.getObject()) {
-    if (auto* typed = jsDynamicCast<Uint8Array*>(vm, obj)) {
-      offset = typed->byteOffset();
-      len = typed->byteLength();
-      buffer = typed->buffer();
-    } else if (auto* ab = jsDynamicCast<ArrayBuffer*>(vm, obj)) {
-      len = ab->byteLength();
-      buffer = ab;
-    } else if (jsCast<JSObject*>(obj)) {
-      // Generic ArrayBufferView (Buffer extends Uint8Array, so the Uint8Array
-      // branch covers Cork's usage; other views are rejected).
-      return false;
-    }
+bool GetBackingStore(JSC::JSValue value, uint8_t** data, size_t* length) {
+  // JSArrayBufferView is the JSCell base of all typed arrays; JSArrayBuffer
+  // wraps the RefCounted JSC::ArrayBuffer. dynamicDowncast<T>(JSValue) is
+  // the modern (1-arg) cast.
+  JSC::JSObject* obj = value.getObject();
+  if (!obj) return false;
+  if (JSC::JSArrayBufferView* view = JSC::dynamicDowncast<JSC::JSArrayBufferView>(value)) {
+    JSC::ArrayBuffer* buffer = view->buffer();
+    if (!buffer) return false;
+    *data = static_cast<uint8_t*>(buffer->data()) + view->byteOffset();
+    *length = view->byteLength();
+    return true;
   }
-  if (!buffer) return false;
-  *data = static_cast<uint8_t*>(buffer->data()) + offset;
-  *length = len;
-  return true;
+  if (JSC::JSArrayBuffer* ab = JSC::dynamicDowncast<JSC::JSArrayBuffer>(value)) {
+    JSC::ArrayBuffer* buffer = ab->impl();
+    if (!buffer) return false;
+    *data = static_cast<uint8_t*>(buffer->data());
+    *length = buffer->byteLength();
+    return true;
+  }
+  return false;
 }
 
-void* PinBuffer(JSC::VM& vm, JSC::JSValue value) {
-  JSObject* obj = value.getObject();
-  if (!obj) return nullptr;
-  ArrayBuffer* buffer = nullptr;
-  if (auto* typed = jsDynamicCast<Uint8Array*>(vm, obj)) {
-    buffer = typed->buffer();
-  } else if (auto* ab = jsDynamicCast<ArrayBuffer*>(vm, obj)) {
-    buffer = ab;
+void* PinBuffer(JSC::JSValue value) {
+  // ArrayBuffer is RefCounted (NOT a JSCell): Strong<> would not compile.
+  // Heap-allocate a RefPtr to keep the backing store alive across ticks.
+  JSC::JSArrayBufferView* view = JSC::dynamicDowncast<JSC::JSArrayBufferView>(value);
+  JSC::ArrayBuffer* buffer = nullptr;
+  if (view) {
+    buffer = view->buffer();
+  } else if (JSC::JSArrayBuffer* ab = JSC::dynamicDowncast<JSC::JSArrayBuffer>(value)) {
+    buffer = ab->impl();
   }
   if (!buffer) return nullptr;
-  // Heap-allocated Strong keeps the backing store alive across event-loop
-  // ticks (x32 rule: raw pointers never cross tick boundaries).
-  return new Strong<ArrayBuffer>(vm, buffer);
+  buffer->ref();  // RefCounted::ref / deref
+  return buffer;
 }
 
-void UnpinBuffer(void* pin) { delete static_cast<Strong<ArrayBuffer>*>(pin); }
+void UnpinBuffer(void* pin) {
+  if (pin) static_cast<JSC::ArrayBuffer*>(pin)->deref();
+}
 
-void InvokeCallback(JSC::ExecState* exec, JSValue callback,
+void InvokeCallback(JSC::JSGlobalObject* global, JSC::JSValue callback,
                     std::initializer_list<JSValue> args) {
-  CallData call_data;
-  if (getCallData(callback, call_data) == CallType::None) return;
-  MarkedArgumentBuffer argv;
+  JSC::CallData call_data = JSC::getCallData(callback);
+  if (call_data.type == JSC::CallData::Type::None) return;
+  JSC::MarkedArgumentBuffer argv;
   for (JSValue v : args) argv.append(v);
-  auto scope = DECLARE_THROW_SCOPE(exec->vm());
-  CallFrameTrampoline frame(exec);
-  call(exec, callback, call_data, &argv);
+  JSC::ArgList args_list(argv);
+  JSC::call(global, callback, call_data, jsUndefined(), args_list);
   // Binding callbacks are fire-and-forget: real failures reach the user
   // through uncaughtException; swallow JS exceptions here.
-  clearException(&scope);
+  if (global->vm().exception()) global->vm().clearException();
 }
 
-JSValue NewError(JSC::ExecState* exec, const std::string& message) {
-  return createError(exec, String::fromUTF8(message.data(),
-                                            static_cast<int>(message.size())));
+JSValue NewError(JSC::JSGlobalObject* global, const std::string& message) {
+  return JSC::createError(
+      global, String::fromUTF8(message.data(),
+                               static_cast<int>(message.size())));
 }
 
-JSValue NewSystemError(JSC::ExecState* exec, int uv_err, const char* syscall,
-                       const std::string& path) {
-  VM& vm = exec->vm();
+JSValue NewSystemError(JSC::JSGlobalObject* global, int uv_err,
+                       const char* syscall, const std::string& path) {
+  JSC::VM& vm = global->vm();
   const char* code = uv_err_name(uv_err);
   std::string msg = std::string(code) + ": " + uv_strerror(uv_err) + ", " +
                     syscall + (path.empty() ? "" : " '" + path + "'");
-  JSValue error = createError(
-      exec, String::fromUTF8(msg.data(), static_cast<int>(msg.size())));
-  if (JSObject* obj = jsDynamicCast<JSObject*>(vm, error)) {
-    SetProperty(exec, obj, "code", NewString(vm, code));
-    SetProperty(exec, obj, "errno", NewNumber(vm, uv_err));
-    SetProperty(exec, obj, "syscall", NewString(vm, syscall));
-    if (!path.empty()) SetProperty(exec, obj, "path", NewString(vm, path));
-  }
+  JSC::JSObject* error = JSC::createError(
+      global, String::fromUTF8(msg.data(), static_cast<int>(msg.size())));
+  SetProperty(global, error, "code", NewString(vm, code));
+  SetProperty(global, error, "errno", NewNumber(vm, uv_err));
+  SetProperty(global, error, "syscall", NewString(vm, syscall));
+  if (!path.empty()) SetProperty(global, error, "path", NewString(vm, path));
   return error;
 }
 
 // ---------------------------------------------------------------------------
 // Tick plumbing.
 // ---------------------------------------------------------------------------
-void SetTickCallbackFn(JSC::ExecState* exec, JSValue callback) {
-  g_tick_callback = Strong<Unknown>(exec->vm(), callback);
+void SetTickCallbackFn(JSC::VM& vm, JSC::JSValue callback) {
+  g_tick_callback = JSC::Strong<JSC::Unknown>(vm, callback);
 }
 
-void DrainTicks(JSC::ExecState* exec) {
+void DrainTicks(JSC::JSGlobalObject* global) {
   if (!g_tick_callback) return;
-  VM& vm = exec->vm();
-  auto scope = DECLARE_THROW_SCOPE(vm);
-  CallData call_data;
-  if (getCallData(g_tick_callback.get(), call_data) == CallType::None) return;
-  MarkedArgumentBuffer argv;
-  CallFrameTrampoline frame(exec);
-  call(exec, g_tick_callback.get(), call_data, &argv);
-  clearException(&scope);
+  JSC::CallData call_data = JSC::getCallData(g_tick_callback.get());
+  if (call_data.type == JSC::CallData::Type::None) return;
+  JSC::MarkedArgumentBuffer argv;
+  JSC::ArgList args_list(argv);
+  JSC::call(global, g_tick_callback.get(), call_data, jsUndefined(),
+            args_list);
+  if (global->vm().exception()) global->vm().clearException();
 }
 
 }  // namespace bindings

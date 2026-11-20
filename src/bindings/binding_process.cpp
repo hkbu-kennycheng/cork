@@ -1,4 +1,5 @@
 // Cork — internalBinding('process'). See lib/process.js for the JS contract.
+// Modern WebKit API: JSGlobalObject* + CallFrame* (no ExecState).
 // x32 ABI: int32_t/int64_t/size_t only; no `long`.
 #include "bindings/binding_common.hpp"
 
@@ -6,6 +7,7 @@
 
 #include <uv.h>
 
+#include <JavaScriptCore/CallFrame.h>
 #include <JavaScriptCore/JSGlobalObject.h>
 #include <JavaScriptCore/JSObject.h>
 #include <JavaScriptCore/VM.h>
@@ -22,40 +24,38 @@ namespace cork {
 namespace bindings {
 namespace {
 
-using JSC::CallFrameTrampoline;
-using JSC::ConstructMode;
 using JSC::EncodedJSValue;
-using JSC::ExecState;
 using JSC::JSFunction;
-using JSC::JSObject;
 using JSC::JSGlobalObject;
+using JSC::JSObject;
 using JSC::JSValue;
 using JSC::VM;
 
-JSValue StringArray(ExecState* exec, const std::vector<std::string>& items) {
-  VM& vm = exec->vm();
-  JSObject* arr = jsCast<JSObject*>(NewPlainObject(exec));
+JSValue StringArray(JSGlobalObject* global,
+                    const std::vector<std::string>& items) {
+  VM& vm = global->vm();
+  JSObject* arr = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   for (uint32_t i = 0; i < items.size(); ++i) {
-    arr->putIndexProperty(exec, i, NewString(vm, items[i]));
+    arr->putIndexProperty(global, i, NewString(vm, items[i]));
   }
   return arr;
 }
 
-EncodedJSValue js_argv(ExecState* exec) {
-  return JSValue::encode(StringArray(exec, process_args().argv));
+EncodedJSValue js_argv(JSGlobalObject* global, JSC::CallFrame*) {
+  return JSValue::encode(StringArray(global, process_args().argv));
 }
-EncodedJSValue js_argv0(ExecState* exec) {
+EncodedJSValue js_argv0(JSGlobalObject* global, JSC::CallFrame*) {
   const std::vector<std::string>& argv = process_args().argv;
   if (argv.empty()) return JSValue::encode(jsUndefined());
-  return JSValue::encode(NewString(exec->vm(), argv[0]));
+  return JSValue::encode(NewString(global->vm(), argv[0]));
 }
-EncodedJSValue js_execArgv(ExecState* exec) {
-  return JSValue::encode(StringArray(exec, process_args().execArgv));
+EncodedJSValue js_execArgv(JSGlobalObject* global, JSC::CallFrame*) {
+  return JSValue::encode(StringArray(global, process_args().execArgv));
 }
-EncodedJSValue js_execPath(ExecState* exec) {
-  return JSValue::encode(NewString(exec->vm(), process_args().exec_path));
+EncodedJSValue js_execPath(JSGlobalObject* global, JSC::CallFrame*) {
+  return JSValue::encode(NewString(global->vm(), process_args().exec_path));
 }
-EncodedJSValue js_platform(ExecState* exec) {
+EncodedJSValue js_platform(JSGlobalObject* global, JSC::CallFrame*) {
 #if defined(_WIN32)
   const char* p = "win32";
 #elif defined(__APPLE__)
@@ -63,9 +63,9 @@ EncodedJSValue js_platform(ExecState* exec) {
 #else
   const char* p = "linux";
 #endif
-  return JSValue::encode(NewString(exec->vm(), p));
+  return JSValue::encode(NewString(global->vm(), p));
 }
-EncodedJSValue js_arch(ExecState* exec) {
+EncodedJSValue js_arch(JSGlobalObject* global, JSC::CallFrame*) {
   // x32 ABI reports 'x64' (matches Node's x32 builds).
 #if defined(__x86_64__)
   const char* a = "x64";
@@ -74,75 +74,75 @@ EncodedJSValue js_arch(ExecState* exec) {
 #else
   const char* a = "ia32";
 #endif
-  return JSValue::encode(NewString(exec->vm(), a));
+  return JSValue::encode(NewString(global->vm(), a));
 }
-EncodedJSValue js_pid(ExecState* exec) {
-  return JSValue::encode(NewNumber(exec->vm(), getpid()));
+EncodedJSValue js_pid(JSGlobalObject* global, JSC::CallFrame*) {
+  return JSValue::encode(NewNumber(global->vm(), getpid()));
 }
-EncodedJSValue js_ppid(ExecState* exec) {
-  return JSValue::encode(NewNumber(exec->vm(), getppid()));
+EncodedJSValue js_ppid(JSGlobalObject* global, JSC::CallFrame*) {
+  return JSValue::encode(NewNumber(global->vm(), getppid()));
 }
-EncodedJSValue js_getTitle(ExecState* exec) {
+EncodedJSValue js_getTitle(JSGlobalObject* global, JSC::CallFrame*) {
   char buf[256] = {0};
   size_t len = sizeof(buf);
   uv_get_process_title(buf, &len);
-  return JSValue::encode(NewString(exec->vm(), buf));
+  return JSValue::encode(NewString(global->vm(), buf));
 }
-EncodedJSValue js_setTitle(ExecState* exec) {
-  std::string title = ToUtf8(exec, exec->argument(0));
+EncodedJSValue js_setTitle(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string title = ToUtf8(global, frame->argument(0));
   uv_set_process_title(title.c_str());
   return JSValue::encode(jsUndefined());
 }
-EncodedJSValue js_env(ExecState* exec) {
-  VM& vm = exec->vm();
-  JSObject* obj = jsCast<JSObject*>(NewPlainObject(exec));
+EncodedJSValue js_env(JSGlobalObject* global, JSC::CallFrame*) {
+  VM& vm = global->vm();
+  JSObject* obj = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   extern char** environ;
   for (char** it = environ; *it; ++it) {
     const char* eq = strchr(*it, '=');
     if (!eq) continue;
     std::string key(*it, static_cast<size_t>(eq - *it));
-    SetProperty(exec, obj, key.c_str(), NewString(vm, std::string(eq + 1)));
+    SetProperty(global, obj, key.c_str(), NewString(vm, std::string(eq + 1)));
   }
   return JSValue::encode(obj);
 }
-EncodedJSValue js_setEnv(ExecState* exec) {
-  std::string key = ToUtf8(exec, exec->argument(0));
-  std::string value = ToUtf8(exec, exec->argument(1));
+EncodedJSValue js_setEnv(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string key = ToUtf8(global, frame->argument(0));
+  std::string value = ToUtf8(global, frame->argument(1));
   setenv(key.c_str(), value.c_str(), 1);
   return JSValue::encode(jsUndefined());
 }
-EncodedJSValue js_deleteEnv(ExecState* exec) {
-  std::string key = ToUtf8(exec, exec->argument(0));
+EncodedJSValue js_deleteEnv(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string key = ToUtf8(global, frame->argument(0));
   unsetenv(key.c_str());
   return JSValue::encode(jsUndefined());
 }
-EncodedJSValue js_cwd(ExecState* exec) {
+EncodedJSValue js_cwd(JSGlobalObject* global, JSC::CallFrame*) {
   char buf[4096];
   if (!getcwd(buf, sizeof(buf))) return JSValue::encode(jsUndefined());
-  return JSValue::encode(NewString(exec->vm(), buf));
+  return JSValue::encode(NewString(global->vm(), buf));
 }
-EncodedJSValue js_chdir(ExecState* exec) {
-  std::string dir = ToUtf8(exec, exec->argument(0));
+EncodedJSValue js_chdir(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string dir = ToUtf8(global, frame->argument(0));
   if (chdir(dir.c_str()) != 0) {
-    exec->throwException(exec, NewSystemError(exec, -ENOENT, "chdir", dir));
+    throwException(global, NewSystemError(global, -ENOENT, "chdir", dir));
   }
   return JSValue::encode(jsUndefined());
 }
-EncodedJSValue js_exit(ExecState* exec) {
+EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
   // process.exit(code): records the requested code and stops the libuv loop;
   // the bootstrap exits with cork::bindings::RequestedExitCode() after
   // uv_run() returns.
-  SetRequestedExitCode(static_cast<int>(exec->argument(0).toNumber(exec)));
+  SetRequestedExitCode(static_cast<int>(frame->argument(0).toNumber(global)));
   if (event_loop()) uv_stop(event_loop());
   return JSValue::encode(jsUndefined());
 }
-EncodedJSValue js_abort(ExecState* exec) {
-  (void)exec;
+EncodedJSValue js_abort(JSGlobalObject* global, JSC::CallFrame*) {
+  (void)global;
   abort();
   return JSValue::encode(jsUndefined());
 }
-EncodedJSValue js_uvVersion(ExecState* exec) {
-  return JSValue::encode(NewString(exec->vm(), uv_version_string()));
+EncodedJSValue js_uvVersion(JSGlobalObject* global, JSC::CallFrame*) {
+  return JSValue::encode(NewString(global->vm(), uv_version_string()));
 }
 
 // --- stdout/stderr/stdin --------------------------------------------------
@@ -164,8 +164,8 @@ uv_stream_t* std_stream(int fd) {
   return reinterpret_cast<uv_stream_t*>(tty);
 }
 
-void StdWrite(ExecState* exec, int fd) {
-  std::string text = ToUtf8(exec, exec->argument(0));
+void StdWrite(JSGlobalObject* global, JSC::CallFrame* frame, int fd) {
+  std::string text = ToUtf8(global, frame->argument(0));
   uv_stream_t* stream = std_stream(fd);
   if (!stream) return;
   // Copy into a heap buffer owned by the write request (freed on completion).
@@ -187,65 +187,64 @@ void StdWrite(ExecState* exec, int fd) {
   }
 }
 
-EncodedJSValue js_stdoutWrite(ExecState* exec) {
-  StdWrite(exec, 1);
+EncodedJSValue js_stdoutWrite(JSGlobalObject* global, JSC::CallFrame* frame) {
+  StdWrite(global, frame, 1);
   return JSValue::encode(jsUndefined());
 }
-EncodedJSValue js_stderrWrite(ExecState* exec) {
-  StdWrite(exec, 2);
+EncodedJSValue js_stderrWrite(JSGlobalObject* global, JSC::CallFrame* frame) {
+  StdWrite(global, frame, 2);
   return JSValue::encode(jsUndefined());
 }
-EncodedJSValue js_stdinIsTTY(ExecState* exec) {
+EncodedJSValue js_stdinIsTTY(JSGlobalObject* global, JSC::CallFrame*) {
   return JSValue::encode(jsBoolean(uv_guess_handle(0) == UV_TTY));
 }
-EncodedJSValue js_stdoutIsTTY(ExecState* exec) {
+EncodedJSValue js_stdoutIsTTY(JSGlobalObject* global, JSC::CallFrame*) {
   return JSValue::encode(jsBoolean(uv_guess_handle(1) == UV_TTY));
 }
-EncodedJSValue js_stderrIsTTY(ExecState* exec) {
+EncodedJSValue js_stderrIsTTY(JSGlobalObject* global, JSC::CallFrame*) {
   return JSValue::encode(jsBoolean(uv_guess_handle(2) == UV_TTY));
 }
 
-EncodedJSValue js_hrtime(ExecState* exec) {
+EncodedJSValue js_hrtime(JSGlobalObject* global, JSC::CallFrame*) {
   // [seconds, nanoseconds] (lib/process.js destructures the pair).
-  VM& vm = exec->vm();
+  VM& vm = global->vm();
   uint64_t ns = uv_hrtime();
-  JSObject* arr = jsCast<JSObject*>(NewPlainObject(exec));
-  arr->putIndexProperty(exec, 0, NewNumber(vm, static_cast<double>(ns / 1000000000ULL)));
-  arr->putIndexProperty(exec, 1, NewNumber(vm, static_cast<double>(ns % 1000000000ULL)));
+  JSObject* arr = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  arr->putIndexProperty(global, 0,
+                        NewNumber(vm, static_cast<double>(ns / 1000000000ULL)));
+  arr->putIndexProperty(global, 1,
+                        NewNumber(vm, static_cast<double>(ns % 1000000000ULL)));
   return JSValue::encode(arr);
 }
 
-EncodedJSValue js_memoryUsage(ExecState* exec) {
-  VM& vm = exec->vm();
+EncodedJSValue js_memoryUsage(JSGlobalObject* global, JSC::CallFrame*) {
+  VM& vm = global->vm();
   struct rusage ru;
   getrusage(RUSAGE_SELF, &ru);
-  JSObject* obj = jsCast<JSObject*>(NewPlainObject(exec));
-  SetProperty(exec, obj, "rss", NewNumber(vm, static_cast<double>(ru.ru_maxrss) * 1024.0));
-  SetProperty(exec, obj, "heapTotal", NewNumber(vm, 0));
-  SetProperty(exec, obj, "heapUsed", NewNumber(vm, 0));
-  SetProperty(exec, obj, "external", NewNumber(vm, 0));
-  SetProperty(exec, obj, "arrayBuffers", NewNumber(vm, 0));
+  JSObject* obj = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  SetProperty(global, obj, "rss",
+              NewNumber(vm, static_cast<double>(ru.ru_maxrss) * 1024.0));
+  SetProperty(global, obj, "heapTotal", NewNumber(vm, 0));
+  SetProperty(global, obj, "heapUsed", NewNumber(vm, 0));
+  SetProperty(global, obj, "external", NewNumber(vm, 0));
+  SetProperty(global, obj, "arrayBuffers", NewNumber(vm, 0));
   return JSValue::encode(obj);
 }
 
-EncodedJSValue js_setTickCallback(ExecState* exec) {
+EncodedJSValue js_setTickCallback(JSGlobalObject* global, JSC::CallFrame* frame) {
   // lib/process.js passes the JS function that drains its tick queue; the
   // engine loop invokes DrainTicks each turn, which calls it.
-  SetTickCallbackFn(exec, exec->argument(0));
+  SetTickCallbackFn(global->vm(), frame->argument(0));
   return JSValue::encode(jsUndefined());
 }
 
 JSValueRef ProvideProcess(JSC::JSGlobalObject* global, const std::string& name) {
   (void)name;
-  CallFrameTrampoline frame(global);
-  ExecState* exec = &frame;
   VM& vm = global->vm();
-  JSObject* binding =
-      jsCast<JSObject*>(JSC::constructWithoutArguments(exec, global->objectStructure(),
-                                                       ConstructMode::NonCustom));
+  JSObject* binding = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
 
   auto add = [&](const char* prop, JSC::NativeFunction fn) {
-    SetProperty(exec, binding, prop,
+    SetProperty(global, binding, prop,
                 JSFunction::create(vm, global, 0, prop, fn));
   };
 
@@ -277,11 +276,12 @@ JSValueRef ProvideProcess(JSC::JSGlobalObject* global, const std::string& name) 
   add("uvVersion", js_uvVersion);
 
   // versions object (spread into process.versions by lib/process.js)
-  JSObject* versions = jsCast<JSObject*>(NewPlainObject(exec));
-  SetProperty(exec, versions, "node", NewString(vm, process_args().node_version));
-  SetProperty(exec, versions, "cork", NewString(vm, "0.1.0"));
-  SetProperty(exec, versions, "uv", NewString(vm, uv_version_string()));
-  SetProperty(exec, binding, "versions", versions);
+  JSObject* versions = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  SetProperty(global, versions, "node",
+              NewString(vm, process_args().node_version));
+  SetProperty(global, versions, "cork", NewString(vm, "0.1.0"));
+  SetProperty(global, versions, "uv", NewString(vm, uv_version_string()));
+  SetProperty(global, binding, "versions", versions);
 
   return JSValue::encode(binding);
 }
@@ -289,6 +289,7 @@ JSValueRef ProvideProcess(JSC::JSGlobalObject* global, const std::string& name) 
 const BindingRegistrar kProcessRegistrar("process", ProvideProcess);
 
 }  // namespace
+}  // namespace bindings
 }  // namespace cork
 
 #endif  // CORK_HAS_JSC
