@@ -138,6 +138,12 @@ int EventLoop::Run() {
     ~Guard() { flag = false; }
   } guard{running_};
 
+  // Node runs the first nextTick/microtask checkpoint right after the main
+  // module's evaluation completes — before the event loop's first iteration
+  // enters its phases. Drain once up front so a top-level process.nextTick
+  // and Promise microtasks run before any setImmediate/timer.
+  RunCheckpoint();
+
   // Main loop. Each iteration:
   //   1. Run one uv loop turn (UV_RUN_ONCE). This fires timers, pending I/O,
   //      idle, and check callbacks. The check handle drains setImmediate
