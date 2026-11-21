@@ -1,7 +1,7 @@
 // CorkGlobalObject: the JSC JSGlobalObject subclass that owns the Node.js
-// turn model, promise rejection tracking, and V8-compatible error formatting.
+// turn model hooks, promise rejection tracking, and the ESM loader table.
 //
-// This header is only included by the .cpp that is compiled under
+// This header is only included by the .cpp files compiled under
 // CORK_ENABLE_JSC; host-only tests never see the JSC types.
 
 #pragma once
@@ -9,68 +9,109 @@
 #if CORK_ENABLE_JSC
 
 #include <JavaScriptCore/JavaScript.h>
-#include <wtf/Forward.h>
-#include <wtf/RefPtr.h>
-#include <wtf/Vector.h>
+#include <JavaScriptCore/JSCJSValue.h>
+#include <JavaScriptCore/JSCell.h>
+#include <JavaScriptCore/JSCellInlines.h>
+#include <JavaScriptCore/JSGlobalObject.h>
+#include <JavaScriptCore/GlobalObjectMethodTable.h>
+#include <JavaScriptCore/DestructionMode.h>
+#include <JavaScriptCore/SubspaceAccess.h>
+#include <JavaScriptCore/IsoSubspace.h>
+#include <JavaScriptCore/Heap.h>
 
-#include <functional>
 #include <string>
 
-#include "loop/event_loop.hpp"
-
 namespace JSC {
-class JSGlobalObject;
-class VM;
-class JSObject;
-class CallFrame;
-class SourceCode;
+class JSModuleLoader;
 }  // namespace JSC
 
 namespace cork {
 
+class CorkVM;
+
 // CorkGlobalObject subclasses JSC::JSGlobalObject and installs the Node.js
-// extensions: process, console, the nextTick queue, setImmediate, and the
-// promise rejection tracker.
+// extensions: the module loader method table (ESM hooks), the promise
+// rejection tracker, and (via CorkVM) the CJS loader globals.
 //
 // Lifetime: the VM owns the global object; CorkVM holds a raw pointer to it
-// for the duration of the process. The loop's microtask drain hook points at
-// vm.drainMicrotasks().
+// for the duration of the process.
 class CorkGlobalObject final : public JSC::JSGlobalObject {
  public:
   using Base = JSC::JSGlobalObject;
 
+  static constexpr JSC::DestructionMode needsDestruction = JSC::NeedsDestruction;
+  template <typename CellType, JSC::SubspaceAccess mode>
+  static JSC::GCClient::IsoSubspace* subspaceFor(JSC::VM& vm) {
+    return vm.globalObjectSpace<mode>();
+  }
+  using Base::subspaceFor;
+
+  DECLARE_EXPORT_INFO;
+
   static CorkGlobalObject* create(JSC::VM& vm, JSC::Structure* structure,
-                                  EventLoop* loop);
+                                  CorkVM* cork);
 
-  // Install the Node.js globals (process, console, setTimeout, setInterval,
-  // setImmediate, process.nextTick). Idempotent.
-  void installNodeGlobals(const std::string& exec_path);
+  static JSC::Structure* createStructure(JSC::VM& vm, JSC::JSValue prototype);
 
-  // Drive vm.drainMicrotasks() and return the number of callbacks run.
-  size_t drainMicrotasks();
+  CorkVM* cork_vm() const { return cork_; }
 
-  EventLoop* loop() const { return loop_; }
-  void set_loop(EventLoop* loop) { loop_ = loop; }
+  // --- Bootstrap helpers (called by CorkVM; JSC types only in the .cpp) ---
 
-  // V8-style stack trace formatting. Given a JSC exception or error object,
-  // produce a V8-compatible "    at fn (file:line:col)" string.
-  static std::string formatStackTrace(JSC::VM& vm, JSC::JSObject* error);
+  // Install internalBinding(), the __cork* CJS loader globals and evaluate
+  // the embedded bootstrap that exposes process / console / Buffer / timers.
+  void installNodeGlobals(const std::string& exec_path,
+                          const std::string& main_path);
 
-  // promiseRejectionTracker: installed via VM::addPromiseRejectionCallback.
-  // Emits 'unhandledRejection' and 'rejectionHandled' on the process object.
-  void installPromiseRejectionTracker();
+  // Install globalThis.gc() -> vm.heap.collectAllGarbage().
+  void installGc();
+
+  // Evaluate a JS source string as a top-level <script> program and report
+  // (not throw) syntax/runtime failures through the process exception path.
+  bool evaluateSource(const std::string& source, const std::string& filename);
+
+  // Load `path` as the CommonJS main module (Module._load(path, null, true)).
+  bool runMain(const std::string& path);
+
+  // Preload a CommonJS module (-r / --require).
+  bool preload(const std::string& request);
+
+  // Emit 'beforeExit'; returns true if new work was scheduled (loop must
+  // continue).
+  bool runBeforeExit();
+
+  // process._fatalException(value) — print + set exit code 1 when no
+  // 'uncaughtException' listener is registered.
+  void handleFatalException(JSC::JSValue exception);
+
+  // Current process.exitCode.
+  int exitCode();
 
  private:
   CorkGlobalObject(JSC::VM& vm, JSC::Structure* structure);
-  void finishCreation(JSC::VM&);
 
-  EventLoop* loop_ = nullptr;
-  bool node_globals_installed_ = false;
-  bool promise_tracker_installed_ = false;
-  // Set of rejected-but-not-yet-reported promise identities (opaque pointers
-  // to JSValue bits). We keep them as void* to avoid pulling JSC types into
-  // the header.
-  void* last_rejected_promise_ = nullptr;
+  static const JSC::GlobalObjectMethodTable* globalObjectMethodTable();
+
+  // ESM module loader hooks (delegate to CorkVM's EsmLoader).
+  static JSC::Identifier moduleLoaderResolve(
+      JSC::JSGlobalObject*, JSC::JSModuleLoader*, JSC::JSValue keyValue,
+      JSC::JSValue referrerValue, WTF::RefPtr<JSC::ScriptFetcher>,
+      bool useImportMap);
+  static JSC::JSPromise* moduleLoaderFetch(
+      JSC::JSGlobalObject*, JSC::JSModuleLoader*, JSC::JSValue key,
+      WTF::RefPtr<JSC::ScriptFetchParameters>, WTF::RefPtr<JSC::ScriptFetcher>);
+  static JSC::JSObject* moduleLoaderCreateImportMetaProperties(
+      JSC::JSGlobalObject*, JSC::JSModuleLoader*, JSC::JSValue key,
+      JSC::JSModuleRecord*, WTF::RefPtr<JSC::ScriptFetcher>);
+
+  // promiseRejectionTracker: emit unhandledRejection / rejectionHandled and
+  // (by default) terminate the process with the unhandled rejection.
+  static void promiseRejectionTracker(JSC::JSGlobalObject*, JSC::JSPromise*,
+                                      JSC::JSPromiseRejectionOperation);
+
+  static void reportUncaughtExceptionAtEventLoop(JSC::JSGlobalObject*,
+                                                 JSC::Exception*);
+
+  CorkVM* cork_ = nullptr;
 };
 
 }  // namespace cork

@@ -16,6 +16,10 @@
 #include <uv.h>
 
 #include <JavaScriptCore/JSGlobalObject.h>
+#include <JavaScriptCore/JSGlobalObjectInlines.h>
+#include <JavaScriptCore/ObjectConstructor.h>
+#include <JavaScriptCore/JSTypedArrays.h>
+#include <JavaScriptCore/JSString.h>
 #include <JavaScriptCore/JSObject.h>
 #include <JavaScriptCore/VM.h>
 
@@ -35,7 +39,9 @@ using JSC::JSFunction;
 using JSC::JSObject;
 using JSC::JSGlobalObject;
 using JSC::JSValue;
+using JSC::jsUndefined;
 using JSC::VM;
+
 
 // ---------------------------------------------------------------------------
 // Options.
@@ -61,7 +67,7 @@ int64_t PropInt(JSGlobalObject* global, JSObject* o, const char* name, int64_t f
 FsOptions DecodeOptions(JSGlobalObject* global, JSValue opts) {
   FsOptions out;
   if (!opts.isObject()) return out;
-  JSObject* o = JSC::dynamicDowncast<JSC::JSObject>(opts);
+  JSObject* o = dynamicDowncast<JSC::JSObject>(opts);
   out.encoding = PropStr(global, o, "encoding");
   out.flag = PropStr(global, o, "flag", "r");
   out.mode = static_cast<int>(PropInt(global, o, "mode", 0666));
@@ -70,7 +76,7 @@ FsOptions DecodeOptions(JSGlobalObject* global, JSValue opts) {
 
 bool PropBool(JSGlobalObject* global, JSValue opts, const char* name) {
   if (!opts.isObject()) return false;
-  return PropInt(global, JSC::dynamicDowncast<JSC::JSObject>(opts), name, 0) != 0;
+  return PropInt(global, dynamicDowncast<JSC::JSObject>(opts), name, 0) != 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -123,7 +129,7 @@ void FsAfter(uv_fs_t* req) {
 // ---------------------------------------------------------------------------
 JSValue StatsToJs(JSGlobalObject* global, const uv_stat_t* st, bool bigint) {
   VM& vm = global->vm();
-  JSObject* obj = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  JSObject* obj = dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   auto num = [&](const char* k, double v) { SetProperty(global, obj, k, NewNumber(vm, v)); };
   auto integer = [&](const char* k, int64_t v) {
     SetProperty(global, obj, k,
@@ -160,7 +166,7 @@ EncodedJSValue js_statSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int rc = uv_fs_stat(event_loop(), &req, path.c_str(), nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    throwException(global, NewSystemError(global, rc, "stat", path));
+    Throw(global, NewSystemError(global, rc, "stat", path));
     return JSValue::encode(jsUndefined());
   }
   JSValue result = StatsToJs(global, &req.statbuf, bigint);
@@ -175,7 +181,7 @@ EncodedJSValue js_lstatSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int rc = uv_fs_lstat(event_loop(), &req, path.c_str(), nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    throwException(global, NewSystemError(global, rc, "lstat", path));
+    Throw(global, NewSystemError(global, rc, "lstat", path));
     return JSValue::encode(jsUndefined());
   }
   JSValue result = StatsToJs(global, &req.statbuf, bigint);
@@ -190,7 +196,7 @@ EncodedJSValue js_fstatSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int rc = uv_fs_fstat(event_loop(), &req, fd, nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    throwException(global, NewSystemError(global, rc, "fstat", ""));
+    Throw(global, NewSystemError(global, rc, "fstat", ""));
     return JSValue::encode(jsUndefined());
   }
   JSValue result = StatsToJs(global, &req.statbuf, bigint);
@@ -206,7 +212,7 @@ EncodedJSValue js_readFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_file fd = uv_fs_open(event_loop(), &req, path.c_str(), UV_FS_O_RDONLY, 0, nullptr);
   if (fd < 0) {
     uv_fs_req_cleanup(&req);
-    throwException(global, NewSystemError(global, fd, "open", path));
+    Throw(global, NewSystemError(global, fd, "open", path));
     return JSValue::encode(jsUndefined());
   }
   uv_fs_fstat(event_loop(), &req, fd, nullptr);
@@ -230,7 +236,7 @@ EncodedJSValue js_readFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
       uv_fs_close(event_loop(), &req, fd, nullptr);
       uv_fs_req_cleanup(&req);
       uv_fs_req_cleanup(&rreq);
-      throwException(global, NewSystemError(global, static_cast<int>(n), "read", path));
+      Throw(global, NewSystemError(global, static_cast<int>(n), "read", path));
       return JSValue::encode(jsUndefined());
     }
     uv_fs_req_cleanup(&rreq);
@@ -261,7 +267,7 @@ EncodedJSValue js_writeFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
     buf = reinterpret_cast<uint8_t*>(const_cast<char*>(str_data.data()));
     len = str_data.size();
   } else if (!GetBackingStore( data, &buf, &len)) {
-    throwException(global, NewError(global, "data must be a string or Buffer"));
+    Throw(global, NewError(global, "data must be a string or Buffer"));
     return JSValue::encode(jsUndefined());
   }
 
@@ -270,7 +276,7 @@ EncodedJSValue js_writeFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
                           UV_FS_O_WRONLY | UV_FS_O_CREAT | UV_FS_O_TRUNC, o.mode, nullptr);
   if (fd < 0) {
     uv_fs_req_cleanup(&req);
-    throwException(global, NewSystemError(global, fd, "open", path));
+    Throw(global, NewSystemError(global, fd, "open", path));
     return JSValue::encode(jsUndefined());
   }
   uv_fs_req_cleanup(&req);
@@ -282,7 +288,7 @@ EncodedJSValue js_writeFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (written < 0) {
     uv_fs_close(event_loop(), &req, fd, nullptr);
     uv_fs_req_cleanup(&req);
-    throwException(global, NewSystemError(global, static_cast<int>(written), "write", path));
+    Throw(global, NewSystemError(global, static_cast<int>(written), "write", path));
     return JSValue::encode(jsUndefined());
   }
   uv_fs_t creq;
@@ -299,7 +305,7 @@ EncodedJSValue js_openSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int fd = uv_fs_open(event_loop(), &req, path.c_str(), flags, mode, nullptr);
   uv_fs_req_cleanup(&req);
   if (fd < 0) {
-    throwException(global, NewSystemError(global, fd, "open", path));
+    Throw(global, NewSystemError(global, fd, "open", path));
     return JSValue::encode(jsUndefined());
   }
   return JSValue::encode(NewNumber(global->vm(), fd));
@@ -310,7 +316,7 @@ EncodedJSValue js_closeSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_fs_t req;
   int rc = uv_fs_close(event_loop(), &req, fd, nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) throwException(global, NewSystemError(global, rc, "close", ""));
+  if (rc < 0) Throw(global, NewSystemError(global, rc, "close", ""));
   return JSValue::encode(jsUndefined());
 }
 
@@ -333,7 +339,7 @@ EncodedJSValue js_readSync(JSGlobalObject* global, JSC::CallFrame* frame) {
                          position >= 0 ? static_cast<int64_t>(position) : -1, nullptr);
   uv_fs_req_cleanup(&req);
   if (n < 0) {
-    throwException(global, NewSystemError(global, static_cast<int>(n), "read", ""));
+    Throw(global, NewSystemError(global, static_cast<int>(n), "read", ""));
     return JSValue::encode(NewNumber(global->vm(), 0));
   }
   return JSValue::encode(NewNumber(global->vm(), static_cast<double>(n)));
@@ -358,7 +364,7 @@ EncodedJSValue js_writeSync(JSGlobalObject* global, JSC::CallFrame* frame) {
                           position >= 0 ? static_cast<int64_t>(position) : -1, nullptr);
   uv_fs_req_cleanup(&req);
   if (n < 0) {
-    throwException(global, NewSystemError(global, static_cast<int>(n), "write", ""));
+    Throw(global, NewSystemError(global, static_cast<int>(n), "write", ""));
     return JSValue::encode(NewNumber(global->vm(), 0));
   }
   return JSValue::encode(NewNumber(global->vm(), static_cast<double>(n)));
@@ -369,7 +375,7 @@ EncodedJSValue js_unlinkSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_fs_t req;
   int rc = uv_fs_unlink(event_loop(), &req, path.c_str(), nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) throwException(global, NewSystemError(global, rc, "unlink", path));
+  if (rc < 0) Throw(global, NewSystemError(global, rc, "unlink", path));
   return JSValue::encode(jsUndefined());
 }
 
@@ -378,7 +384,7 @@ EncodedJSValue js_rmdirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_fs_t req;
   int rc = uv_fs_rmdir(event_loop(), &req, path.c_str(), nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) throwException(global, NewSystemError(global, rc, "rmdir", path));
+  if (rc < 0) Throw(global, NewSystemError(global, rc, "rmdir", path));
   return JSValue::encode(jsUndefined());
 }
 
@@ -387,17 +393,17 @@ EncodedJSValue js_mkdirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   JSValue opts = frame->argument(1);
   bool recursive = PropBool(global, opts, "recursive");
   int mode = opts.isObject()
-                 ? static_cast<int>(PropInt(global, JSC::dynamicDowncast<JSC::JSObject>(opts), "mode", 0777))
+                 ? static_cast<int>(PropInt(global, dynamicDowncast<JSC::JSObject>(opts), "mode", 0777))
                  : 0777;
   uv_fs_t req;
   int rc = uv_fs_mkdir(event_loop(), &req, path.c_str(), mode, nullptr);
   if (rc == UV_ENOENT && recursive) {
     uv_fs_req_cleanup(&req);
-    throwException(global, NewSystemError(global, rc, "mkdir", path));
+    Throw(global, NewSystemError(global, rc, "mkdir", path));
     return JSValue::encode(jsUndefined());
   }
   uv_fs_req_cleanup(&req);
-  if (rc < 0) throwException(global, NewSystemError(global, rc, "mkdir", path));
+  if (rc < 0) Throw(global, NewSystemError(global, rc, "mkdir", path));
   return JSValue::encode(jsUndefined());
 }
 
@@ -407,7 +413,7 @@ EncodedJSValue js_renameSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_fs_t req;
   int rc = uv_fs_rename(event_loop(), &req, from.c_str(), to.c_str(), nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) throwException(global, NewSystemError(global, rc, "rename", from));
+  if (rc < 0) Throw(global, NewSystemError(global, rc, "rename", from));
   return JSValue::encode(jsUndefined());
 }
 
@@ -417,7 +423,7 @@ EncodedJSValue js_accessSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_fs_t req;
   int rc = uv_fs_access(event_loop(), &req, path.c_str(), mode, nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) throwException(global, NewSystemError(global, rc, "access", path));
+  if (rc < 0) Throw(global, NewSystemError(global, rc, "access", path));
   return JSValue::encode(jsUndefined());
 }
 
@@ -427,7 +433,7 @@ EncodedJSValue js_chmodSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_fs_t req;
   int rc = uv_fs_chmod(event_loop(), &req, path.c_str(), mode, nullptr);
   uv_fs_req_cleanup(&req);
-  if (rc < 0) throwException(global, NewSystemError(global, rc, "chmod", path));
+  if (rc < 0) Throw(global, NewSystemError(global, rc, "chmod", path));
   return JSValue::encode(jsUndefined());
 }
 
@@ -437,10 +443,10 @@ EncodedJSValue js_realpathSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int rc = uv_fs_realpath(event_loop(), &req, path.c_str(), nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    throwException(global, NewSystemError(global, rc, "realpath", path));
+    Throw(global, NewSystemError(global, rc, "realpath", path));
     return JSValue::encode(jsUndefined());
   }
-  std::string resolved(req.ptr);
+  std::string resolved(static_cast<const char*>(req.ptr));
   uv_fs_req_cleanup(&req);
   return JSValue::encode(NewString(global->vm(), resolved));
 }
@@ -451,10 +457,10 @@ EncodedJSValue js_readlinkSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int rc = uv_fs_readlink(event_loop(), &req, path.c_str(), nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    throwException(global, NewSystemError(global, rc, "readlink", path));
+    Throw(global, NewSystemError(global, rc, "readlink", path));
     return JSValue::encode(jsUndefined());
   }
-  std::string target(req.ptr);
+  std::string target(static_cast<const char*>(req.ptr));
   uv_fs_req_cleanup(&req);
   return JSValue::encode(NewString(global->vm(), target));
 }
@@ -467,27 +473,29 @@ EncodedJSValue js_readdirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int rc = uv_fs_scandir(event_loop(), &req, path.c_str(), 0, nullptr);
   if (rc < 0) {
     uv_fs_req_cleanup(&req);
-    throwException(global, NewSystemError(global, rc, "scandir", path));
+    Throw(global, NewSystemError(global, rc, "scandir", path));
     return JSValue::encode(jsUndefined());
   }
   VM& vm = global->vm();
-  JSObject* arr = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  // Real Array so callers can use destructuring / Array.isArray.
+  JSC::JSArray* arr = JSC::constructEmptyArray(
+      global, static_cast<JSC::ArrayAllocationProfile*>(nullptr), 0);
   uv_dirent_t ent;
   while (uv_fs_scandir_next(&req, &ent) == 0) {
     if (!with_types) {
-      arr->putIndexProperty(exec, arr->getArrayLength(), NewString(vm, ent.name));
+      arr->putDirectIndex(global, arr->getArrayLength(), NewString(vm, ent.name));
     } else {
-      JSObject* d = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+      JSObject* d = dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
       SetProperty(global, d, "name", NewString(vm, ent.name));
       SetProperty(global, d, "parentPath", NewString(vm, path));
-      SetProperty(global, d, "isFile", jsBoolean(ent.type == UV_DIRENT_FILE));
-      SetProperty(global, d, "isDirectory", jsBoolean(ent.type == UV_DIRENT_DIR));
-      SetProperty(global, d, "isSymbolicLink", jsBoolean(ent.type == UV_DIRENT_LINK));
-      SetProperty(global, d, "isBlockDevice", jsBoolean(ent.type == UV_DIRENT_BLOCK));
-      SetProperty(global, d, "isCharacterDevice", jsBoolean(ent.type == UV_DIRENT_CHAR));
-      SetProperty(global, d, "isFIFO", jsBoolean(ent.type == UV_DIRENT_FIFO));
-      SetProperty(global, d, "isSocket", jsBoolean(ent.type == UV_DIRENT_SOCKET));
-      arr->putIndexProperty(exec, arr->getArrayLength(), d);
+      SetProperty(global, d, "isFile", JSC::jsBoolean(ent.type == UV_DIRENT_FILE));
+      SetProperty(global, d, "isDirectory", JSC::jsBoolean(ent.type == UV_DIRENT_DIR));
+      SetProperty(global, d, "isSymbolicLink", JSC::jsBoolean(ent.type == UV_DIRENT_LINK));
+      SetProperty(global, d, "isBlockDevice", JSC::jsBoolean(ent.type == UV_DIRENT_BLOCK));
+      SetProperty(global, d, "isCharacterDevice", JSC::jsBoolean(ent.type == UV_DIRENT_CHAR));
+      SetProperty(global, d, "isFIFO", JSC::jsBoolean(ent.type == UV_DIRENT_FIFO));
+      SetProperty(global, d, "isSocket", JSC::jsBoolean(ent.type == UV_DIRENT_SOCKET));
+      arr->putDirectIndex(global, arr->getArrayLength(), d);
     }
   }
   uv_fs_req_cleanup(&req);
@@ -511,9 +519,41 @@ EncodedJSValue js_parseFlags(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDONLY));
 }
 
+EncodedJSValue js_existsSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  uv_fs_t req;
+  int rc = uv_fs_access(event_loop(), &req, path.c_str(), F_OK, nullptr);
+  uv_fs_req_cleanup(&req);
+  return JSValue::encode(JSC::jsBoolean(rc == 0));
+}
+
+EncodedJSValue js_statfsSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  uv_fs_t req;
+  int rc = uv_fs_statfs(event_loop(), &req, path.c_str(), nullptr);
+  if (rc < 0) {
+    uv_fs_req_cleanup(&req);
+    Throw(global, NewSystemError(global, rc, "statfs", path));
+    return JSValue::encode(jsUndefined());
+  }
+  VM& vm = global->vm();
+  // uv_fs_statfs exposes the buffer through the request's `ptr` field.
+  const uv_statfs_t* st = static_cast<const uv_statfs_t*>(req.ptr);
+  JSObject* obj = dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  SetProperty(global, obj, "type", NewNumber(vm, st ? st->f_type : 0));
+  SetProperty(global, obj, "bsize", NewNumber(vm, st ? st->f_bsize : 0));
+  SetProperty(global, obj, "blocks", NewNumber(vm, st ? static_cast<double>(st->f_blocks) : 0));
+  SetProperty(global, obj, "bfree", NewNumber(vm, st ? static_cast<double>(st->f_bfree) : 0));
+  SetProperty(global, obj, "bavail", NewNumber(vm, st ? static_cast<double>(st->f_bavail) : 0));
+  SetProperty(global, obj, "files", NewNumber(vm, st ? static_cast<double>(st->f_files) : 0));
+  SetProperty(global, obj, "ffree", NewNumber(vm, st ? static_cast<double>(st->f_ffree) : 0));
+  uv_fs_req_cleanup(&req);
+  return JSValue::encode(obj);
+}
+
 EncodedJSValue js_constants(JSGlobalObject* global, JSC::CallFrame* frame) {
   VM& vm = global->vm();
-  JSObject* c = JSC::dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  JSObject* c = dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   SetProperty(global, c, "F_OK", NewNumber(vm, 0));
   SetProperty(global, c, "R_OK", NewNumber(vm, 4));
   SetProperty(global, c, "W_OK", NewNumber(vm, 2));
@@ -602,7 +642,7 @@ EncodedJSValue js_mkdir(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string p = ToUtf8(global, frame->argument(0));
   JSValue opts = frame->argument(1);
   int mode = opts.isObject()
-                 ? static_cast<int>(PropInt(global, JSC::dynamicDowncast<JSC::JSObject>(opts), "mode", 0777))
+                 ? static_cast<int>(PropInt(global, dynamicDowncast<JSC::JSObject>(opts), "mode", 0777))
                  : 0777;
   return StartSimple(global, frame->argument(2),
                      [&](uv_fs_t* r) { uv_fs_mkdir(event_loop(), r, p.c_str(), mode, FsAfter); }, p);
@@ -824,15 +864,15 @@ EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 
-JSValueRef ProvideFs(JSC::JSGlobalObject* global, const std::string& name) {
+EncodedJSValue ProvideFs(JSC::JSGlobalObject* global, const std::string& name) {
   (void)name;
   VM& vm = global->vm();
   JSObject* binding =
-      JSC::dynamicDowncast<JSC::JSObject>(JSC::constructEmptyObject(global, global->objectPrototype()));
+      JSC::constructEmptyObject(global, global->objectPrototype());
 
   auto add = [&](const char* prop, JSC::NativeFunction fn) {
     SetProperty(global, binding, prop,
-                JSFunction::create(vm, global, 0, prop, fn));
+                JSFunction::create(vm, global, 0, WTF::String::fromUTF8(prop), fn, JSC::ImplementationVisibility::Public));
   };
 
   add("stat", js_stat);
@@ -875,15 +915,21 @@ JSValueRef ProvideFs(JSC::JSGlobalObject* global, const std::string& name) {
   add("readlinkSync", js_readlinkSync);
   add("readdirSync", js_readdirSync);
   add("parseFlags", js_parseFlags);
+  add("existsSync", js_existsSync);
+  add("statfsSync", js_statfsSync);
 
-  SetProperty(global, binding, "constants", js_constants(global, frame));
+  SetProperty(global, binding, "constants",
+              JSValue::decode(js_constants(global, nullptr)));
 
   return JSValue::encode(binding);
 }
 
-const BindingRegistrar kFsRegistrar("fs", ProvideFs);
 
 }  // namespace
+
+const BindingRegistrar kFsRegistrar("fs", ProvideFs);
+
+}  // namespace bindings
 }  // namespace cork
 
 #endif  // CORK_HAS_JSC

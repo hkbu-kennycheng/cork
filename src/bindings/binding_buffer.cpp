@@ -10,6 +10,10 @@
 #if defined(CORK_HAS_JSC)
 
 #include <JavaScriptCore/JSGlobalObject.h>
+#include <JavaScriptCore/JSGlobalObjectInlines.h>
+#include <JavaScriptCore/ObjectConstructor.h>
+#include <JavaScriptCore/JSTypedArrays.h>
+#include <JavaScriptCore/JSString.h>
 #include <JavaScriptCore/JSObject.h>
 #include <JavaScriptCore/VM.h>
 
@@ -29,7 +33,12 @@ using JSC::JSFunction;
 using JSC::JSObject;
 using JSC::JSGlobalObject;
 using JSC::JSValue;
+using JSC::jsNull;
+using JSC::JSString;
+using JSC::JSUint8Array;
+using JSC::jsUndefined;
 using JSC::VM;
+using JSC::throwException;
 
 constexpr int32_t kMaxUint8 = 0xFF;
 
@@ -293,10 +302,10 @@ JSValue NewEncodedArray(JSGlobalObject* global, const std::string& s,
     // Truncate the logical length (ArrayBuffer byteLength is fixed; create a
     // view of the written prefix instead).
     return JSC::JSUint8Array::create(
-        global, global->typedArrayStructure(JSC::TypeUint8, false), buffer, 0, written);
+        global, global->typedArrayStructure(JSC::TypeUint8, false), std::move(buffer), 0, written);
   }
   return JSC::JSUint8Array::create(
-      global, global->typedArrayStructure(JSC::TypeUint8, false), buffer, 0, len);
+      global, global->typedArrayStructure(JSC::TypeUint8, false), std::move(buffer), 0, len);
 }
 
 JSValue NewZeroArray(JSGlobalObject* global, size_t len) {
@@ -305,7 +314,7 @@ JSValue NewZeroArray(JSGlobalObject* global, size_t len) {
   if (!buffer) return jsNull();
   memset(buffer->data(), 0, len);
   return JSC::JSUint8Array::create(
-      global, global->typedArrayStructure(JSC::TypeUint8, false), buffer, 0, len);
+      global, global->typedArrayStructure(JSC::TypeUint8, false), std::move(buffer), 0, len);
 }
 
 // --- binding functions -----------------------------------------------------
@@ -833,17 +842,19 @@ EncodedJSValue js_writeInt32BE(JSGlobalObject* global, JSC::CallFrame* frame) {
 int64_t ToInt64(JSGlobalObject* global, JSValue v) {
   JSString* s = v.toString(global);
   if (!s) return 0;
-  String str = JSC::dynamicDowncast<JSC::JSString>(s)->value(global);
-  auto utf8 = str.utf8();
+  String str = s->value(global);
+  CString utf8 = str.utf8();
+  const char* chars = utf8.data();
+  size_t length = utf8.length();
   // Parse optional sign + decimal digits.
   size_t i = 0;
   bool neg = false;
-  if (i < utf8.length() && (utf8[i] == '-' || utf8[i] == '+')) {
-    neg = utf8[i++] == '-';
+  if (i < length && (chars[i] == '-' || chars[i] == '+')) {
+    neg = chars[i++] == '-';
   }
   int64_t acc = 0;
-  for (; i < utf8.length(); ++i) {
-    UChar c = utf8[i];
+  for (; i < length; ++i) {
+    char c = chars[i];
     if (c < '0' || c > '9') break;
     acc = acc * 10 + (c - '0');
   }
@@ -889,15 +900,15 @@ EncodedJSValue js_maxStringLength(JSGlobalObject* global, JSC::CallFrame* frame)
   return JSValue::encode(NewNumber(global->vm(), 0x1FFFFF00));
 }
 
-JSValueRef ProvideBuffer(JSC::JSGlobalObject* global, const std::string& name) {
+EncodedJSValue ProvideBuffer(JSC::JSGlobalObject* global, const std::string& name) {
   (void)name;
   VM& vm = global->vm();
   JSObject* binding =
-      JSC::dynamicDowncast<JSC::JSObject>(JSC::constructEmptyObject(global, global->objectPrototype()));
+      JSC::constructEmptyObject(global, global->objectPrototype());
 
   auto add = [&](const char* prop, JSC::NativeFunction fn) {
     SetProperty(global, binding, prop,
-                JSFunction::create(vm, global, 0, prop, fn));
+                JSFunction::create(vm, global, 0, WTF::String::fromUTF8(prop), fn, JSC::ImplementationVisibility::Public));
   };
 
   add("allocateFast", js_allocateFast);
@@ -961,9 +972,12 @@ JSValueRef ProvideBuffer(JSC::JSGlobalObject* global, const std::string& name) {
   return JSValue::encode(binding);
 }
 
-const BindingRegistrar kBufferRegistrar("buffer", ProvideBuffer);
 
 }  // namespace
+
+const BindingRegistrar kBufferRegistrar("buffer", ProvideBuffer);
+
+}  // namespace bindings
 }  // namespace cork
 
 #endif  // CORK_HAS_JSC

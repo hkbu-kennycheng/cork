@@ -25,7 +25,10 @@
 #include <vector>
 
 #if __has_include(<JavaScriptCore/JavaScriptCore.h>)
-#include <JavaScriptCore/JavaScriptCore.h>
+#include <JavaScriptCore/JavaScript.h>
+#include <JavaScriptCore/JSCJSValue.h>
+#include <JavaScriptCore/JSCellInlines.h>
+#include <JavaScriptCore/JSObject.h>
 #define CORK_HAS_JSC 1
 #endif
 
@@ -48,8 +51,8 @@ struct EmbeddedSource {
 // representation at the JS boundary.
 #if defined(CORK_HAS_JSC)
 using BindingProvider =
-    std::function<JSC::JSValue(JSC::JSGlobalObject* global,
-                               const std::string& name)>;
+    std::function<JSC::EncodedJSValue(JSC::JSGlobalObject* global,
+                                      const std::string& name)>;
 #endif
 
 class BuiltinRegistry {
@@ -86,8 +89,8 @@ class BuiltinRegistry {
   // Throws a JS TypeError('No such built-in module: <name>') for unknown
   // names (mirrors Node's internalBinding behavior for user land access).
 #if defined(CORK_HAS_JSC)
-  JSValueRef InternalBinding(JSC::JSGlobalObject* global,
-                             std::string_view name);
+  JSC::EncodedJSValue InternalBinding(JSC::JSGlobalObject* global,
+                                      std::string_view name);
 
   // Registers a native binding provider under `name` (called by
   // src/bindings/binding_*.cpp at bootstrap time).

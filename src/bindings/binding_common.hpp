@@ -15,7 +15,9 @@
 #pragma once
 
 #if __has_include(<JavaScriptCore/JavaScriptCore.h>)
-#include <JavaScriptCore/JavaScriptCore.h>
+#include <JavaScriptCore/JavaScript.h>
+#include <JavaScriptCore/JSCJSValue.h>
+#include <JavaScriptCore/JSCellInlines.h>
 
 #include <cstdint>
 #include <string>
@@ -28,6 +30,7 @@
 #endif
 
 struct uv_loop_s;  // libuv forward decl
+struct uv_async_s;  // libuv forward decl
 
 namespace cork {
 namespace bindings {
@@ -57,20 +60,20 @@ int RequestedExitCode();
 // JSC helper utilities (JSC-guarded). Modern WebKit signatures:
 // JSC::JSGlobalObject* + JSC::CallFrame* (JSC::ExecState was removed).
 // ---------------------------------------------------------------------------
-JSValue NewString(JSC::VM& vm, const std::string& utf8);
-JSValue NewNumber(JSC::VM& vm, double value);
-JSValue NewInteger(JSC::JSGlobalObject* global, int64_t value);  // BigInt if > 2^31
+JSC::JSValue NewString(JSC::VM& vm, const std::string& utf8);
+JSC::JSValue NewNumber(JSC::VM& vm, double value);
+JSC::JSValue NewInteger(JSC::JSGlobalObject* global, int64_t value);  // BigInt if > 2^31
 std::string ToUtf8(JSC::JSGlobalObject* global, JSC::JSValue value);
-JSValue NewPlainObject(JSC::JSGlobalObject* global);
-JSValue NewFunction(JSC::JSGlobalObject* global, const char* name,
+JSC::JSValue NewPlainObject(JSC::JSGlobalObject* global);
+JSC::JSValue NewFunction(JSC::JSGlobalObject* global, const char* name,
                     JSC::NativeFunction fn);
 void SetProperty(JSC::JSGlobalObject* global, JSC::JSObject* target,
                  const char* name, JSC::JSValue value);
-JSValue GetProperty(JSC::JSGlobalObject* global, JSC::JSObject* target,
+JSC::JSValue GetProperty(JSC::JSGlobalObject* global, JSC::JSObject* target,
                     const char* name);
 // Uint8Array over a freshly-allocated zero-filled ArrayBuffer (Buffer's
 // backing store; Buffer extends Uint8Array).
-JSValue NewUint8Array(JSC::JSGlobalObject* global, size_t length);
+JSC::JSValue NewUint8Array(JSC::JSGlobalObject* global, size_t length);
 // Encodes `data` (len bytes) in `encoding` and returns a UTF-8 std::string.
 std::string EncodedToString(const uint8_t* data, size_t len,
                             const std::string& encoding);
@@ -87,18 +90,44 @@ void UnpinBuffer(void* pin);
 
 // Calls a JS function with (this=undefined, args); swallows JS exceptions.
 void InvokeCallback(JSC::JSGlobalObject* global, JSC::JSValue callback,
-                    std::initializer_list<JSValue> args);
+                    std::initializer_list<JSC::JSValue> args);
 // Node-shaped system error: `code` = uv_err_name(uv_err), `.errno`,
 // `.syscall`, `.path` (uv_err is the negative libuv status, e.g. -ENOENT).
-JSValue NewSystemError(JSC::JSGlobalObject* global, int uv_err,
+JSC::JSValue NewSystemError(JSC::JSGlobalObject* global, int uv_err,
                        const char* syscall, const std::string& path);
 // Plain JS Error (message only), for non-UV failures.
-JSValue NewError(JSC::JSGlobalObject* global, const std::string& message);
+JSC::JSValue NewError(JSC::JSGlobalObject* global, const std::string& message);
+// Throws a JS exception on `global`'s VM using a local ThrowScope (host
+// functions cannot thread a DECLARE_THROW_SCOPE through every call site).
+void Throw(JSC::JSGlobalObject* global, JSC::JSValue exception);
 
 // Tick plumbing: lib/process.js calls binding.setTickCallback(fn); the loop
-// drains by invoking DrainTicks once per turn.
+// drains by invoking DrainTicks once per turn. Returns whether the JS-side
+// drain was invoked (the queue itself empties inside processTicks()).
 void SetTickCallbackFn(JSC::VM& vm, JSC::JSValue callback);
-void DrainTicks(JSC::JSGlobalObject* global);
+bool DrainTicks(JSC::JSGlobalObject* global);
+
+// Timer plumbing: libuv timer callbacks (UvTimerCb) only flag the timer as
+// `due`; the JS callbacks are invoked on the embedder stack by DrainTimers,
+// which the loop calls once per turn. Acquires the JSC lock internally.
+// iter_start_ms is the loop iteration start time in uv_now() ms; timers
+// whose deadline is after this (i.e. became due during this iteration) are
+// skipped so they fire in the next iteration's timers phase.
+void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms = 0);
+
+// Child-process plumbing: uv callbacks buffer output / flag exit; the JS
+// onexit/ondata callbacks are invoked on the embedder stack by
+// DrainProcesses (the loop tick hook, JSC lock held).
+void DrainProcesses(JSC::JSGlobalObject* global);
+
+// Synchronous write(2) to fd 2 (fatal-exception printing; safe post-loop).
+void StderrWrite(const std::string& text);
+
+// Wire the loop's nextTick kick (uv_async_t) so lib/process.js requestTick
+// can wake the loop out of uv__io_poll after scheduling a nextTick.
+void SetTickKick(uv_loop_s* loop, uv_async_s* kick);
+// Signal the kick (uv_async_send). No-op if SetTickKick was never called.
+void KickTick();
 
 // Registration helper: binds `provider` under `name` at static-init time.
 struct BindingRegistrar {

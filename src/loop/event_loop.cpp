@@ -7,6 +7,7 @@ namespace cork {
 
 EventLoop::EventLoop() : timers_(&loop_) {
   uv_loop_init(&loop_);
+  uv_loop_set_data(&loop_, this);
   // Now that the loop is initialised, bring up the timer wheel's uv_timer_t.
   timers_.Init();
   uv_check_init(&loop_, &check_handle_);
@@ -15,6 +16,11 @@ EventLoop::EventLoop() : timers_(&loop_) {
   idle_handle_.data = this;
   uv_timer_init(&loop_, &kick_timer_);
   kick_timer_.data = this;
+  uv_async_init(&loop_, &tick_kick_, OnTickKick);
+  tick_kick_.data = this;
+  // Keep the kick handle unref'd: it only wakes uv__io_poll, it must not
+  // keep the loop alive on its own (or every run would spin forever).
+  uv_unref(reinterpret_cast<uv_handle_t*>(&tick_kick_));
   // The idle handle only exists to keep the loop alive for one extra turn so
   // a setImmediate scheduled from an I/O callback still runs in the same
   // uv_run() invocation. It is unref'd so it doesn't keep the loop alive on
@@ -34,9 +40,18 @@ EventLoop::~EventLoop() {
   if (!uv_is_closing(reinterpret_cast<uv_handle_t*>(&kick_timer_))) {
     uv_close(reinterpret_cast<uv_handle_t*>(&kick_timer_), nullptr);
   }
+  if (!uv_is_closing(reinterpret_cast<uv_handle_t*>(&tick_kick_))) {
+    uv_close(reinterpret_cast<uv_handle_t*>(&tick_kick_), nullptr);
+  }
   // Drain close callbacks so uv_loop_close succeeds.
   uv_run(&loop_, UV_RUN_NOWAIT);
   uv_loop_close(&loop_);
+}
+
+void EventLoop::OnTickKick(uv_async_t* /*handle*/) {
+  // The kick handle exists only to wake libuv out of uv__io_poll when JS
+  // schedules a nextTick; the actual draining happens in the loop's
+  // per-iteration RunCheckpoint().
 }
 
 uint64_t EventLoop::SetImmediate(Callback cb) {
@@ -65,7 +80,7 @@ void EventLoop::ClearImmediate(uint64_t id) {
 }
 
 void EventLoop::RunCheckpoint() {
-  checkpoint_.Drain(drain_hook_);
+  checkpoint_.Drain(drain_hook_, drain_ctx_);
 }
 
 void EventLoop::OnIdle(uv_idle_t* /*handle*/) {
@@ -79,33 +94,50 @@ void EventLoop::OnKickTimer(uv_timer_t* handle) {
   // The kick timer exists only to wake libuv out of uv__io_poll so the check
   // phase runs. It fires once; if there are still immediates pending, OnCheck
   // has already drained them by the time we get here.
-  (void)self;
   uv_timer_stop(handle);
+  // A JS callback enqueued during this turn (e.g. via a libuv-backed handle
+  // the loop itself owns, like process.stdout writes) may have armed new
+  // immediates after OnCheck already ran; re-arm the check handle so the
+  // next loop iteration drains them instead of letting the loop die.
+  if (!self->immediates_.empty() && !self->check_armed_) {
+    uv_check_start(&self->check_handle_, OnCheck);
+    uv_timer_start(&self->kick_timer_, OnKickTimer, 0, 0);
+    self->check_armed_ = true;
+  }
 }
 
 void EventLoop::OnCheck(uv_check_t* handle) {
   auto* self = static_cast<EventLoop*>(handle->data);
-  // Run one checkpoint before immediates so that any nextTick enqueued by the
-  // just-finished poll callback runs first.
-  self->RunCheckpoint();
-
-  // Drain the immediate queue. Immediates that re-enqueue immediates are run
-  // in the same check phase, matching Node.
+  // The check handle normally does not run: Run() disarms it before each
+  // uv_run and drains the immediates itself. This path is the fallback for
+  // an immediate enqueued from inside a uv callback while the check handle
+  // was armed (e.g. by SetImmediate called from a poll callback): the
+  // check phase runs it in the same uv_run iteration, which matches Node
+  // (a setImmediate enqueued from an I/O callback runs in the check phase
+  // of the SAME iteration). Timers are drained from Run()'s tick hook
+  // before this fallback's caller continues; we only handle immediates.
   size_t guard = 0;
   while (!self->immediates_.empty() && guard++ < 1000000) {
     ImmediateEntry entry = std::move(self->immediates_.front());
     self->immediates_.erase(self->immediates_.begin());
     if (entry.cb) entry.cb();
-    // After each immediate, drain nextTick + microtasks (Node semantics).
     self->RunCheckpoint();
   }
-  // No more immediates: disarm the check handle so it stops keeping the loop
-  // alive.
   uv_check_stop(handle);
   self->check_armed_ = false;
 }
 
 int EventLoop::Run() {
+  // Re-entrancy guard: a JS callback (e.g. an exit handler) may re-enter the
+  // loop via a nested CorkVM::Run; the nested run must be a no-op so the
+  // outer loop keeps sole ownership of uv_run.
+  if (running_) return exit_code_;
+  running_ = true;
+  struct Guard {
+    bool& flag;
+    ~Guard() { flag = false; }
+  } guard{running_};
+
   // Main loop. Each iteration:
   //   1. Run one uv loop turn (UV_RUN_ONCE). This fires timers, pending I/O,
   //      idle, and check callbacks. The check handle drains setImmediate
@@ -114,19 +146,112 @@ int EventLoop::Run() {
   //   3. If the loop is no longer alive, fire beforeExit (which may schedule
   //      more work) and then exit.
   for (;;) {
+    // Node's phase order within one loop iteration is
+    // timers -> pending -> poll -> check.
+    //
+    // Implementation note: uv_run(UV_RUN_ONCE) runs a full iteration
+    // including the check phase, so a setImmediate registered before Run
+    // would run inside uv_run BEFORE the tick hook drains the timers that
+    // became due in the same iteration — inverting Node's timers-first
+    // order. We disarm the check handle before each uv_run and drain the
+    // immediates ourselves after the timers, reproducing the Node order.
+    //
+    // Additionally, uv_run(UV_RUN_ONCE) exits after ONE callback when
+    // pending callbacks exist. A 0ms timer scheduled from top-level JS is
+    // not a libuv timer at all (it lives in the binding's timer wheel); its
+    // deadline is checked against the monotonic clock in DrainTimers, and
+    // until it is due the loop has nothing to do but wait — which it can
+    // only do inside uv_run. uv__io_poll must therefore run before
+    // DrainTimers: without this, DrainTimers would see every timer as
+    // not-yet-due (spinning at 100% CPU until the deadline passes), or,
+    // worse, the loop would see itself as dead (no active handles) and
+    // exit before the first deadline. We therefore keep the loop alive
+    // with an idle handle (uv_idle_init) so libuv's io_poll has an
+    // active handle to wait on; the idle callback itself does nothing —
+    // it exists solely to prevent uv_loop_alive() from going false while
+    // a pending timer's deadline has not yet elapsed.
+    //
+    // Note: uv_idle callbacks fire every iteration (idle phase), so the
+    // loop spins hot; but libuv still blocks in io_poll between
+    // iterations if no other handle is ready — the idle handle only
+    // ensures uv_run returns control to Run() so DrainTimers can check
+    // the wheel. The idle handle is NOT started here; it is started
+    // only when the timer wheel reports pending (Init arm).
+    if (check_armed_) {
+      uv_check_stop(&check_handle_);
+      check_armed_ = false;
+    }
+    // Capture the loop iteration start time. DrainTimers uses this to decide
+    // which wheel timers are "due": a timer whose deadline is after this
+    // timestamp was registered or became due DURING this iteration (e.g. a
+    // 0ms setTimeout from top-level JS), so it must wait for the NEXT
+    // iteration's timers phase — after this iteration's check phase (which
+    // drains setImmediate). This is what makes setImmediate deterministically
+    // fire before a 0ms setTimeout registered from top-level JS, matching
+    // Node's phase order (check phase of iteration N before timers phase of
+    // iteration N+1).
+    const uint64_t iter_start_ns = uv_now(&loop_);
     uv_run(&loop_, UV_RUN_ONCE);
 
-    // After each loop iteration, drain the Node turn queues. This covers
-    // nextTick / microtasks enqueued by timers and poll callbacks.
+    // Fire the engine's tick hook: acquires the JSC lock and calls
+    // bindings::DrainTimers so that due timer JS callbacks (setTimeout,
+    // setInterval) run on the embedder's stack — now BEFORE any immediates,
+    // matching Node's timers-then-check order.
+    //
+    // uv_run(UV_RUN_ONCE) only blocks in io_poll when no handle is ready
+    // NOW. With only an armed-but-not-ready check/kick timer and a pending
+    // wheel timer (not a libuv timer), uv_run would return immediately
+    // (its "would block" exit) — so the loop below would spin. To avoid
+    // that we keep an idle handle ACTIVE while the timer wheel has
+    // pending timers: libuv's io_poll then has an active handle (the idle
+    // handle counts as "work to do") and blocks until the next uv timer
+    // expires (the kick timer or a real uv timer), so uv_run returns at
+    // the right cadence. OnTickKick/DrainTimers then fire the wheel.
+    if (timers_.Size() > 0 && !idle_active_) {
+      uv_idle_start(&idle_handle_, OnIdle);
+      idle_active_ = true;
+    } else if (timers_.Size() == 0 && idle_active_) {
+      uv_idle_stop(&idle_handle_);
+      idle_active_ = false;
+    }
+    if (callbacks_.tick) callbacks_.tick(iter_start_ns);
+
+    // Check phase (Node): drain the immediate queue in FIFO order.
+    // Immediates that re-enqueue immediates run in the same phase.
+    // NOTE: uv_run's own check phase (OnCheck) also drains this queue;
+    // with the check handle disarmed before uv_run, OnCheck does not run,
+    // so this loop is the only drainer.
+    size_t guard = 0;
+    while (!immediates_.empty() && guard++ < 1000000) {
+      if (check_armed_) {
+        uv_check_stop(&check_handle_);
+        check_armed_ = false;
+      }
+      ImmediateEntry entry = std::move(immediates_.front());
+      immediates_.erase(immediates_.begin());
+      if (entry.cb) entry.cb();
+      // After each immediate, drain nextTick + microtasks (Node
+      // semantics). Timers are NOT drained per-immediate: a timer that
+      // becomes due while an immediate runs fires in the NEXT iteration's
+      // timers phase, before that iteration's immediates — matching Node's
+      // per-iteration phase order.
+      RunCheckpoint();
+    }
     RunCheckpoint();
 
-    // If uv_run(UV_RUN_ONCE) returned because the loop was already dead at
-    // entry (no handles), uv_run returns immediately without invoking the
-    // check handle. We still want to run any queued immediates, so pump
-    // UV_RUN_NOWAIT once if there are pending immediates.
-    if (!immediates_.empty()) {
-      uv_run(&loop_, UV_RUN_NOWAIT);
-      RunCheckpoint();
+    // Liveness is re-checked after every checkpoint: a nextTick/microtask
+    // scheduled from an I/O or timer callback (e.g. via uv_async) must
+    // re-arm the loop for another iteration, or its callback never runs.
+    // An immediate re-enqueued from inside another immediate also needs a
+    // re-arm so the NEXT uv_run's check phase... does not exist (disarmed)
+    // — the while loop above already drained it. The remaining case: a
+    // checkpoint enqueued a new immediate; re-arm so the next iteration's
+    // while-loop picks it up (or OnCheck runs it if uv_run gets there
+    // first — both paths drain).
+    if (!immediates_.empty() && !check_armed_) {
+      uv_check_start(&check_handle_, OnCheck);
+      uv_timer_start(&kick_timer_, OnKickTimer, 0, 0);
+      check_armed_ = true;
     }
 
     const bool alive = uv_loop_alive(&loop_) || !immediates_.empty();
@@ -135,7 +260,7 @@ int EventLoop::Run() {
       if (!exit_emitted_ && callbacks_.before_exit) {
         const bool keep_going = callbacks_.before_exit();
         RunCheckpoint();
-        if (keep_going && uv_loop_alive(&loop_)) {
+        if (keep_going && (uv_loop_alive(&loop_) || !immediates_.empty())) {
           continue;  // new work was scheduled; keep looping
         }
       }

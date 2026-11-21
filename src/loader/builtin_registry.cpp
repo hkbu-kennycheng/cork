@@ -73,14 +73,14 @@ std::vector<std::string> BuiltinRegistry::PublicModuleIds() const {
 }
 
 #if defined(CORK_HAS_JSC)
-JSValueRef BuiltinRegistry::InternalBinding(JSC::JSGlobalObject* global,
-                                            std::string_view name) {
+JSC::EncodedJSValue BuiltinRegistry::InternalBinding(JSC::JSGlobalObject* global,
+                                                     std::string_view name) {
   auto it = bindings_.find(std::string(name));
   if (it == bindings_.end() || !it->second) {
     // Mirror Node's user-land internalBinding() behavior:
     //   throw new ERR_UNKNOWN_BUILTIN_MODULE(name)
     // The JSC build wires this to internal/errors.js via a JS-side shim.
-    return {};
+    return JSC::JSValue::encode(JSC::jsUndefined());
   }
   return it->second(global, std::string(name));
 }

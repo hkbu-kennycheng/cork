@@ -30,7 +30,10 @@
 #include "loader/resolver.hpp"
 
 #if __has_include(<JavaScriptCore/JavaScriptCore.h>)
-#include <JavaScriptCore/JavaScriptCore.h>
+#include <JavaScriptCore/JavaScript.h>
+#include <JavaScriptCore/JSCJSValue.h>
+#include <JavaScriptCore/JSCellInlines.h>
+#include <JavaScriptCore/JSObject.h>
 #define CORK_HAS_JSC 1
 #endif
 

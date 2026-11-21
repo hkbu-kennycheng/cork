@@ -12,7 +12,10 @@
 #include <JavaScriptCore/ArrayBuffer.h>
 #include <JavaScriptCore/ArrayPrototype.h>
 #include <JavaScriptCore/CallFrame.h>
-#include <JavaScriptCore/CatchScope.h>
+#include <JavaScriptCore/Exception.h>
+#include <JavaScriptCore/JSObjectInlines.h>
+#include <JavaScriptCore/Strong.h>
+
 #include <JavaScriptCore/ErrorInstance.h>
 #include <JavaScriptCore/JSArrayBuffer.h>
 #include <JavaScriptCore/JSBigInt.h>
@@ -21,15 +24,22 @@
 #include <JavaScriptCore/JSObject.h>
 #include <JavaScriptCore/JSGenericTypedArrayView.h>
 #include <JavaScriptCore/JSTypedArrays.h>
+#include <JavaScriptCore/ObjectConstructor.h>
 #include <JavaScriptCore/ThrowScope.h>
 #include <JavaScriptCore/VM.h>
 #include <wtf/RefPtr.h>
 
 #include <cstring>
+#include <span>
 #include <string>
 
 namespace cork {
 namespace bindings {
+
+using JSC::EncodedJSValue;
+using JSC::JSValue;
+using JSC::jsUndefined;
+using JSC::JSUint8Array;
 
 // ---------------------------------------------------------------------------
 // Process args / event loop (set by the engine bootstrap before running JS).
@@ -39,6 +49,7 @@ ProcessArgs g_process_args;
 uv_loop_s* g_loop = nullptr;
 JSC::Strong<JSC::Unknown> g_tick_callback;
 int g_requested_exit_code = -1;
+uv_async_s* g_tick_kick = nullptr;
 }  // namespace
 
 ProcessArgs& process_args() { return g_process_args; }
@@ -47,6 +58,15 @@ void SetProcessArgs(ProcessArgs args) { g_process_args = std::move(args); }
 void SetEventLoop(uv_loop_s* loop) { g_loop = loop; }
 uv_loop_s* event_loop() { return g_loop; }
 
+void SetTickKick(uv_loop_s* loop, uv_async_s* kick) {
+  (void)loop;
+  g_tick_kick = kick;
+}
+
+void KickTick() {
+  if (g_tick_kick) uv_async_send(g_tick_kick);
+}
+
 void SetRequestedExitCode(int code) { g_requested_exit_code = code; }
 int RequestedExitCode() { return g_requested_exit_code; }
 
@@ -54,8 +74,7 @@ int RequestedExitCode() { return g_requested_exit_code; }
 // JS helpers.
 // ---------------------------------------------------------------------------
 JSValue NewString(JSC::VM& vm, const std::string& utf8) {
-  return JSC::jsString(vm, String::fromUTF8(utf8.data(),
-                                            static_cast<int>(utf8.size())));
+  return JSC::jsString(vm, String::fromUTF8(std::span<const char>(utf8.data(), utf8.size())));
 }
 
 JSValue NewNumber(JSC::VM& vm, double value) { return JSC::jsNumber(value); }
@@ -72,7 +91,8 @@ std::string ToUtf8(JSC::JSGlobalObject* global, JSC::JSValue value) {
   if (!str) return {};
   String utf16 = str->value(global);
   auto utf8 = utf16.utf8();
-  return std::string(utf8.characters8(), utf8.length());
+  auto span = utf8.span();
+  return std::string(span.data(), span.size());
 }
 
 JSValue NewPlainObject(JSC::JSGlobalObject* global) {
@@ -81,18 +101,24 @@ JSValue NewPlainObject(JSC::JSGlobalObject* global) {
 
 JSValue NewFunction(JSC::JSGlobalObject* global, const char* name,
                     JSC::NativeFunction fn) {
-  return JSC::JSFunction::create(global->vm(), global, 0, name, fn);
+  return JSC::JSFunction::create(
+      global->vm(), global, 0, WTF::String::fromUTF8(name), fn,
+      JSC::ImplementationVisibility::Public);
 }
 
 void SetProperty(JSC::JSGlobalObject* global, JSC::JSObject* target,
                  const char* name, JSC::JSValue value) {
-  target->putDirect(global->vm(), JSC::Identifier::fromString(global, name),
-                    value, static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+  target->putDirect(global->vm(),
+                    JSC::Identifier::fromString(
+                        global->vm(), WTF::String::fromUTF8(name)),
+                    value, static_cast<unsigned>(JSC::PropertyAttribute::None));
 }
 
 JSValue GetProperty(JSC::JSGlobalObject* global, JSC::JSObject* target,
                     const char* name) {
-  return target->get(global, JSC::Identifier::fromString(global, name));
+  return target->get(
+      global, JSC::Identifier::fromString(global->vm(),
+                                          WTF::String::fromUTF8(name)));
 }
 
 JSValue NewUint8Array(JSC::JSGlobalObject* global, size_t length) {
@@ -101,8 +127,8 @@ JSValue NewUint8Array(JSC::JSGlobalObject* global, size_t length) {
   // free function; construct via JSUint8Array::create directly).
   RefPtr<JSC::ArrayBuffer> buffer =
       JSC::ArrayBuffer::tryCreate(length, 1);
-  if (!buffer) return jsNull();
-  return JSC::JSUint8Array::create(global, global->typedArrayStructure(JSC::TypeUint8, false), buffer, 0, length);
+  if (!buffer) return JSC::jsNull();
+  return JSC::JSUint8Array::create(global, global->typedArrayStructure(JSC::TypeUint8, false), buffer.get(), 0, length);
 }
 
 std::string EncodedToString(const uint8_t* data, size_t len,
@@ -195,14 +221,14 @@ bool GetBackingStore(JSC::JSValue value, uint8_t** data, size_t* length) {
   // both materialized and shared cases; unsharedBuffer() is for callers that
   // require a non-shared buffer. dynamicDowncast<T>(JSValue) is the modern
   // (1-arg) cast.
-  if (JSC::JSArrayBufferView* view = JSC::dynamicDowncast<JSC::JSArrayBufferView>(value)) {
+  if (JSC::JSArrayBufferView* view = dynamicDowncast<JSC::JSArrayBufferView>(value)) {
     RefPtr<JSC::ArrayBuffer> buffer = view->possiblySharedBuffer();
     if (!buffer) return false;
     *data = static_cast<uint8_t*>(buffer->data()) + view->byteOffset();
     *length = view->byteLength();
     return true;
   }
-  if (JSC::JSArrayBuffer* ab = JSC::dynamicDowncast<JSC::JSArrayBuffer>(value)) {
+  if (JSC::JSArrayBuffer* ab = dynamicDowncast<JSC::JSArrayBuffer>(value)) {
     JSC::ArrayBuffer* buffer = ab->impl();
     if (!buffer) return false;
     *data = static_cast<uint8_t*>(buffer->data());
@@ -217,12 +243,12 @@ void* PinBuffer(JSC::JSValue value) {
   // buffer->ref() keeps the backing store alive across ticks; UnpinBuffer
   // releases it. possiblySharedBuffer() handles views whose ArrayBuffer has
   // not been materialized (fast/wasteful modes) as well as shared ones.
-  JSC::JSArrayBufferView* view = JSC::dynamicDowncast<JSC::JSArrayBufferView>(value);
+  JSC::JSArrayBufferView* view = dynamicDowncast<JSC::JSArrayBufferView>(value);
   JSC::ArrayBuffer* buffer = nullptr;
   if (view) {
     RefPtr<JSC::ArrayBuffer> b = view->possiblySharedBuffer();
     if (b) buffer = b.leakRef();
-  } else if (JSC::JSArrayBuffer* ab = JSC::dynamicDowncast<JSC::JSArrayBuffer>(value)) {
+  } else if (JSC::JSArrayBuffer* ab = dynamicDowncast<JSC::JSArrayBuffer>(value)) {
     buffer = ab->impl();
     if (buffer) buffer->ref();
   }
@@ -235,6 +261,8 @@ void UnpinBuffer(void* pin) {
 
 void InvokeCallback(JSC::JSGlobalObject* global, JSC::JSValue callback,
                     std::initializer_list<JSValue> args) {
+  JSC::VM& vm = global->vm();
+  JSC::ThrowScope scope = JSC::ThrowScope(vm);
   JSC::CallData call_data = JSC::getCallData(callback);
   if (call_data.type == JSC::CallData::Type::None) return;
   JSC::MarkedArgumentBuffer argv;
@@ -243,13 +271,17 @@ void InvokeCallback(JSC::JSGlobalObject* global, JSC::JSValue callback,
   JSC::call(global, callback, call_data, jsUndefined(), args_list);
   // Binding callbacks are fire-and-forget: real failures reach the user
   // through uncaughtException; swallow JS exceptions here.
-  if (global->vm().exception()) global->vm().clearException();
+  if (scope.exception()) scope.tryClearException();
 }
 
 JSValue NewError(JSC::JSGlobalObject* global, const std::string& message) {
   return JSC::createError(
-      global, String::fromUTF8(message.data(),
-                               static_cast<int>(message.size())));
+      global, String::fromUTF8(std::span<const char>(message.data(), message.size())));
+}
+
+void Throw(JSC::JSGlobalObject* global, JSC::JSValue exception) {
+  auto scope = DECLARE_THROW_SCOPE(global->vm());
+  JSC::throwException(global, scope, exception);
 }
 
 JSValue NewSystemError(JSC::JSGlobalObject* global, int uv_err,
@@ -259,7 +291,7 @@ JSValue NewSystemError(JSC::JSGlobalObject* global, int uv_err,
   std::string msg = std::string(code) + ": " + uv_strerror(uv_err) + ", " +
                     syscall + (path.empty() ? "" : " '" + path + "'");
   JSC::JSObject* error = JSC::createError(
-      global, String::fromUTF8(msg.data(), static_cast<int>(msg.size())));
+      global, String::fromUTF8(std::span<const char>(msg.data(), msg.size())));
   SetProperty(global, error, "code", NewString(vm, code));
   SetProperty(global, error, "errno", NewNumber(vm, uv_err));
   SetProperty(global, error, "syscall", NewString(vm, syscall));
@@ -274,15 +306,46 @@ void SetTickCallbackFn(JSC::VM& vm, JSC::JSValue callback) {
   g_tick_callback = JSC::Strong<JSC::Unknown>(vm, callback);
 }
 
-void DrainTicks(JSC::JSGlobalObject* global) {
-  if (!g_tick_callback) return;
-  JSC::CallData call_data = JSC::getCallData(g_tick_callback.get());
-  if (call_data.type == JSC::CallData::Type::None) return;
-  JSC::MarkedArgumentBuffer argv;
-  JSC::ArgList args_list(argv);
-  JSC::call(global, g_tick_callback.get(), call_data, jsUndefined(),
-            args_list);
-  if (global->vm().exception()) global->vm().clearException();
+bool DrainTicks(JSC::JSGlobalObject* global) {
+  if (!g_tick_callback) return false;
+  JSC::VM& vm = global->vm();
+  bool ran_any = false;
+  // Pump until processTicks reports an empty queue (process._tickInfo.count
+  // == 0). Each pass drains the queue fully, so the loop terminates as soon
+  // as a pass runs nothing; this is what makes re-entrant nextTicks (a
+  // callback enqueuing another) run within a single drain.
+  for (int it = 0; it < 10000; ++it) {
+    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::CallData call_data = JSC::getCallData(g_tick_callback.get());
+    if (call_data.type == JSC::CallData::Type::None) return ran_any;
+    JSC::MarkedArgumentBuffer argv;
+    JSC::ArgList args_list(argv);
+    JSC::call(global, g_tick_callback.get(), call_data, jsUndefined(),
+              args_list);
+    if (scope.exception()) scope.tryClearException();
+    // processTicks() records how many callbacks it ran in process._tickInfo
+    // (see lib/process.js); 0 means the queue is quiescent. When _tickInfo is
+    // not reachable (bootstrap: globalThis.process is not assigned until
+    // require('process') returns), stop the pump. Defaulting to "progress"
+    // here pumped the loop a full 10000 times during bootstrap: every
+    // JSC::call entry runs DateCache::clearForTimeZoneChange, so 10000
+    // iterations cost ~10s and every process looked hung.
+    JSC::JSValue process =
+        global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+    bool progressed = false;
+    if (JSC::JSObject* proc = dynamicDowncast<JSC::JSObject>(process)) {
+      JSC::JSValue info =
+          proc->get(global, JSC::Identifier::fromString(vm, "_tickInfo"_s));
+      if (JSC::JSObject* info_obj = dynamicDowncast<JSC::JSObject>(info)) {
+        JSC::JSValue count =
+            info_obj->get(global, JSC::Identifier::fromString(vm, "count"_s));
+        if (count.isNumber()) progressed = count.toNumber(global) > 0;
+      }
+    }
+    if (progressed) ran_any = true;
+    else break;
+  }
+  return ran_any;
 }
 
 }  // namespace bindings

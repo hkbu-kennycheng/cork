@@ -2,44 +2,66 @@
 
 namespace cork {
 
-bool MicrotaskCheckpoint::Drain(MicrotaskDrainHook drain_hook) {
+bool MicrotaskCheckpoint::Drain(MicrotaskDrainHook drain_hook, void* ctx) {
   bool ran_any = false;
-  for (;;) {
-    // Step A: drain nextTick completely, including re-entrant enqueues.
+  // The JS-side nextTick queue (lib/process.js) is drained through the
+  // registered tick callback. The engine installs it via SetTickCallbackFn;
+  // the loop layer reaches it through this function pointer, set once by the
+  // engine bootstrap (CorkVM::Initialise). Host-only tests leave it null and
+  // use EnqueueNextTick instead.
+  auto drain_ticks = [&]() {
+    // Pump the JS-side nextTick queue (lib/process.js processTicks). Each
+    // pass drains the queue fully (re-entrant enqueues included) and reports
+    // the number of callbacks it ran via process._tickInfo.count, which
+    // bindings::DrainTicks surfaces as its boolean return; the pump repeats
+    // while a pass reports progress, so nextTicks enqueued from inside a
+    // nextTick callback run within this same drain.
+    if (tick_callback_) {
+      for (int it = 0; it < 10000; ++it) {
+        bool progressed = tick_callback_(tick_ctx_);
+        if (!progressed) break;
+        ran_any = true;
+      }
+    }
     while (!next_tick_.empty()) {
       Callback cb = std::move(next_tick_.front());
       next_tick_.pop_front();
       if (cb) cb();
       ran_any = true;
     }
-    // Step B: drain microtasks. Two sources:
-    //   1. the JSC-backed drain_hook (production path, drains vm's queue),
-    //   2. the host-only FIFO used by tests that have no JSC.
-    // Both are drained to completion before we check Step C.
+  };
+  auto drain_micros = [&]() {
+    // One "drain the microtask source" pass. With a hook (production), the
+    // hook drains the whole JSC promise queue in one call (JSC itself loops
+    // until the queue is empty, including microtasks enqueued during the
+    // drain). After the pass we always run the nextTick queue: Node drains
+    // microtasks to completion, THEN processes the nextTicks those
+    // microtasks enqueued (tick:1, micro:1, micro:2, tick:from-micro).
     if (drain_hook) {
-      // Keep calling until the JSC queue is empty. The hook returns the number
-      // of callbacks it ran in this pass; 0 means empty.
-      while (drain_hook(nullptr) > 0) {
-        ran_any = true;
-      }
+      drain_hook(ctx);
+      ran_any = true;
+      drain_ticks();
+      return;
     }
-    while (!microtasks_.empty()) {
+    // Host-only FIFO: run microtasks one at a time; after each one, run the
+    // nextTick queue it enqueued (Node's ordering rule).
+    for (;;) {
+      if (microtasks_.empty()) break;
       Callback cb = std::move(microtasks_.front());
       microtasks_.pop_front();
       if (cb) cb();
       ran_any = true;
+      drain_ticks();
     }
-    // Step C: loop back to A if either source enqueued more nextTicks.
-    // We re-check the hook lazily on the next iteration; if it had more
-    // microtasks that enqueued nextTicks, the next Step B will catch them.
-    if (next_tick_.empty() && microtasks_.empty()) {
-      // One more hook pass to be sure: a microtask may have enqueued a
-      // nextTick that the next Step A would drain, but if both queues are
-      // empty and the hook reports 0, we are done.
-      if (drain_hook && drain_hook(nullptr) == 0) break;
-      if (!drain_hook) break;
-      continue;
-    }
+  };
+  for (;;) {
+    drain_ticks();
+    drain_micros();
+    // Production path: the hook drains the whole JSC queue in one call and
+    // the tick pump drained the JS queue; the host FIFO is empty by
+    // construction. One quiescent round ends the drain.
+    if (drain_hook) break;
+    if (next_tick_.empty() && microtasks_.empty()) break;
   }
   return ran_any;
 }

@@ -124,25 +124,77 @@ if(CORK_ENABLE_JSC)
   if(NOT CORK_JSC_BUILD_DIR)
     message(FATAL_ERROR "CORK_ENABLE_JSC=ON requires -DCORK_JSC_BUILD_DIR=...")
   endif()
-  set(_jsc_inc "${CORK_JSC_BUILD_DIR}/include")
+  # Track 1 lays the JSCOnly build out as build/jsc-x32/ with:
+  #   JavaScriptCore/{PrivateHeaders,Headers}/JavaScriptCore/*.h
+  #   WTF/Headers/wtf/*.h, bmalloc/{,Private}Headers, DerivedSources/
+  #   lib/{libJavaScriptCore.a,libWTF.a,libbmalloc.a}
+  # The public/private headers are the *parent* dirs of the JavaScriptCore/
+  # subdir, so add the parent dirs to the include path.
+  set(_jsc_dirs
+    "${CORK_JSC_BUILD_DIR}/JavaScriptCore/PrivateHeaders"
+    "${CORK_JSC_BUILD_DIR}/JavaScriptCore/Headers"
+    "${CORK_JSC_BUILD_DIR}/WTF/Headers"
+    "${CORK_JSC_BUILD_DIR}/bmalloc/Headers"
+    "${CORK_JSC_BUILD_DIR}/bmalloc/PrivateHeaders"
+    "${CORK_JSC_BUILD_DIR}/DerivedSources"
+    "${CORK_JSC_BUILD_DIR}/include"
+    "${CORK_JSC_BUILD_DIR}/include/wtf"
+    "${CORK_JSC_BUILD_DIR}/Source"
+    "${CMAKE_CURRENT_SOURCE_DIR}/deps/webkit/Source"
+    # Forwarding shims for headers the pinned WebKit lacks (CatchScope).
+    "${CMAKE_CURRENT_SOURCE_DIR}/deps/webkit-patches/include"
+  )
+  set(_jsc_incs "")
+  foreach(_d ${_jsc_dirs})
+    if(EXISTS "${_d}")
+      list(APPEND _jsc_incs "${_d}")
+    endif()
+  endforeach()
+
   set(_jsc_lib "${CORK_JSC_BUILD_DIR}/lib/libJavaScriptCore.a")
+  set(_jsc_wtf "${CORK_JSC_BUILD_DIR}/lib/libWTF.a")
+  set(_jsc_bmalloc "${CORK_JSC_BUILD_DIR}/lib/libbmalloc.a")
   if(NOT EXISTS "${_jsc_lib}")
-    # Some Track 1 builds drop the static lib at the top level.
-    set(_jsc_lib "${CORK_JSC_BUILD_DIR}/libJavaScriptCore.a")
-  endif()
-  if(NOT EXISTS "${_jsc_lib}")
-    message(FATAL_ERROR "Could not find libJavaScriptCore.a under ${CORK_JSC_BUILD_DIR}")
+    message(FATAL_ERROR "Could not find libJavaScriptCore.a under ${CORK_JSC_BUILD_DIR}/lib")
   endif()
 
+  # The WebKit build uses -fno-rtti and C++23. Match its flags so the ABI
+  # (JSCell layout, TypeInfo, exported symbols) lines up exactly.
   add_library(cork_engine STATIC
     src/engine/cork_vm.cpp
+    src/engine/cork_vm_esm.cpp
     src/engine/cork_global_object.cpp
+    src/loader/builtin_registry.cpp
+    src/loader/resolver.cpp
+    src/loader/cjs_loader.cpp
+    src/loader/esm_loader.cpp
+    src/loader/generated/stdlib_data.cpp
+    src/bindings/binding_common.cpp
+    src/bindings/binding_process.cpp
+    src/bindings/binding_buffer.cpp
+    src/bindings/binding_fs.cpp
+    src/bindings/binding_os.cpp
+    src/bindings/binding_timers.cpp
+    src/bindings/binding_child_process.cpp
   )
   target_include_directories(cork_engine PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
-    "${_jsc_inc}"
+    ${_jsc_incs}
   )
-  target_link_libraries(cork_engine PUBLIC cork_loop "${_jsc_lib}")
+  target_compile_options(cork_engine PRIVATE
+    -std=c++2b
+    -fno-rtti
+    -DNDEBUG
+    -DRELEASE_WITHOUT_OPTIMIZATIONS
+    -DUSE_SYSTEM_MALLOC=1
+    -fvisibility=hidden
+    -Wno-old-style-cast
+  )
+  target_link_libraries(cork_engine PUBLIC
+    cork_loop
+    "${_jsc_lib}" "${_jsc_wtf}" "${_jsc_bmalloc}"
+    icui18n icuuc icudata z m pthread dl rt
+  )
   target_compile_definitions(cork_engine PUBLIC CORK_ENABLE_JSC=1)
   message(STATUS "Cork: JSC engine enabled (${_jsc_lib})")
 else()
@@ -156,10 +208,56 @@ endif()
 add_executable(cork src/main.cpp)
 target_link_libraries(cork PRIVATE cork_abi cork_engine)
 if(CORK_ENABLE_JSC)
+  # Binding self-registration relies on static initializers
+  # (BindingRegistrar) inside cork_engine's binding_*.cpp objects. The
+  # linker dead-strips archive members whose symbols nobody references,
+  # which drops the registrars. Force-load the whole engine archive (the
+  # second mention on the link line, inside --whole-archive).
+  target_link_options(cork PRIVATE
+    "LINKER:--whole-archive,$<TARGET_FILE:cork_engine>,--no-whole-archive")
+endif()
+if(CORK_ENABLE_JSC)
   target_compile_definitions(cork PRIVATE CORK_ENABLE_JSC=1)
 else()
   target_compile_definitions(cork PRIVATE CORK_ENABLE_JSC=0)
 endif()
+# JSC archives are built without RTTI; keep the executable consistent.
+if(CORK_ENABLE_JSC)
+  target_compile_options(cork PRIVATE -std=c++2b -fno-rtti)
+endif()
+
+# ---------------------------------------------------------------------------
+# Loader / bindings unit tests: pure-C++ cores, no JSC needed.
+# The generated stdlib table is always compiled in so
+# BuiltinRegistry::LoadEmbeddedSources() has data.
+# ---------------------------------------------------------------------------
+add_library(cork_stdlib STATIC
+  src/loader/builtin_registry.cpp
+  src/loader/resolver.cpp
+  src/loader/cjs_loader.cpp
+  src/loader/esm_loader.cpp
+  src/loader/generated/stdlib_data.cpp
+)
+target_include_directories(cork_stdlib PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
+target_link_libraries(cork_stdlib PUBLIC cork_compile_options)
+
+add_executable(test_resolver tests/unit/test_resolver.cpp)
+target_link_libraries(test_resolver PRIVATE cork_stdlib)
+add_test(NAME resolver COMMAND test_resolver)
+
+add_executable(test_cjs_loader tests/unit/test_cjs_loader.cpp)
+target_link_libraries(test_cjs_loader PRIVATE cork_stdlib)
+add_test(NAME cjs_loader COMMAND test_cjs_loader)
+
+add_executable(test_esm_loader tests/unit/test_esm_loader.cpp)
+target_link_libraries(test_esm_loader PRIVATE cork_stdlib)
+add_test(NAME esm_loader COMMAND test_esm_loader)
+
+add_executable(test_module_matrix tests/unit/test_module_matrix.cpp)
+target_link_libraries(test_module_matrix PRIVATE cork_stdlib)
+add_test(NAME module_matrix COMMAND test_module_matrix
+         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
 # ---------------------------------------------------------------------------
 # Tests

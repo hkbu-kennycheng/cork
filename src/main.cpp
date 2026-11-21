@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
   bool expose_gc = false;
   bool eval_mode = false;
   std::string eval_code;
-  std::vector<std::string> requires;
+  std::vector<std::string> preload_modules;
   std::string script;
   std::vector<std::string> script_args;
 
@@ -104,7 +104,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "error: %s requires an argument\n", arg.c_str());
         return 1;
       }
-      requires.emplace_back(argv[++i]);
+      preload_modules.emplace_back(argv[++i]);
       continue;
     }
     // First non-option arg is the script.
@@ -116,8 +116,25 @@ int main(int argc, char** argv) {
   for (; i < argc; ++i) script_args.emplace_back(argv[i]);
 
   if (!eval_mode && script.empty()) {
+    // REPL-less interactive mode is not supported yet.
     PrintUsage(argv[0]);
     return 1;
+  }
+
+  // process.argv = [execPath, script|-e, ...script_args]; -e reports as the
+  // literal "-e" argv[1] like Node's `node -e`.
+  // process.argv mirrors Node: [execPath, <entry>, ...args]. For `-e`,
+  // Node reports argv[1] as '-e' (verified against Node v24).
+  std::vector<std::string> proc_argv;
+  proc_argv.push_back(exec);
+  proc_argv.push_back(eval_mode ? std::string("-e") : script);
+  for (const auto& a : script_args) proc_argv.push_back(a);
+
+  std::vector<std::string> exec_argv;
+  if (expose_gc) exec_argv.push_back("--expose-gc");
+  for (const auto& m : preload_modules) {
+    exec_argv.push_back("--require");
+    exec_argv.push_back(m);
   }
 
   cork::CorkVM vm;
@@ -125,33 +142,21 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "error: failed to initialise Cork VM\n");
     return 1;
   }
-  vm.InstallProcessObject(exec);
+  if (expose_gc) vm.EnableExposeGc();
+  vm.SetMainPath(eval_mode ? std::string() : script);
+  vm.InstallProcessObject(exec, proc_argv, exec_argv);
 
-  if (expose_gc) {
-    // Install globalThis.gc() -> vm.heap.collectAllGarbage(). The actual
-    // binding is a JSC host function; the hook lives in the engine layer.
-    // For now we set a flag the global object can read.
-    // vm.global()->exposeGc();
-  }
-
-  // Preload --require modules.
-  for (const auto& m : requires) {
-    if (!vm.RunFile(m)) {
-      std::fprintf(stderr, "error: cannot preload module '%s'\n", m.c_str());
-      return 1;
-    }
+  // Preload --require modules (-r).
+  if (!vm.Preload(preload_modules)) {
+    return vm.RequestedExitCode() >= 0 ? vm.RequestedExitCode() : 1;
   }
 
   if (eval_mode) {
-    if (!vm.Evaluate(eval_code, "<eval>")) {
-      std::fprintf(stderr, "error: evaluation failed\n");
-      return 1;
-    }
+    // Node's `node -e` runs the source as a CommonJS module (require,
+    // module, __filename, __dirname bound).
+    vm.EvalModule(eval_code, "[eval]");
   } else {
-    if (!vm.RunFile(script)) {
-      std::fprintf(stderr, "error: cannot open script '%s'\n", script.c_str());
-      return 1;
-    }
+    vm.RunMain(script);
   }
 
   return vm.Run();

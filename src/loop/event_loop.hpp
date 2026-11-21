@@ -34,6 +34,13 @@ using TickHook = std::function<void()>;
 
 // Callbacks for process lifecycle events.
 struct EventLoopCallbacks {
+  // Fired after each uv_run() turn, before the Node checkpoint. The engine
+  // installs one that acquires the JSC lock and calls bindings::DrainTimers
+  // to fire due timer JS callbacks on the embedder stack. The uint64_t
+  // parameter is the iteration start time in uv_now() milliseconds (used by
+  // DrainTimers to skip timers that became due during this iteration, so
+  // that setImmediate fires before a 0ms setTimeout from top-level JS).
+  std::function<void(uint64_t)> tick;
   // Fired when the loop would otherwise exit with no pending handles.
   // Returning false from this callback keeps the loop alive (Node's
   // beforeExit semantics). Returning true (or not setting it) lets the loop
@@ -85,10 +92,15 @@ class EventLoop {
   // Number of setImmediate callbacks still queued (not yet run).
   size_t ImmediateCount() const { return immediates_.size(); }
 
+  // The loop's nextTick kick (uv_async_t): lib/process.js requestTick
+  // signals it via bindings::SetTickKick to wake uv__io_poll.
+  uv_async_t& tick_kick() { return tick_kick_; }
+
  private:
   static void OnCheck(uv_check_t* handle);
   static void OnIdle(uv_idle_t* handle);
   static void OnKickTimer(uv_timer_t* handle);
+  static void OnTickKick(uv_async_t* handle);
 
   uv_loop_t loop_;
   TimerWheel timers_;
@@ -97,6 +109,12 @@ class EventLoop {
   int exit_code_ = 0;
   bool exit_emitted_ = false;
   bool before_exit_requested_exit_ = false;
+  bool running_ = false;  // re-entrancy guard for Run()
+
+  // uv_async_t used to kick the loop out of uv__io_poll when JS schedules a
+  // nextTick (lib/process.js requestTick). Its callback is a no-op: the wake
+  // itself is the point — the loop then runs its checkpoint.
+  uv_async_t tick_kick_ = {};
 
   // setImmediate queue. A single uv_check_t drives all of them: each immediate
   // is enqueued with a unique id; the check callback drains the queue.
@@ -104,6 +122,7 @@ class EventLoop {
   // libuv's uv__io_poll does not block forever when only a check is pending.
   uv_check_t check_handle_;
   uv_idle_t idle_handle_;
+  bool idle_active_ = false;
   uv_timer_t kick_timer_;
   bool check_armed_ = false;
 

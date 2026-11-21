@@ -34,9 +34,10 @@ class MicrotaskCheckpoint {
   // Drain both queues in Node's interleaved order. The microtask drain hook
   // is supplied by the engine layer (it forwards to vm.drainMicrotasks()).
   // For host-only tests the hook can be left null and EnqueueMicrotask used.
+  // `ctx` is the engine context passed to the hook on every invocation.
   //
   // Returns true if at least one callback ran.
-  bool Drain(MicrotaskDrainHook drain_hook = nullptr);
+  bool Drain(MicrotaskDrainHook drain_hook = nullptr, void* ctx = nullptr);
 
   size_t NextTickSize() const { return next_tick_.size(); }
   size_t MicrotaskSize() const { return microtasks_.size(); }
@@ -46,9 +47,23 @@ class MicrotaskCheckpoint {
   // without a real JSC drain hook.
   void DrainHostOnly();
 
+  // Installs the JS-side nextTick drain (lib/process.js processTicks via
+  // bindings::DrainTicks). Drain() invokes it at the top of every Step A so
+  // nextTicks enqueued from JS run before promise microtasks, matching
+  // Node's turn model; it returns whether the pass drained any callbacks
+  // (process._tickInfo.count > 0), which drives the pump loop. Null in
+  // host-only tests. `ctx` is opaque engine state (the CorkVM pointer).
+  using TickCallback = bool (*)(void* ctx);
+  void SetTickCallback(TickCallback cb, void* ctx = nullptr) {
+    tick_callback_ = cb;
+    tick_ctx_ = ctx;
+  }
+
  private:
   std::deque<Callback> next_tick_;
   std::deque<Callback> microtasks_;
+  TickCallback tick_callback_ = nullptr;
+  void* tick_ctx_ = nullptr;
 };
 
 }  // namespace cork

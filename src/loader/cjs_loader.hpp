@@ -33,7 +33,10 @@
 #include "loader/resolver.hpp"
 
 #if __has_include(<JavaScriptCore/JavaScriptCore.h>)
-#include <JavaScriptCore/JavaScriptCore.h>
+#include <JavaScriptCore/JavaScript.h>
+#include <JavaScriptCore/JSCJSValue.h>
+#include <JavaScriptCore/JSCellInlines.h>
+#include <JavaScriptCore/JSObject.h>
 #define CORK_HAS_JSC 1
 #endif
 
@@ -159,34 +162,51 @@ class CjsLoader {
   CjsLoader(const CjsLoader&) = delete;
   CjsLoader& operator=(const CjsLoader&) = delete;
 
-  // Installs globalThis.require / globalThis.module / globalThis.__filename
-  // and the `module` builtin (lib/module.js) onto the global object.
-  // `argv`/`execPath` are forwarded to lib/module.js for Module._pathCache.
-  void Install(JSC::VM& vm, JSC::JSGlobalObject* global);
+  // Installs the __corkRequire / __corkResolveFilename / __corkIsBuiltin /
+  // __corkBuiltinIds host functions on the global object. The engine bootstrap
+  // layers the higher-level `require` machinery (lib/module.js) on top.
+  void InstallGlobalPrimitives(JSC::VM& vm, JSC::JSGlobalObject* global);
 
   // require(request) from a parent module identified by `parent_url` (a
-  // file:// URL, "node:*", or an absolute path). Returns module.exports.
+  // file:// URL, "node:*", or an absolute path / directory). Returns
+  // module.exports.
   JSC::JSValue Require(JSC::JSGlobalObject* global, std::string_view request,
                        std::string_view parent_url);
 
-  // require.resolve(request, options)
-  JSC::JSValue Resolve(JSC::JSGlobalObject* global, std::string_view request,
-                       std::string_view parent_url);
+  // Load a file/builtin as the main entry point.
+  JSC::JSValue RequireMain(JSC::JSGlobalObject* global, const std::string& path);
+
+  // Evaluate a source string as a CommonJS module (used by -e and ESM loader).
+  JSC::JSValue EvalModule(JSC::JSGlobalObject* global, const std::string& source,
+                           const std::string& filename);
 
   // The pure-C++ core (exposed for ESM loader interop: dynamic import() of
   // CJS modules goes through Require()).
   CjsLoaderCore& core() { return core_; }
 
+  // Drain hook: invoked after a module's synchronous evaluation completes
+  // (both builtin and file modules), before Require returns to the embedder.
+  // The engine uses this to run the Node turn checkpoint (nextTick +
+  // microtasks) at the exact point Node does — module evaluation is a
+  // synchronous checkpoint boundary. Set once at bootstrap.
+  using DrainHook = std::function<void()>;
+  void SetDrainHook(DrainHook hook) { drain_hook_ = std::move(hook); }
+
  private:
   JSC::JSValue LoadBuiltin(JSC::JSGlobalObject* global, const std::string& id);
   JSC::JSValue LoadFile(JSC::JSGlobalObject* global, const CjsSource& source);
   JSC::JSValue LoadJson(JSC::JSGlobalObject* global, const CjsSource& source);
+  JSC::JSValue EvaluateCommonJS(JSC::JSGlobalObject* global,
+                                const std::string& wrapped,
+                                const std::string& filename,
+                                const std::string& id, bool is_main);
 
   Resolver& resolver_;
   BuiltinRegistry& registry_;
   CjsLoaderCore core_;
   JSC::JSGlobalObject* global_ = nullptr;
   std::unordered_map<std::string, JSC::Strong<JSC::JSObject>> cache_;
+  DrainHook drain_hook_;
 };
 
 #endif  // CORK_HAS_JSC
