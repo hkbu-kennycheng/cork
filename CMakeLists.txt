@@ -180,6 +180,7 @@ if(CORK_ENABLE_JSC)
     src/bindings/binding_crypto.cpp
     src/bindings/binding_net.cpp
     src/bindings/binding_tls.cpp
+    src/bindings/binding_worker.cpp
   )
   target_include_directories(cork_engine PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"

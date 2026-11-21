@@ -53,12 +53,12 @@ struct Timer {
   uint64_t deadline_ms = 0;  // uv_now() ms when the timer was started + delay
 };
 
-static std::unordered_map<int64_t, Timer*> g_timers;
-static int64_t g_next_id = 1;
+thread_local std::unordered_map<int64_t, Timer*> g_timers;
+thread_local int64_t g_next_id = 1;
 
 // setImmediate id -> EventLoop immediate id (set by js_setImmediate so
 // clearImmediate can cancel the pending EventLoop entry by its id).
-static std::unordered_map<int64_t, uint64_t> g_immediate_loop_ids;
+thread_local std::unordered_map<int64_t, uint64_t> g_immediate_loop_ids;
 
 // ---------------------------------------------------------------------------
 // DrainTimers: fires due timer callbacks on the embedder stack.  The caller
@@ -78,7 +78,7 @@ static std::unordered_map<int64_t, uint64_t> g_immediate_loop_ids;
 // drain is mid-iteration. The static flag makes nested drains no-ops; the
 // outer drain continues with a fresh snapshot.
 // ---------------------------------------------------------------------------
-static bool g_draining_timers = false;
+thread_local bool g_draining_timers = false;
 
 void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
   if (g_draining_timers) return;
