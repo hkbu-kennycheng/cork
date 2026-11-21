@@ -45,11 +45,11 @@ using JSC::JSUint8Array;
 // Process args / event loop (set by the engine bootstrap before running JS).
 // ---------------------------------------------------------------------------
 namespace {
-ProcessArgs g_process_args;
-uv_loop_s* g_loop = nullptr;
-JSC::Strong<JSC::Unknown> g_tick_callback;
-int g_requested_exit_code = -1;
-uv_async_s* g_tick_kick = nullptr;
+thread_local ProcessArgs g_process_args;
+thread_local uv_loop_s* g_loop = nullptr;
+thread_local JSC::Strong<JSC::Unknown> g_tick_callback;
+thread_local int g_requested_exit_code = -1;
+thread_local uv_async_s* g_tick_kick = nullptr;
 }  // namespace
 
 ProcessArgs& process_args() { return g_process_args; }

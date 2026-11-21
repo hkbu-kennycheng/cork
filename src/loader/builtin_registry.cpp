@@ -4,6 +4,7 @@
 #include "loader/builtin_registry.hpp"
 
 #include <algorithm>
+#include <mutex>
 
 #include "loader/resolver.hpp"
 
@@ -27,22 +28,24 @@ void BuiltinRegistry::RegisterEmbeddedModule(std::string id,
 }
 
 void BuiltinRegistry::LoadEmbeddedSources() {
-  // (Re)build from the generated table shipped in the executable.
-  embedded_.clear();
+  static std::once_flag once;
+  std::call_once(once, [this]() {
+    embedded_.clear();
 #if defined(CORK_HAS_STDLIB_TABLE)
-  std::vector<std::string> ids;
-  ids.reserve(static_cast<size_t>(kEmbeddedStdlibCount));
-  for (int32_t i = 0; i < kEmbeddedStdlibCount; ++i) {
-    const EmbeddedModule& m = kEmbeddedStdlib[i];
-    std::string id(m.id);
-    embedded_.emplace(
-        id, EmbeddedSource{
-                std::string_view(m.source, static_cast<size_t>(m.length)),
-                m.length});
-    ids.push_back(std::move(id));
-  }
-  set_builtin_modules(std::move(ids));
+    std::vector<std::string> ids;
+    ids.reserve(static_cast<size_t>(kEmbeddedStdlibCount));
+    for (int32_t i = 0; i < kEmbeddedStdlibCount; ++i) {
+      const EmbeddedModule& m = kEmbeddedStdlib[i];
+      std::string id(m.id);
+      embedded_.emplace(
+          id, EmbeddedSource{
+                  std::string_view(m.source, static_cast<size_t>(m.length)),
+                  m.length});
+      ids.push_back(std::move(id));
+    }
+    set_builtin_modules(std::move(ids));
 #endif
+  });
 }
 
 bool BuiltinRegistry::Lookup(const std::string& id,

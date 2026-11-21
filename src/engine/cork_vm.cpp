@@ -25,11 +25,13 @@
 #include <JavaScriptCore/JSLock.h>
 #include <JavaScriptCore/ObjectConstructor.h>
 #include <JavaScriptCore/ThrowScope.h>
+#include <JavaScriptCore/Options.h>
 #include <JavaScriptCore/VM.h>
 #include <wtf/Threading.h>
 #include <wtf/text/WTFString.h>
 
 #include <cstdio>
+#include <mutex>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -68,8 +70,14 @@ bool CorkVM::Initialise() {
   if (initialised_) return true;
 
   // JSC threading handshake. Order is load-bearing: WTF first, then JSC.
-  WTF::initialize();
-  JSC::initialize();
+  static std::once_flag jsc_init_once;
+  std::call_once(jsc_init_once, []() {
+    WTF::initialize();
+    JSC::Options::initialize([]() {
+      JSC::Options::useSharedArrayBuffer() = true;
+    });
+    JSC::initialize();
+  });
   WTF::Thread::currentSingleton();
 
   impl_->vm = &JSC::VM::create().leakRef();

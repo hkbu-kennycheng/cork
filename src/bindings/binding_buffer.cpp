@@ -119,7 +119,8 @@ bool Base64Decode(const std::string& s, std::vector<uint8_t>* out) {
   uint32_t acc = 0;
   int bits = 0;
   for (char c : s) {
-    if (c == '\n' || c == '\r') continue;  // tolerate whitespace
+    if (c == '\n' || c == '\r' || c == ' ' || c == '\t') continue;
+    if (c == '=') break;
     int v = decode_table[static_cast<unsigned char>(c)];
     if (v < 0) return false;
     acc = (acc << 6) | static_cast<uint32_t>(v);
@@ -220,10 +221,14 @@ std::vector<uint8_t> Utf8ToUtf16LeBytes(const uint8_t* data, size_t len) {
 size_t EncodedLength(const std::string& utf8, const std::string& encoding) {
   if (encoding == "utf8" || encoding == "ascii") return utf8.size();
   if (encoding == "latin1") return utf8.size();  // ASCII-only JS strings
-  if (encoding == "ucs2" || encoding == "utf16le") return utf8.size() * 2;
-  if (encoding == "base64" || encoding == "base64url")
-    return ((utf8.size() + 2) / 3) * 4;
-  if (encoding == "hex") return utf8.size();
+  if (encoding == "ucs2" || encoding == "utf16le")
+    return Utf8ToUtf16Le(utf8).size();
+  if (encoding == "base64" || encoding == "base64url") {
+    std::vector<uint8_t> decoded;
+    if (!Base64Decode(utf8, &decoded)) return 0;
+    return decoded.size();
+  }
+  if (encoding == "hex") return utf8.size() / 2;
   return utf8.size();
 }
 
@@ -329,6 +334,13 @@ EncodedJSValue js_allocateFast(JSGlobalObject* global, JSC::CallFrame* frame) {
 EncodedJSValue js_byteLengthUTF8(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string s = ToUtf8(global, frame->argument(0));
   return JSValue::encode(NewNumber(global->vm(), static_cast<double>(s.size())));
+}
+
+EncodedJSValue js_byteLengthEncoded(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string s = ToUtf8(global, frame->argument(0));
+  std::string enc = ToUtf8(global, frame->argument(1));
+  return JSValue::encode(
+      NewNumber(global->vm(), static_cast<double>(EncodedLength(s, enc))));
 }
 
 EncodedJSValue js_fromEncoded(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -913,6 +925,7 @@ EncodedJSValue ProvideBuffer(JSC::JSGlobalObject* global, const std::string& nam
 
   add("allocateFast", js_allocateFast);
   add("byteLengthUTF8", js_byteLengthUTF8);
+  add("byteLengthEncoded", js_byteLengthEncoded);
   add("fromEncoded", js_fromEncoded);
   add("fromUTF8", js_fromUTF8);
   add("write", js_write);
