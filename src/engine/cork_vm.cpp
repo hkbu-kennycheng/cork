@@ -251,6 +251,8 @@ int CorkVM::Run() {
     JSC::JSLockHolder lock(this->vm());
     bindings::DrainTimers(impl_->global, iter_start_ms);
     bindings::DrainProcesses(impl_->global);
+    bindings::DrainNet(impl_->global);
+    bindings::DrainDns(impl_->global);
     DrainMicrotasks();
   };
   // beforeExit: give JS one last chance to schedule work. runBeforeExit

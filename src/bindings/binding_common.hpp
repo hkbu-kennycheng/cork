@@ -74,6 +74,10 @@ JSC::JSValue GetProperty(JSC::JSGlobalObject* global, JSC::JSObject* target,
 // Uint8Array over a freshly-allocated zero-filled ArrayBuffer (Buffer's
 // backing store; Buffer extends Uint8Array).
 JSC::JSValue NewUint8Array(JSC::JSGlobalObject* global, size_t length);
+// Uint8Array over a freshly-allocated ArrayBuffer initialized from
+// [data, data+length) (Buffer.isView-compatible with Buffer.from(view)).
+JSC::JSValue NewUint8ArrayFrom(JSC::JSGlobalObject* global, const uint8_t* data,
+                               size_t length);
 // Encodes `data` (len bytes) in `encoding` and returns a UTF-8 std::string.
 std::string EncodedToString(const uint8_t* data, size_t len,
                             const std::string& encoding);
@@ -119,6 +123,12 @@ void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms = 0);
 // onexit/ondata callbacks are invoked on the embedder stack by
 // DrainProcesses (the loop tick hook, JSC lock held).
 void DrainProcesses(JSC::JSGlobalObject* global);
+
+// Net/DNS plumbing (binding_net.cpp): uv socket/DNS callbacks append to
+// per-socket/per-request event queues; DrainNet / DrainDns invoke the JS
+// handlers on the embedder stack (loop tick hook, JSC lock held).
+void DrainNet(JSC::JSGlobalObject* global);
+void DrainDns(JSC::JSGlobalObject* global);
 
 // Synchronous write(2) to fd 2 (fatal-exception printing; safe post-loop).
 void StderrWrite(const std::string& text);
