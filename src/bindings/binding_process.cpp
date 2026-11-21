@@ -21,6 +21,8 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
+#include <grp.h>
+
 // POSIX environment block (libc `environ`), declared at global scope.
 extern char** environ;
 
@@ -180,6 +182,40 @@ EncodedJSValue js_kill(JSGlobalObject* global, JSC::CallFrame* frame) {
   int rc = kill(pid, sig);
   return JSValue::encode(NewNumber(global->vm(), rc == 0 ? 0 : -errno));
 }
+// --- process id queries (POSIX) -------------------------------------------
+
+EncodedJSValue js_getuid(JSGlobalObject* global, JSC::CallFrame*) {
+  return JSValue::encode(NewNumber(global->vm(), getuid()));
+}
+EncodedJSValue js_getgid(JSGlobalObject* global, JSC::CallFrame*) {
+  return JSValue::encode(NewNumber(global->vm(), getgid()));
+}
+EncodedJSValue js_geteuid(JSGlobalObject* global, JSC::CallFrame*) {
+  return JSValue::encode(NewNumber(global->vm(), geteuid()));
+}
+EncodedJSValue js_getegid(JSGlobalObject* global, JSC::CallFrame*) {
+  return JSValue::encode(NewNumber(global->vm(), getegid()));
+}
+EncodedJSValue js_getgroups(JSGlobalObject* global, JSC::CallFrame*) {
+  // getgroups(0, NULL) returns the count; size a heap buffer for it. Cap the
+  // count defensively (NGROUPS_MAX is typically 65536, far smaller in
+  // practice) so a bogus return can't OOM the process.
+  int n = getgroups(0, nullptr);
+  VM& vm = global->vm();
+  if (n < 0) n = 0;
+  if (n > 65536) n = 65536;
+  std::vector<gid_t> groups(static_cast<size_t>(n));
+  int got = n > 0 ? getgroups(n, groups.data()) : 0;
+  JSC::JSArray* arr = JSC::constructEmptyArray(
+      global, static_cast<JSC::ArrayAllocationProfile*>(nullptr),
+      static_cast<uint32_t>(got));
+  for (int i = 0; i < got; ++i) {
+    arr->putDirectIndex(global, static_cast<uint32_t>(i),
+                        NewNumber(vm, static_cast<int32_t>(groups[static_cast<size_t>(i)])));
+  }
+  return JSValue::encode(arr);
+}
+
 EncodedJSValue js_rawDebug(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (frame->argumentCount() > 0) StderrWrite(ToUtf8(global, frame->argument(0)));
   return JSValue::encode(jsUndefined());
@@ -312,6 +348,11 @@ EncodedJSValue ProvideProcess(JSC::JSGlobalObject* global, const std::string& na
   add("requestTick", js_requestTick);
   add("umask", js_umask);
   add("kill", js_kill);
+  add("getuid", js_getuid);
+  add("getgid", js_getgid);
+  add("geteuid", js_geteuid);
+  add("getegid", js_getegid);
+  add("getgroups", js_getgroups);
   add("rawDebug", js_rawDebug);
   add("uvErrName", js_uvErrName);
   add("uvVersion", js_uvVersion);
