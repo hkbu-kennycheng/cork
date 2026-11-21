@@ -82,9 +82,9 @@ struct NetSocket {
   int32_t id = 0;
 };
 
-std::unordered_map<int32_t, std::unique_ptr<NetSocket>> g_sockets;
-int32_t g_next_socket_id = 1;
-int32_t g_next_write_token = 1;
+thread_local std::unordered_map<int32_t, std::unique_ptr<NetSocket>> g_sockets;
+thread_local int32_t g_next_socket_id = 1;
+thread_local int32_t g_next_write_token = 1;
 
 struct WriteReq {
   uv_write_t req;
@@ -711,7 +711,7 @@ struct DnsEvent {
   bool all = false;
 };
 
-std::vector<std::unique_ptr<DnsEvent>> g_dns_queue;
+thread_local std::vector<std::unique_ptr<DnsEvent>> g_dns_queue;
 
 void OnGetAddrInfo(uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
   auto* ev = static_cast<DnsEvent*>(req->data);

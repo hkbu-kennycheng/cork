@@ -66,8 +66,8 @@ struct ZlibContext {
   bool is_deflate = false;
 };
 
-std::unordered_map<int32_t, std::unique_ptr<ZlibContext>> g_zlib;
-int32_t g_zlib_next_id = 1;
+thread_local std::unordered_map<int32_t, std::unique_ptr<ZlibContext>> g_zlib;
+thread_local int32_t g_zlib_next_id = 1;
 
 int32_t WindowBitsForMode(int mode, int32_t override_bits) {
   if (override_bits != 0) return override_bits;

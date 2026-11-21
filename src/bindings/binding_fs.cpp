@@ -101,12 +101,12 @@ struct FsRequest {
 };
 
 using FsRequestPtr = std::unique_ptr<FsRequest>;
-std::unordered_map<uv_fs_t*, FsRequestPtr> g_requests;
+thread_local std::unordered_map<uv_fs_t*, FsRequestPtr> g_requests;
 
 // Set by the engine bootstrap; runs the JS callback (err, result) with the
 // live ExecState and destroys the request.
 using FsCompleter = void (*)(FsRequestPtr);
-FsCompleter g_completer = nullptr;
+thread_local FsCompleter g_completer = nullptr;
 void SetFsCompleter(FsCompleter fn) { g_completer = fn; }
 
 // uv completion: hand off to the engine (uv threads must not touch JSC).

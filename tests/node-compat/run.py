@@ -310,14 +310,25 @@ def load_baseline(path: Path) -> Dict[str, str]:
 
 
 def write_baseline(path: Path, results: Sequence[Result], suite: str, version: str) -> None:
+    """Write the baseline, *merging* with any existing entries.
+
+    Entries for tests that were not part of this run (e.g. tests belonging to
+    other waves) are preserved verbatim; results from this run overwrite the
+    entries for the tests they cover.  This lets `--update-baseline` be run
+    per-wave without clobbering the waves that weren't selected.
+    """
+    merged = load_baseline(path)
+    for r in results:
+        merged[r.test] = r.status
+
     lines = [
         f"# Cork node-compat baseline — suite: {suite} — upstream {version}",
         "# Format: <STATUS> <test-path>   (STATUS in PASS/FAIL/SKIP/TIMEOUT/ERROR)",
         "# Regenerate with: tests/node-compat/run.py --suite "
         f"{suite} --update-baseline",
     ]
-    for r in sorted(results, key=lambda x: x.test):
-        lines.append(f"{r.status:<7} {r.test}")
+    for name in sorted(merged):
+        lines.append(f"{merged[name]:<7} {name}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

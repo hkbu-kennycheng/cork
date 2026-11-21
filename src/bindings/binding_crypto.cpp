@@ -258,8 +258,8 @@ struct HashCtxDeleter {
     delete ctx;
   }
 };
-std::unordered_map<int32_t, std::unique_ptr<HashCtx, HashCtxDeleter>> g_hashes;
-int32_t g_hash_next_id = 1;
+thread_local std::unordered_map<int32_t, std::unique_ptr<HashCtx, HashCtxDeleter>> g_hashes;
+thread_local int32_t g_hash_next_id = 1;
 
 EncodedJSValue js_createHash(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string algo = ToUtf8(global, frame->argument(0));
@@ -344,8 +344,8 @@ void HmacCtxCleanup(HmacCtx& ctx) {
 struct HmacCtxDeleter {
   void operator()(HmacCtx* ctx) const { HmacCtxCleanup(*ctx); delete ctx; }
 };
-std::unordered_map<int32_t, std::unique_ptr<HmacCtx, HmacCtxDeleter>> g_hmacs;
-int32_t g_hmac_next_id = 1;
+thread_local std::unordered_map<int32_t, std::unique_ptr<HmacCtx, HmacCtxDeleter>> g_hmacs;
+thread_local int32_t g_hmac_next_id = 1;
 
 bool HmacInit(HmacCtx* ctx, JSGlobalObject* global, const std::string& algo,
               std::vector<uint8_t> key) {
@@ -557,8 +557,8 @@ struct CipherCtxDeleter {
     delete ctx;
   }
 };
-std::unordered_map<int32_t, std::unique_ptr<CipherCtx, CipherCtxDeleter>> g_ciphers;
-int32_t g_cipher_next_id = 1;
+thread_local std::unordered_map<int32_t, std::unique_ptr<CipherCtx, CipherCtxDeleter>> g_ciphers;
+thread_local int32_t g_cipher_next_id = 1;
 
 bool IsGcm(const EVP_CIPHER* c) {
   int mode = EVP_CIPHER_get_mode(c);

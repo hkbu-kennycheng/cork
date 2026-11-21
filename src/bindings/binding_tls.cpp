@@ -52,10 +52,10 @@ struct TlsSession {
   }
 };
 
-std::unordered_map<int32_t, std::unique_ptr<TlsContext>> g_contexts;
-std::unordered_map<int32_t, std::unique_ptr<TlsSession>> g_sessions;
-int32_t g_next_ctx_id = 1;
-int32_t g_next_ssl_id = 1;
+thread_local std::unordered_map<int32_t, std::unique_ptr<TlsContext>> g_contexts;
+thread_local std::unordered_map<int32_t, std::unique_ptr<TlsSession>> g_sessions;
+thread_local int32_t g_next_ctx_id = 1;
+thread_local int32_t g_next_ssl_id = 1;
 
 std::string LastSslError() {
   auto code = ERR_get_error();

@@ -681,7 +681,7 @@ std::string FromWtfStr(const WTF::String& s) {
 }
 
 // Process-wide active loader (single VM). Set by InstallGlobalPrimitives().
-CjsLoader* g_active_loader = nullptr;
+thread_local CjsLoader* g_active_loader = nullptr;
 CjsLoader* ActiveLoader(JSC::VM&) { return g_active_loader; }
 
 // Build a Node-shaped Error for a ResolverError: the message carries the
