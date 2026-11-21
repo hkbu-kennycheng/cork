@@ -438,6 +438,10 @@ EncodedJSValue js_close(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (s && !s->closing) {
     s->closing = true;
     if (s->reading) { s->reading = false; uv_read_stop(s->handle); }
+    // Cancel a pending getaddrinfo so the loop isn't held open by a DNS
+    // lookup whose socket is already being destroyed. OnAddrInfo sees
+    // UV_ECANCELED, frees the req, and bails (keeps the loop exitable).
+    if (s->addr_req) uv_cancel(reinterpret_cast<uv_req_t*>(s->addr_req));
     uv_close(reinterpret_cast<uv_handle_t*>(s->handle), OnClose);
   }
   return JSValue::encode(jsUndefined());
@@ -463,6 +467,7 @@ EncodedJSValue js_resetAndDestroy(JSGlobalObject* global, JSC::CallFrame* frame)
   }
   s->closing = true;
   if (s->reading) { s->reading = false; uv_read_stop(s->handle); }
+  if (s->addr_req) uv_cancel(reinterpret_cast<uv_req_t*>(s->addr_req));
   uv_close(reinterpret_cast<uv_handle_t*>(s->handle), OnClose);
   return JSValue::encode(JSC::jsNumber(0));
 }
