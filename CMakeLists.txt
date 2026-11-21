@@ -181,9 +181,11 @@ if(CORK_ENABLE_JSC)
     src/bindings/binding_net.cpp
     src/bindings/binding_tls.cpp
     src/bindings/binding_worker.cpp
+    src/napi/napi_jsc.cpp
   )
   target_include_directories(cork_engine PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/napi>"
     ${_jsc_incs}
   )
   target_compile_options(cork_engine PRIVATE
@@ -211,6 +213,7 @@ endif()
 # Main executable
 # ---------------------------------------------------------------------------
 add_executable(cork src/main.cpp)
+set_target_properties(cork PROPERTIES ENABLE_EXPORTS ON)
 target_link_libraries(cork PRIVATE cork_abi cork_engine)
 if(CORK_ENABLE_JSC)
   # Binding self-registration relies on static initializers

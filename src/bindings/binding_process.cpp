@@ -2,6 +2,7 @@
 // Modern WebKit API: JSGlobalObject* + CallFrame* (no ExecState).
 // x32 ABI: int32_t/int64_t/size_t only; no `long`.
 #include "bindings/binding_common.hpp"
+#include "napi/napi_jsc.hpp"
 
 #if defined(CORK_HAS_JSC)
 
@@ -162,6 +163,24 @@ EncodedJSValue js_abort(JSGlobalObject* global, JSC::CallFrame*) {
   abort();
   return JSValue::encode(jsUndefined());
 }
+EncodedJSValue js_dlopen(JSGlobalObject* global, JSC::CallFrame* frame) {
+  JSC::JSValue mod = frame->argument(0);
+  std::string filename = ToUtf8(global, frame->argument(1));
+  std::string err;
+  if (!cork::napi_impl::Dlopen(global, event_loop(), filename, mod, &err)) {
+    JSC::VM& vm = global->vm();
+    auto scope = DECLARE_THROW_SCOPE(vm);
+    if (!scope.exception()) {
+      JSC::JSObject* e = JSC::createError(global, WTF::String::fromUTF8(err.c_str()));
+      e->putDirect(vm, JSC::Identifier::fromString(vm, "code"_s),
+                   NewString(vm, "ERR_DLOPEN_FAILED"));
+      JSC::throwException(global, scope, e);
+    }
+    return JSValue::encode(jsUndefined());
+  }
+  return JSValue::encode(jsUndefined());
+}
+
 EncodedJSValue js_uvVersion(JSGlobalObject* global, JSC::CallFrame*) {
   return JSValue::encode(NewString(global->vm(), uv_version_string()));
 }
@@ -356,6 +375,7 @@ EncodedJSValue ProvideProcess(JSC::JSGlobalObject* global, const std::string& na
   add("rawDebug", js_rawDebug);
   add("uvErrName", js_uvErrName);
   add("uvVersion", js_uvVersion);
+  add("dlopen", js_dlopen);
 
   // versions object (spread into process.versions by lib/process.js)
   JSObject* versions = dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
@@ -363,6 +383,8 @@ EncodedJSValue ProvideProcess(JSC::JSGlobalObject* global, const std::string& na
               NewString(vm, process_args().node_version));
   SetProperty(global, versions, "cork", NewString(vm, "0.1.0"));
   SetProperty(global, versions, "uv", NewString(vm, uv_version_string()));
+  SetProperty(global, versions, "napi", NewString(vm, "8"));
+  SetProperty(global, versions, "modules", NewString(vm, "127"));
   SetProperty(global, binding, "versions", versions);
 
   return JSValue::encode(binding);

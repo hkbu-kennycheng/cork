@@ -634,6 +634,8 @@ void CjsLoaderCore::Erase(const std::string& id) { records_.erase(id); }
 // JSC layer (compiled when JavaScriptCore headers are available).
 // ---------------------------------------------------------------------------
 #if defined(CORK_HAS_JSC)
+#include "napi/napi_jsc.hpp"
+#include "bindings/binding_common.hpp"
 
 #include <uv.h>
 
@@ -839,6 +841,36 @@ JSC::JSValue CjsLoader::Require(JSC::JSGlobalObject* global,
   // populated exports object.
   JSC::VM& vm = global->vm();
   JSC::JSLockHolder lock(vm);
+
+  if (cork::napi_impl::IsAddonPath(id)) {
+    JSC::JSObject* module_obj =
+        JSC::constructEmptyObject(global, global->objectPrototype());
+    JSC::JSObject* exports_obj =
+        JSC::constructEmptyObject(global, global->objectPrototype());
+    module_obj->putDirect(vm, JSC::Identifier::fromString(vm, "exports"_s),
+                          exports_obj);
+    cache_[id] = JSC::Strong<JSC::JSObject>(vm, exports_obj);
+    std::string err;
+    if (!cork::napi_impl::Dlopen(global, cork::bindings::event_loop(), id,
+                                 module_obj, &err)) {
+      cache_.erase(id);
+      auto throwScope = DECLARE_THROW_SCOPE(vm);
+      if (!throwScope.exception()) {
+        JSC::JSObject* e =
+            JSC::createError(global, WTF::String::fromUTF8(err.c_str()));
+        e->putDirect(vm, JSC::Identifier::fromString(vm, "code"_s),
+                     JSC::jsString(vm, ToWtfStr("ERR_DLOPEN_FAILED")));
+        JSC::throwException(global, throwScope, e);
+      }
+      return JSC::jsUndefined();
+    }
+    JSC::JSValue final_exports =
+        module_obj->get(global, JSC::Identifier::fromString(vm, "exports"_s));
+    if (JSC::JSObject* obj = dynamicDowncast<JSC::JSObject>(final_exports)) {
+      cache_[id] = JSC::Strong<JSC::JSObject>(vm, obj);
+    }
+    return final_exports;
+  }
 
   std::optional<CjsSource> source =
       LoadCjsSource(path_to_file_url(id), resolver_);
