@@ -176,6 +176,10 @@ if(CORK_ENABLE_JSC)
     src/bindings/binding_os.cpp
     src/bindings/binding_timers.cpp
     src/bindings/binding_child_process.cpp
+    src/bindings/binding_zlib.cpp
+    src/bindings/binding_crypto.cpp
+    src/bindings/binding_net.cpp
+    src/bindings/binding_tls.cpp
   )
   target_include_directories(cork_engine PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
@@ -193,7 +197,7 @@ if(CORK_ENABLE_JSC)
   target_link_libraries(cork_engine PUBLIC
     cork_loop
     "${_jsc_lib}" "${_jsc_wtf}" "${_jsc_bmalloc}"
-    icui18n icuuc icudata z m pthread dl rt
+    icui18n icuuc icudata z m pthread dl rt ssl crypto
   )
   target_compile_definitions(cork_engine PUBLIC CORK_ENABLE_JSC=1)
   message(STATUS "Cork: JSC engine enabled (${_jsc_lib})")

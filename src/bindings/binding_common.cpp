@@ -131,6 +131,15 @@ JSValue NewUint8Array(JSC::JSGlobalObject* global, size_t length) {
   return JSC::JSUint8Array::create(global, global->typedArrayStructure(JSC::TypeUint8, false), buffer.get(), 0, length);
 }
 
+JSValue NewUint8ArrayFrom(JSC::JSGlobalObject* global, const uint8_t* data,
+                          size_t length) {
+  // create(span<const uint8_t>) copies the bytes into a fresh backing store.
+  RefPtr<JSC::ArrayBuffer> buffer = JSC::ArrayBuffer::create(
+      std::span<const uint8_t>(data, length));
+  if (!buffer) return JSC::jsNull();
+  return JSC::JSUint8Array::create(global, global->typedArrayStructure(JSC::TypeUint8, false), buffer.get(), 0, length);
+}
+
 std::string EncodedToString(const uint8_t* data, size_t len,
                             const std::string& encoding) {
   // Canonical encodings mirror binding_buffer.cpp's codec set.
