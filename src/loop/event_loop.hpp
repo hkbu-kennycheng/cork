@@ -71,6 +71,19 @@ class EventLoop {
   // Run the loop. Returns the process exit code (set via SetExitCode).
   int Run();
 
+  // process.exit(code): record the exit code and force the Run() loop to stop
+  // after the current iteration. uv_stop alone is not enough: Run() wraps
+  // uv_run(UV_RUN_ONCE) in its own loop, and an open (ref'd) handle — e.g. a
+  // listening net.Server — keeps uv_loop_alive() true, so the next iteration
+  // re-enters uv__io_poll and blocks forever. exit_requested_ makes Run()
+  // break out of its own loop.
+  void RequestExit(int code) {
+    exit_requested_ = true;
+    SetExitCode(code);
+    uv_stop(&loop_);
+  }
+  bool exit_requested() const { return exit_requested_; }
+
   // process.exitCode. When set, Run() returns it instead of 0. Setting it
   // after Run() has started but before it returns takes effect on next exit.
   void SetExitCode(int code) { exit_code_ = code; }
@@ -108,6 +121,7 @@ class EventLoop {
   EventLoopCallbacks callbacks_;
   int exit_code_ = 0;
   bool exit_emitted_ = false;
+  bool exit_requested_ = false;
   bool before_exit_requested_exit_ = false;
   bool running_ = false;  // re-entrancy guard for Run()
 

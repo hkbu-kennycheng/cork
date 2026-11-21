@@ -33,6 +33,8 @@
 #include <span>
 #include <string>
 
+#include "loop/event_loop.hpp"
+
 namespace cork {
 namespace bindings {
 
@@ -69,6 +71,14 @@ void KickTick() {
 
 void SetRequestedExitCode(int code) { g_requested_exit_code = code; }
 int RequestedExitCode() { return g_requested_exit_code; }
+
+void RequestLoopExit(int code) {
+  SetRequestedExitCode(code);
+  uv_loop_s* loop = event_loop();
+  if (!loop) return;
+  // The EventLoop registers itself as the loop's data pointer in its ctor.
+  static_cast<cork::EventLoop*>(uv_loop_get_data(loop))->RequestExit(code);
+}
 
 // ---------------------------------------------------------------------------
 // JS helpers.

@@ -146,11 +146,13 @@ EncodedJSValue js_chdir(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
-  // process.exit(code): records the requested code and stops the libuv loop;
+  // process.exit(code): records the requested code and stops the event loop;
   // the bootstrap exits with cork::bindings::RequestedExitCode() after
-  // uv_run() returns.
-  SetRequestedExitCode(static_cast<int>(frame->argument(0).toNumber(global)));
-  if (event_loop()) uv_stop(event_loop());
+  // uv_run() returns. RequestExit on the EventLoop breaks out of Run()'s own
+  // iteration loop — uv_stop alone is not enough, because a ref'd handle that
+  // is still open (e.g. a listening net.Server) keeps uv_loop_alive() true
+  // and Run() would start a new uv_run iteration and block in epoll forever.
+  RequestLoopExit(static_cast<int>(frame->argument(0).toNumber(global)));
   return JSValue::encode(jsUndefined());
 }
 EncodedJSValue js_abort(JSGlobalObject* global, JSC::CallFrame*) {

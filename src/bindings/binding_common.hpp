@@ -56,6 +56,12 @@ uv_loop_s* event_loop();
 void SetRequestedExitCode(int code);
 int RequestedExitCode();
 
+// process.exit(code): force EventLoop::Run to break out of its iteration loop.
+// uv_stop alone is not enough: a ref'd handle that is still open (e.g. a
+// listening net.Server) keeps uv_loop_alive() true, so Run() starts a new
+// uv_run iteration and blocks in epoll forever.
+void RequestLoopExit(int code);
+
 // ---------------------------------------------------------------------------
 // JSC helper utilities (JSC-guarded). Modern WebKit signatures:
 // JSC::JSGlobalObject* + JSC::CallFrame* (JSC::ExecState was removed).

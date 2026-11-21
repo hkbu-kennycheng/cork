@@ -260,6 +260,15 @@ int EventLoop::Run() {
       check_armed_ = true;
     }
 
+    // process.exit() breaks out of Run()'s own loop; uv_stop alone would be
+    // overridden by the alive-check below when ref'd handles remain open.
+    if (exit_requested_) {
+      exit_emitted_ = true;
+      if (callbacks_.exit) callbacks_.exit();
+      RunCheckpoint();
+      break;
+    }
+
     const bool alive = uv_loop_alive(&loop_) || !immediates_.empty();
     if (!alive) {
       // beforeExit: give JS one last chance to schedule work.
