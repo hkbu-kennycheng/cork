@@ -30,6 +30,7 @@
 #include <JavaScriptCore/CatchScope.h>
 #include <JavaScriptCore/VM.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
@@ -108,13 +109,13 @@ void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
   // phase of the next, matching Node's `setImmediate`-before-`setTimeout(fn,0)
   // ordering. (uv_run's poll blocks until the 1ms deadline elapses, so the
   // uv callback's due flag alone would fire it in the registering iteration.)
-  std::vector<int64_t> due_ids;
-  due_ids.reserve(g_timers.size());
+  std::vector<Timer*> due;
+  due.reserve(g_timers.size());
   for (const auto& [id, t] : g_timers) {
     (void)id;
     if (!t->active || !t->due) continue;
     if (t->deadline_ms <= iter_start_ms) {
-      due_ids.push_back(t->id);
+      due.push_back(t);
     } else if (!t->repeat) {
       // The uv timer fired during this iteration's io_poll (deadline elapsed),
       // but the Node ordering gate (deadline <= iteration start) defers the JS
@@ -131,11 +132,18 @@ void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
     }
   }
 
+  // Node fires same-iteration timers in creation order. The unordered_map
+  // iteration order above is arbitrary, so sort by (deadline, id): id is a
+  // monotonically increasing creation sequence number.
+  std::sort(due.begin(), due.end(), [](const Timer* a, const Timer* b) {
+    if (a->deadline_ms != b->deadline_ms) return a->deadline_ms < b->deadline_ms;
+    return a->id < b->id;
+  });
+
   JSC::VM& vm = global->vm();
-  for (int64_t id : due_ids) {
-    auto it = g_timers.find(id);
+  for (Timer* t : due) {
+    auto it = g_timers.find(t->id);
     if (it == g_timers.end()) continue;
-    Timer* t = it->second;
     if (!t->active) continue;
 
     // Build the JS argument list from the Strong<> vector: [cb, ...args].
@@ -269,8 +277,10 @@ EncodedJSValue js_setImmediate(JSGlobalObject* global, JSC::CallFrame* frame) {
     std::vector<JSC::Strong<JSC::Unknown>> captured;  // [cb, ...args]
   };
   auto args = std::make_shared<ImmediateArgs>();
+  // JS calls binding.setImmediate(fn, args) — the args array is argument(1)
+  // (the callback is argument(0)).
   args->captured.emplace_back(vm, frame->argument(0));
-  JSValue args_array = frame->argument(2);
+  JSValue args_array = frame->argument(1);
   if (args_array.isObject()) {
     JSObject* arr = JSC::asObject(args_array);
     const uint32_t n = arr->getArrayLength();
