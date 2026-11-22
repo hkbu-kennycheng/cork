@@ -151,7 +151,7 @@ void OnShutdown(uv_shutdown_t* req, int status) {
 
 void OnClose(uv_handle_t* handle) {
   auto* s = static_cast<NetSocket*>(handle->data);
-  EnqueueEvent(s, 2, 0, 0);
+  EnqueueEvent(s, 2, 0, s->id);
   // The uv handle is fully closed: free the heap stream (type-aware delete —
   // uv_tcp_t/uv_pipe_t are not polymorphic), then drop the NetSocket. The
   // queued close event survives until the next DrainNet.
@@ -163,7 +163,9 @@ void OnClose(uv_handle_t* handle) {
 
 void OnConnect(uv_connect_t* req, int status) {
   auto* s = static_cast<NetSocket*>(req->data);
-  EnqueueEvent(s, 1, status, 0);
+  // `extra` = the socket id so the JS side can ignore completions for a
+  // handle it already retired (happy-eyeballs attempts).
+  EnqueueEvent(s, 1, status, s->id);
 }
 
 void OnConnection(uv_stream_t* server, int status) {
@@ -266,7 +268,7 @@ void OnAddrInfo(uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
     return;
   }
   if (status < 0 || !res) {
-    EnqueueEvent(s, 1, status < 0 ? status : UV_ENOENT, 0);
+    EnqueueEvent(s, 1, status < 0 ? status : UV_ENOENT, s->id);
     return;
   }
   memcpy(&s->connect_addr, res->ai_addr, res->ai_addrlen);
@@ -275,7 +277,7 @@ void OnAddrInfo(uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
   int rc = uv_tcp_connect(&s->connect_req, reinterpret_cast<uv_tcp_t*>(s->handle),
                           reinterpret_cast<const sockaddr*>(&s->connect_addr),
                           OnConnect);
-  if (rc != 0) EnqueueEvent(s, 1, rc, 0);
+  if (rc != 0) EnqueueEvent(s, 1, rc, s->id);
 }
 
 EncodedJSValue js_connect(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -302,7 +304,7 @@ EncodedJSValue js_connect(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (rc != 0) {
     delete req;
     s->addr_req = nullptr;
-    EnqueueEvent(s, 1, rc, 0);
+    EnqueueEvent(s, 1, rc, s->id);
   }
   return JSValue::encode(jsUndefined());
 }
