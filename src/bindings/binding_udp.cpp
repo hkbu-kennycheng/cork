@@ -31,8 +31,10 @@
 #include <JavaScriptCore/VM.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <string>
 #include <sys/socket.h>
@@ -131,7 +133,10 @@ void OnRecv(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf,
     delete[] buf->base;
     return;
   }
-  if (nread > 0 && addr) {
+  // nread == 0 with a valid addr is a zero-length datagram: Node's
+  // onMessage emits 'message' with a zero-length buffer (test-dgram-send-
+  // empty-*), so the event must be enqueued with an empty payload.
+  if (nread >= 0 && addr) {
     int family = 0;
     int port = 0;
     char ip[INET6_ADDRSTRLEN] = {0};
@@ -142,11 +147,24 @@ void OnRecv(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf,
       family = 4;
     } else if (addr->sa_family == AF_INET6) {
       auto* in6 = reinterpret_cast<const sockaddr_in6*>(addr);
-      uv_ip6_name(in6, ip, sizeof(ip));
+      char plain[INET6_ADDRSTRLEN] = {0};
+      uv_ip6_name(in6, plain, sizeof(plain));
       port = ntohs(in6->sin6_port);
       family = 6;
+      // Node's uv_ip6_name appends "%<interface>" for a scoped (link-local)
+      // peer address; keep that so rinfo.address round-trips through send().
+      if (in6->sin6_scope_id != 0) {
+        char ifname[IF_NAMESIZE] = {0};
+        if (if_indextoname(in6->sin6_scope_id, ifname) != nullptr) {
+          snprintf(ip, sizeof(ip), "%s%%%s", plain, ifname);
+        } else {
+          snprintf(ip, sizeof(ip), "%s", plain);
+        }
+      } else {
+        snprintf(ip, sizeof(ip), "%s", plain);
+      }
     }
-    std::vector<uint8_t> data(buf->base, buf->base + nread);
+    std::vector<uint8_t> data(buf->base, buf->base + (nread > 0 ? nread : 0));
     Enqueue(s, 0, port, family, ip, std::move(data));
   }
   (void)flags;
@@ -226,6 +244,13 @@ EncodedJSValue js_bind(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string host = ToUtf8(global, frame->argument(1));
   int32_t port = static_cast<int32_t>(frame->argument(2).toNumber(global));
   uint32_t flags = static_cast<uint32_t>(frame->argument(3).toNumber(global));
+  // UV_UDP_REUSEPORT (64) is a post-1.48 upstream flag; libuv 1.48 masks
+  // unknown bits and rejects bind with EINVAL. Map it to UV_UDP_REUSEADDR,
+  // which is what enables the Node-compatible "two sockets share a port"
+  // behavior on Linux (SO_REUSEADDR + SO_REUSEPORT in uv__set_reuse).
+  if (flags & 64) {
+    flags = (flags & ~static_cast<uint32_t>(64)) | UV_UDP_REUSEADDR;
+  }
   int rc;
   if (s->family == 6) {
     struct sockaddr_in6 addr6;
@@ -241,9 +266,17 @@ EncodedJSValue js_bind(JSGlobalObject* global, JSC::CallFrame* frame) {
       Throw(global, NewError(global, "udp: invalid IPv4 address"));
       return JSValue::encode(JSC::jsNumber(-1));
     }
-    rc = uv_udp_bind(s->handle, reinterpret_cast<const sockaddr*>(&addr), 0);
+    rc = uv_udp_bind(s->handle, reinterpret_cast<const sockaddr*>(&addr), flags);
   }
   return JSValue::encode(JSC::jsNumber(rc));
+}
+
+// if_nametoindex(name) -> interface index (0 if unknown). Node's
+// uv.interfaceAddresses / UDPWrap use this.
+EncodedJSValue js_if_nametoindex(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string name = ToUtf8(global, frame->argument(0));
+  unsigned int idx = if_nametoindex(name.c_str());
+  return JSValue::encode(JSC::jsNumber(static_cast<int32_t>(idx)));
 }
 
 // SendWrap(): plain-object constructor (Node exposes this class; Cork's JS
@@ -283,6 +316,24 @@ EncodedJSValue js_send(JSGlobalObject* global, JSC::CallFrame* frame) {
       return true;
     }
     if (GetBackingStore(item, &buf, &len)) {
+      // Respect the view window: GetBackingStore returns the whole backing
+      // store, but a Uint8Array/Buffer view may cover only [byteOffset,
+      // byteOffset+byteLength) — concatenating the full store would send the
+      // wrong bytes (Node's udp_wrap reads the view).
+      if (JSObject* obj = dynamicDowncast<JSObject>(item)) {
+        JSValue bytes_v = obj->get(global, JSC::Identifier::fromString(
+            global->vm(), "byteLength"_s));
+        JSValue offset_v = obj->get(global, JSC::Identifier::fromString(
+            global->vm(), "byteOffset"_s));
+        if (bytes_v.isNumber() && offset_v.isNumber()) {
+          size_t bytes = static_cast<size_t>(bytes_v.asNumber());
+          size_t offset = static_cast<size_t>(offset_v.asNumber());
+          if (offset + bytes <= len) {
+            data.insert(data.end(), buf + offset, buf + offset + bytes);
+            return true;
+          }
+        }
+      }
       data.insert(data.end(), buf, buf + len);
       return true;
     }
@@ -505,6 +556,15 @@ EncodedJSValue js_setMulticastInterface(JSGlobalObject* global,
   UdpSocket* s = Find(frame, global);
   if (!s || !s->handle) return JSValue::encode(JSC::jsNumber(UV_ENOTCONN));
   std::string host = ToUtf8(global, frame->argument(1));
+  // Node's UDPWrap::SetMulticastInterface validates that the address parses
+  // as an IP of the socket's family (a v4 socket rejects a v6 literal and
+  // vice versa) before handing it to libuv.
+  if (!host.empty()) {
+    bool looks_v6 = host.find(':') != std::string::npos;
+    if ((s->family == 6 && !looks_v6) || (s->family == 4 && looks_v6)) {
+      return JSValue::encode(JSC::jsNumber(UV_EINVAL));
+    }
+  }
   return JSValue::encode(
       JSC::jsNumber(uv_udp_set_multicast_interface(s->handle, host.c_str())));
 }
@@ -665,18 +725,14 @@ void DrainUdpQueue(JSC::JSGlobalObject* global) {
       }
       JSC::MarkedArgumentBuffer argv;
       argv.append(JSC::jsNumber(ev.type));
-      if (ev.type == 0 && !ev.data.empty()) {
+      if (ev.type == 0) {
+        // Node's OnRecv allocates a (possibly zero-length) FastBuffer for
+        // every nread >= 0 — a zero-length datagram is a 'message' with an
+        // empty buffer, not a null (test-dgram-send-empty-*).
         argv.append(NewUint8ArrayFrom(global, ev.data.data(), ev.data.size()));
         argv.append(JSC::jsNumber(ev.code));      // remote port
         argv.append(JSC::jsNumber(ev.extra));     // remote family
         argv.append(NewString(vm, ev.address));   // remote address
-      } else if (ev.type == 0) {
-        // nread == 0: libuv's EOF-equivalent (recv buffer full, message
-        // truncated). Node's OnRecv handles nread < 0 as an error event.
-        argv.append(jsNull());
-        argv.append(JSC::jsNumber(ev.code));
-        argv.append(JSC::jsNumber(ev.extra));
-        argv.append(NewString(vm, ev.address));
       } else {
         // type 2 (close) / type 3 (recv error): code carries the uv status.
         argv.append(jsNull());
@@ -777,6 +833,11 @@ EncodedJSValue ProvideUv(JSC::JSGlobalObject* global, const std::string& name) {
   // ignores it otherwise. Node 24's dgram passes the flag through as-is.
   add("UV_UDP_REUSEPORT", 64);
   add("UV_UDP_IPV6ONLY", UV_UDP_IPV6ONLY);
+  SetProperty(global, binding, "if_nametoindex",
+              JSFunction::create(global->vm(), global, 1,
+                                 WTF::String::fromUTF8("if_nametoindex"),
+                                 js_if_nametoindex,
+                                 JSC::ImplementationVisibility::Public));
   return JSValue::encode(binding);
 }
 
