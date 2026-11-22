@@ -144,7 +144,9 @@ if(CORK_ENABLE_JSC)
     # Forwarding shims for headers the pinned WebKit lacks (CatchScope).
     "${CMAKE_CURRENT_SOURCE_DIR}/deps/webkit-patches/include"
   )
-  set(_jsc_incs "")
+  # Local copies of JSC private headers whose installed PrivateHeaders are
+  # symlinks into the deps checkout (unresolvable in the x32 container).
+  list(PREPEND _jsc_incs "${CMAKE_CURRENT_SOURCE_DIR}/src/vendor/jsc-private")
   foreach(_d ${_jsc_dirs})
     if(EXISTS "${_d}")
       list(APPEND _jsc_incs "${_d}")
@@ -185,6 +187,7 @@ if(CORK_ENABLE_JSC)
     src/bindings/binding_udp.cpp
     src/bindings/binding_tls.cpp
     src/bindings/binding_worker.cpp
+    src/bindings/binding_vm.cpp
     src/napi/napi_jsc.cpp
   )
 
