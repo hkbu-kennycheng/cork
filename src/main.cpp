@@ -115,6 +115,12 @@ int main(int argc, char** argv) {
       net_flags.emplace_back(arg);
       continue;
     }
+    // Node's --no-warnings suppresses warning printing; lib/process.js reads
+    // it from process.execArgv (the 'warning' event still fires).
+    if (arg == "--no-warnings" || arg == "--no-deprecation") {
+      net_flags.emplace_back(arg);
+      continue;
+    }
     if (arg.rfind("--network-family-autoselection-attempt-timeout=", 0) == 0) {
       // Node validates a positive integer and exits 9 on garbage.
       const size_t eq = arg.find('=');
