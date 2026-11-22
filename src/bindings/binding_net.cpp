@@ -42,6 +42,7 @@
 #include <string>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <unistd.h>
 #include <unordered_map>
 #include <vector>
 
@@ -360,6 +361,26 @@ EncodedJSValue js_listen(JSGlobalObject* global, JSC::CallFrame* frame) {
   int backlog = static_cast<int32_t>(frame->argument(1).toNumber(global));
   if (backlog <= 0) backlog = 511;
   int rc = uv_listen(s->handle, backlog, OnConnection);
+  return JSValue::encode(JSC::jsNumber(rc));
+}
+
+// listenFd(id, fd): open() the caller's fd (the libuv TCP ctor expects a file
+// descriptor it OWNS and will close), then listen on it. A non-socket fd makes
+// uv_tcp_open fail with EINVAL/ENOTSOCK — reported asynchronously by the caller
+// (test-net-listen-fd0).
+EncodedJSValue js_listenFd(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  if (!s) { Throw(global, NewError(global, "net: invalid socket handle")); return JSValue::encode(jsUndefined()); }
+  int32_t fd = static_cast<int32_t>(frame->argument(1).toNumber(global));
+  if (fd < 0) return JSValue::encode(JSC::jsNumber(UV_EINVAL));
+  int dup_fd = dup(fd);
+  if (dup_fd < 0) return JSValue::encode(JSC::jsNumber(UV_EBADF));
+  int rc = uv_tcp_open(reinterpret_cast<uv_tcp_t*>(s->handle), dup_fd);
+  if (rc != 0) {
+    close(dup_fd);
+    return JSValue::encode(JSC::jsNumber(rc));
+  }
+  rc = uv_listen(s->handle, 511, OnConnection);
   return JSValue::encode(JSC::jsNumber(rc));
 }
 
@@ -931,6 +952,7 @@ EncodedJSValue ProvideNet(JSC::JSGlobalObject* global, const std::string& name) 
   add("connectPipe", js_connectPipe);
   add("bind", js_bind);
   add("listen", js_listen);
+  add("listenFd", js_listenFd);
   add("readStart", js_readStart);
   add("readStop", js_readStop);
   add("write", js_write);
