@@ -1,6 +1,7 @@
 #include "loop/event_loop.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 
 namespace cork {
@@ -271,6 +272,23 @@ int EventLoop::Run() {
 
     const bool alive = uv_loop_alive(&loop_) || !immediates_.empty();
     if (!alive) {
+      // The timer wheel holds JS-level timers whose deadlines are checked in
+      // DrainTimers against the iteration-start timestamp. A timer whose
+      // deadline elapses DURING this final iteration (e.g. a timer scheduled
+      // from a timer/immediate callback, or the only timer left after a
+      // clearTimeout) gets its due flag set by the uv callback, but the
+      // deadline gate (deadline_ms <= iter_start_ms) skips it — and once its
+      // uv handle stops, uv_loop_alive() goes false, so the loop would exit
+      // and the timer callback would never run. Force a drain with an
+      // effectively-infinite iteration timestamp: the due flag alone proves
+      // the real-time deadline elapsed (io_poll blocked until then).
+      if (callbacks_.tick) {
+        callbacks_.tick(UINT64_MAX);
+        RunCheckpoint();
+      }
+      if (uv_loop_alive(&loop_) || !immediates_.empty()) continue;
+    }
+    if (!uv_loop_alive(&loop_) && immediates_.empty()) {
       // beforeExit: give JS one last chance to schedule work.
       if (!exit_emitted_ && callbacks_.before_exit) {
         const bool keep_going = callbacks_.before_exit();

@@ -80,6 +80,18 @@ thread_local std::unordered_map<int64_t, uint64_t> g_immediate_loop_ids;
 // ---------------------------------------------------------------------------
 thread_local bool g_draining_timers = false;
 
+// uv timer callback: flags the timer "due" for DrainTimers. Defined above
+// DrainTimers because DrainTimers re-arms gate-skipped one-shot timers.
+void UvTimerCb(uv_timer_t* handle) {
+  auto* t = static_cast<Timer*>(handle->data);
+  if (!t || !t->active) return;
+  t->due = true;
+  if (!t->repeat) {
+    // One-shot: stop the uv timer; DrainTimers will close+delete the handle.
+    uv_timer_stop(handle);
+  }
+}
+
 void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
   if (g_draining_timers) return;
   g_draining_timers = true;
@@ -100,8 +112,22 @@ void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
   due_ids.reserve(g_timers.size());
   for (const auto& [id, t] : g_timers) {
     (void)id;
-    if (t->active && t->due && t->deadline_ms <= iter_start_ms) {
+    if (!t->active || !t->due) continue;
+    if (t->deadline_ms <= iter_start_ms) {
       due_ids.push_back(t->id);
+    } else if (!t->repeat) {
+      // The uv timer fired during this iteration's io_poll (deadline elapsed),
+      // but the Node ordering gate (deadline <= iteration start) defers the JS
+      // callback to the next iteration. The one-shot uv handle stopped itself
+      // in UvTimerCb, so io_poll will not wake for it again: re-arm it to fire
+      // at the deadline, guaranteeing the next iteration's timers phase sees it
+      // due (iter_start >= deadline). Without this, a timer scheduled from a
+      // callback (e.g. socket data -> setTimeout) is lost when a ref'd I/O
+      // handle keeps uv_run() blocked in io_poll.
+      const uint64_t now = uv_now(t->handle.loop);
+      const uint64_t remaining = t->deadline_ms > now ? t->deadline_ms - now : 0;
+      t->due = false;
+      uv_timer_start(&t->handle, UvTimerCb, remaining, 0);
     }
   }
 
@@ -151,16 +177,6 @@ using JSC::JSGlobalObject;
 using JSC::JSValue;
 using JSC::jsUndefined;
 using JSC::VM;
-
-void UvTimerCb(uv_timer_t* handle) {
-  auto* t = static_cast<Timer*>(handle->data);
-  if (!t || !t->active) return;
-  t->due = true;
-  if (!t->repeat) {
-    // One-shot: stop the uv timer; DrainTimers will close+delete the handle.
-    uv_timer_stop(handle);
-  }
-}
 
 int64_t AddTimer(JSGlobalObject* global, JSC::CallFrame* frame, bool repeat) {
   int64_t id = g_next_id++;
