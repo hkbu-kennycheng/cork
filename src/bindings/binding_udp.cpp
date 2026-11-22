@@ -683,6 +683,34 @@ EncodedJSValue js_getSockName(JSGlobalObject* global, JSC::CallFrame* frame) {
 // ---------------------------------------------------------------------------
 // DrainUdp — loop tick hook, JSC lock held.
 // ---------------------------------------------------------------------------
+
+// After a JS callback: if it threw, route the value to process._fatalException
+// (which prints the stack and exits 1). Mirrors binding_net.cpp DrainAll so a
+// throw inside a dgram event handler is never swallowed.
+static void ThrowOrFatal(JSC::JSGlobalObject* global, JSC::ThrowScope& scope,
+                         JSValue fatal) {
+  JSValue exception = scope.exception();
+  if (!exception) return;
+  scope.tryClearException();
+  // Unwrap JSC::Exception to the thrown value so _fatalException sees the
+  // Error (ex.stack / ex.message populated).
+  if (exception.isCell() && !exception.isObject()) {
+    if (auto* cell = exception.asCell();
+        cell->classInfo() != nullptr &&
+        cell->classInfo()->className == WTF::String::fromUTF8("Exception")) {
+      exception = static_cast<JSC::Exception*>(cell)->value();
+    }
+  }
+  JSC::CallData fatal_data = JSC::getCallData(fatal);
+  if (fatal_data.type == JSC::CallData::Type::None) return;
+  JSC::VM& vm = global->vm();
+  JSC::ThrowScope fscope = JSC::ThrowScope(vm);
+  JSC::MarkedArgumentBuffer fargv;
+  fargv.append(exception);
+  JSC::call(global, fatal, fatal_data, jsUndefined(), JSC::ArgList(fargv));
+  if (fscope.exception()) fscope.tryClearException();
+}
+
 void DrainUdpQueue(JSC::JSGlobalObject* global) {
   VM& vm = global->vm();
   std::vector<std::pair<UdpSocket*, std::vector<UdpEvent>>> batch;
@@ -692,6 +720,16 @@ void DrainUdpQueue(JSC::JSGlobalObject* global) {
     if (s->events.empty()) continue;
     batch.emplace_back(s.get(), std::move(s->events));
     s->events.clear();
+  }
+  // Exception parity with Node (mirrors binding_net.cpp DrainAll): a throw in
+  // a 'message'/'error' handler is an uncaught exception (process._fatalException
+  // → print stack + exit 1). Swallowing it leaves the socket half-torn-down and
+  // the process hangs — the wave4 dgram timeout class.
+  JSValue process_v = GetProperty(global, global, "process");
+  JSValue fatal = {};
+  if (process_v.isObject()) {
+    if (JSObject* process_obj = dynamicDowncast<JSObject>(process_v))
+      fatal = GetProperty(global, process_obj, "_fatalException");
   }
   for (auto& [s, events] : batch) {
     JSValue js = s->js.get();
@@ -718,7 +756,7 @@ void DrainUdpQueue(JSC::JSGlobalObject* global) {
             argv.append(JSC::jsNumber(ev.bytes));
             JSC::ThrowScope scope = JSC::ThrowScope(vm);
             JSC::call(global, oncomplete, oc_data, req, JSC::ArgList(argv));
-            if (scope.exception()) scope.tryClearException();
+            ThrowOrFatal(global, scope, fatal);
           }
         }
         continue;
@@ -742,7 +780,7 @@ void DrainUdpQueue(JSC::JSGlobalObject* global) {
       }
       JSC::ThrowScope scope = JSC::ThrowScope(vm);
       JSC::call(global, fn, call_data, js, JSC::ArgList(argv));
-      if (scope.exception()) scope.tryClearException();
+      ThrowOrFatal(global, scope, fatal);
     }
   }
   for (int32_t id : to_erase) g_udp.erase(id);

@@ -88,7 +88,6 @@ EncodedJSValue js_getaddrinfo(JSGlobalObject* global, JSC::CallFrame* frame) {
   int family = static_cast<int32_t>(frame->argument(2).toNumber(global));
   int hints = static_cast<int32_t>(frame->argument(3).toNumber(global));
   int order = static_cast<int32_t>(frame->argument(4).toNumber(global));
-  (void)hints;  // accepted for API parity; uv_getaddrinfo filters by family.
   if (family != 0 && family != 4 && family != 6) {
     return JSValue::encode(JSC::jsNumber(UV_EBADF));
   }
@@ -105,6 +104,10 @@ EncodedJSValue js_getaddrinfo(JSGlobalObject* global, JSC::CallFrame* frame) {
   struct addrinfo ai_hints = {};
   ai_hints.ai_family = (family == 4) ? AF_INET : (family == 6) ? AF_INET6 : AF_UNSPEC;
   ai_hints.ai_socktype = SOCK_STREAM;
+  // Node's cares_wrap passes the AI_* flags straight to getaddrinfo. The JS
+  // side (lib/dns.js) maps Node's numeric hints (AI_V4MAPPED/ADDRCONFIG/ALL,
+  // 8/32/16) to the same libc values, so a direct pass-through is correct.
+  ai_hints.ai_flags = hints;
 
   int rc = uv_getaddrinfo(event_loop(), cr->addr_req,
       [](uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
@@ -186,6 +189,53 @@ EncodedJSValue js_getnameinfo(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(JSC::jsNumber(rc));
 }
 
+// getnameinfo(req, host, port, flags) -> uv status. flags carries NI_NAMEREQD
+// so a missing PTR record fails with ENOTFOUND rather than echoing the numeric
+// address (Node's c-ares lookupService path; test-dns-lookupService-promises).
+EncodedJSValue js_getnameinfo_ex(JSGlobalObject* global, JSC::CallFrame* frame) {
+  VM& vm = global->vm();
+  JSValue req_v = frame->argument(0);
+  std::string host = ToUtf8(global, frame->argument(1));
+  int port = static_cast<int32_t>(frame->argument(2).toNumber(global));
+  int flags = static_cast<int32_t>(frame->argument(3).toNumber(global));
+  if (host.empty()) return JSValue::encode(JSC::jsNumber(UV_EINVAL));
+
+  sockaddr_storage addr = {};
+  int rc;
+  if (host.find(':') != std::string::npos) {
+    rc = uv_ip6_addr(host.c_str(), port, reinterpret_cast<sockaddr_in6*>(&addr));
+  } else {
+    rc = uv_ip4_addr(host.c_str(), port, reinterpret_cast<sockaddr_in*>(&addr));
+  }
+  if (rc != 0) return JSValue::encode(JSC::jsNumber(rc));
+
+  CaresReq* cr = new CaresReq();
+  cr->js = JSC::Strong<JSC::Unknown>(vm, req_v);
+  cr->is_nameinfo = true;
+  cr->name_req = new uv_getnameinfo_t;
+  cr->name_req->data = cr;
+
+  rc = uv_getnameinfo(event_loop(), cr->name_req,
+      [](uv_getnameinfo_t* req, int status, const char* h, const char* service) {
+        auto* cr = static_cast<CaresReq*>(req->data);
+        Completion c;
+        c.req = cr;
+        c.status = status;
+        if (status == 0) {
+          if (h) c.hostname = h;
+          if (service) c.service = service;
+        }
+        g_cares_completions.push_back(std::move(c));
+      },
+      reinterpret_cast<const sockaddr*>(&addr), flags);
+  if (rc != 0) {
+    delete cr->name_req;
+    delete cr;
+  }
+  return JSValue::encode(JSC::jsNumber(rc));
+}
+
+
 // ---------------------------------------------------------------------------
 // DrainCares — loop tick hook (JSC lock held).
 // ---------------------------------------------------------------------------
@@ -264,6 +314,7 @@ EncodedJSValue ProvideCares(JSC::JSGlobalObject* global, const std::string& name
   add_fn("QueryReqWrap", js_req_wrap_ctor, 0);
   add_fn("getaddrinfo", js_getaddrinfo, 5);
   add_fn("getnameinfo", js_getnameinfo, 3);
+  add_fn("getnameinfoEx", js_getnameinfo_ex, 4);
 
   auto add_num = [&](const char* prop, double v) {
     SetProperty(global, binding, prop, JSC::jsNumber(v));
