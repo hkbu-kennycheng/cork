@@ -643,8 +643,15 @@ int CipherUpdateImpl(JSGlobalObject* global, JSC::CallFrame* frame, std::vector<
   std::vector<uint8_t> data;
   if (!BytesArg(global, frame->argument(1), &data, "data")) return -1;
 
+  // OpenSSL writes at most inlen + 2*block_size bytes per EVP_*Update call
+  // (EVP_Cipher buffers up to one extra block). Using only inlen + block_size
+  // under-allocates for ciphers whose reported block size exceeds the context's
+  // internal block size (e.g. the AES-KW "wrap-pad" ciphers, where
+  // EVP_CIPHER_CTX_block_size() returns EVP_MAX_IV_LENGTH=16): EVP_Cipher
+  // overruns the JSC-allocated ArrayBuffer and malloc aborts with
+  // "invalid size (unsorted)".
   int block = EVP_CIPHER_CTX_block_size(ctx->evp);
-  out->resize(data.size() + static_cast<size_t>(block > 0 ? block : 1));
+  out->resize(data.size() + 2 * static_cast<size_t>(block > 0 ? block : 1));
   int len = 0;
   int rc;
   if (ctx->encrypt)
@@ -749,7 +756,10 @@ EncodedJSValue js_cipherGetAuthTag(JSGlobalObject* global, JSC::CallFrame* frame
   CipherCtx* ctx = it->second.get();
   if (!ctx->is_gcm) { Throw(global, NewError(global, "getAuthTag: not an AEAD cipher")); return JSValue::encode(jsUndefined()); }
   if (!ctx->encrypt) { Throw(global, NewError(global, "getAuthTag: not a cipher (decipher)")); return JSValue::encode(jsUndefined()); }
-  if (ctx->auth_tag.empty()) { Throw(global, NewError(global, "getAuthTag: call final() first")); return JSValue::encode(jsUndefined()); }
+  if (ctx->auth_tag.empty()) {
+    Throw(global, NewError(global, "Unsupported state: call final() before getAuthTag()"));
+    return JSValue::encode(jsUndefined());
+  }
   return JSValue::encode(WrapBytes(global, ctx->auth_tag));
 }
 

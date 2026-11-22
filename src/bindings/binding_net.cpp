@@ -24,6 +24,7 @@
 
 #include <JavaScriptCore/CallData.h>
 #include <JavaScriptCore/CallFrame.h>
+#include <JavaScriptCore/Exception.h>
 #include <JavaScriptCore/JSGlobalObject.h>
 #include <JavaScriptCore/JSGlobalObjectInlines.h>
 #include <JavaScriptCore/JSObject.h>
@@ -502,6 +503,11 @@ EncodedJSValue js_setNoDelay(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 
+// setKeepAlive(id, enable, delay_ms, interval_ms, count): Node 24's
+// StreamBase.setKeepAlive carries interval/count; libuv 1.48's
+// uv_tcp_keepalive only covers enable+delay, so apply the probe interval
+// (TCP_KEEPINTVL) and probe count (TCP_KEEPCNT) via setsockopt. Negative
+// sentinel values from the JS facade mean "use platform defaults".
 EncodedJSValue js_setKeepAlive(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
   if (s && !s->is_pipe) {
@@ -509,6 +515,16 @@ EncodedJSValue js_setKeepAlive(JSGlobalObject* global, JSC::CallFrame* frame) {
     int32_t delay = static_cast<int32_t>(frame->argument(2).toNumber(global));
     uv_tcp_keepalive(reinterpret_cast<uv_tcp_t*>(s->handle), enable ? 1 : 0,
                      delay < 0 ? 0 : static_cast<unsigned int>(delay));
+    if (enable && frame->argumentCount() > 3) {
+      int32_t interval = static_cast<int32_t>(frame->argument(3).toNumber(global));
+      int32_t count = static_cast<int32_t>(frame->argument(4).toNumber(global));
+      int fd = -1;
+      if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &fd) == 0 && fd >= 0) {
+        int secs = interval / 1000;
+        if (interval > 0) setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &secs, sizeof(secs));
+        if (count > 0) setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &count, sizeof(count));
+      }
+    }
   }
   return JSValue::encode(jsUndefined());
 }
@@ -602,6 +618,17 @@ void DrainAll(JSC::JSGlobalObject* global,
     batch.emplace_back(s.get(), std::move(s->events));
     s->events.clear();
   }
+  // Exception parity with Node: a throw inside a socket event handler is an
+  // uncaught exception (process._fatalException → print stack + exit 1).
+  // Swallowing it leaves sockets half-torn-down and the test hangs (the
+  // wave4 timeout class: assert throws inside 'connection'/'close' handlers
+  // vanished silently).
+  JSValue process_v = GetProperty(global, global, "process");
+  JSValue fatal = JSValue();
+  if (process_v.isObject()) {
+    JSObject* process_obj = dynamicDowncast<JSObject>(process_v);
+    if (process_obj) fatal = GetProperty(global, process_obj, "_fatalException");
+  }
   for (auto& [s, events] : batch) {
     JSValue js = s->js.get();
     if (!js.isObject()) { events.clear(); continue; }
@@ -618,7 +645,27 @@ void DrainAll(JSC::JSGlobalObject* global,
       argv.append(JSC::jsNumber(ev.extra));
       JSC::ThrowScope scope = JSC::ThrowScope(vm);
       JSC::call(global, fn, call_data, js, JSC::ArgList(argv));
-      if (scope.exception()) scope.tryClearException();
+      if (JSValue exception = scope.exception()) {
+        scope.tryClearException();
+        // Unwrap the JSC::Exception wrapper to the thrown value (mirrors
+        // CorkGlobalObject::handleFatalException) so _fatalException receives
+        // the Error — otherwise ex.stack/ex.message are undefined.
+        if (exception.isCell() && !exception.isObject()) {
+          if (auto* cell = exception.asCell();
+              cell->classInfo() != nullptr &&
+              cell->classInfo()->className == WTF::String::fromUTF8("Exception")) {
+            exception = static_cast<JSC::Exception*>(cell)->value();
+          }
+        }
+        JSC::CallData fatal_data = JSC::getCallData(fatal);
+        if (fatal_data.type != JSC::CallData::Type::None) {
+          JSC::ThrowScope fscope = JSC::ThrowScope(vm);
+          JSC::MarkedArgumentBuffer fargv;
+          fargv.append(exception);
+          JSC::call(global, fatal, fatal_data, js, JSC::ArgList(fargv));
+          if (fscope.exception()) fscope.tryClearException();
+        }
+      }
     }
   }
   for (int32_t id : to_erase) sockets.erase(id);

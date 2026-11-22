@@ -8,6 +8,8 @@
 
 #include <uv.h>
 
+#include <openssl/crypto.h>  // OPENSSL_VERSION_STR for process.versions.openssl
+
 #include <JavaScriptCore/CallFrame.h>
 #include <JavaScriptCore/JSGlobalObject.h>
 #include <JavaScriptCore/JSGlobalObjectInlines.h>
@@ -381,6 +383,9 @@ EncodedJSValue ProvideProcess(JSC::JSGlobalObject* global, const std::string& na
   JSObject* versions = dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   SetProperty(global, versions, "node",
               NewString(vm, process_args().node_version));
+  // test/common/index.js derives hasCrypto from process.versions.openssl.
+  // Cork links the system OpenSSL 3 (see CMakeLists: -lcrypto).
+  SetProperty(global, versions, "openssl", NewString(vm, OPENSSL_VERSION_STR));
   SetProperty(global, versions, "cork", NewString(vm, "0.1.0"));
   SetProperty(global, versions, "uv", NewString(vm, uv_version_string()));
   SetProperty(global, versions, "napi", NewString(vm, "8"));
