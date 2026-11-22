@@ -141,23 +141,28 @@ std::vector<uint8_t> Utf8ToUtf16Le(const std::string& utf8) {
   while (i < utf8.size()) {
     uint8_t c = utf8[i++];
     uint32_t cp = 0;
+    bool valid = true;
     if (c < 0x80) {
       cp = c;
     } else if ((c & 0xE0) == 0xC0) {
       if (i < utf8.size()) cp = ((c & 0x1F) << 6) | (utf8[i++] & 0x3F);
+      else valid = false;
     } else if ((c & 0xF0) == 0xE0) {
       if (i + 1 < utf8.size()) {
         cp = ((c & 0x0F) << 12) | ((utf8[i] & 0x3F) << 6) | (utf8[i + 1] & 0x3F);
         i += 2;
-      }
+      } else { valid = false; }
     } else if ((c & 0xF8) == 0xF0) {
       // 4-byte: surrogate pair.
       if (i + 2 < utf8.size()) {
         cp = ((c & 0x07) << 18) | ((utf8[i] & 0x3F) << 12) |
              ((utf8[i + 1] & 0x3F) << 6) | (utf8[i + 2] & 0x3F);
         i += 3;
-      }
+      } else { valid = false; }
+    } else {
+      valid = false;  // stray continuation / invalid lead byte
     }
+    if (!valid) cp = 0xFFFD;  // U+FFFD replacement character
     if (cp <= 0xFFFF) {
       out.push_back(static_cast<uint8_t>(cp & 0xFF));
       out.push_back(static_cast<uint8_t>((cp >> 8) & 0xFF));
@@ -170,6 +175,60 @@ std::vector<uint8_t> Utf8ToUtf16Le(const std::string& utf8) {
       out.push_back(static_cast<uint8_t>(lo & 0xFF));
       out.push_back(static_cast<uint8_t>((lo >> 8) & 0xFF));
     }
+  }
+  return out;
+}
+
+// Encodes a single Unicode code point as UTF-8 into `out`.
+static void AppendUtf8(std::string& out, uint32_t cp) {
+  if (cp < 0x80) {
+    out += static_cast<char>(cp);
+  } else if (cp < 0x800) {
+    out += static_cast<char>(0xC0 | (cp >> 6));
+    out += static_cast<char>(0x80 | (cp & 0x3F));
+  } else if (cp < 0x10000) {
+    out += static_cast<char>(0xE0 | (cp >> 12));
+    out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+    out += static_cast<char>(0x80 | (cp & 0x3F));
+  } else {
+    out += static_cast<char>(0xF0 | (cp >> 18));
+    out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+    out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+    out += static_cast<char>(0x80 | (cp & 0x3F));
+  }
+}
+
+// Decodes UTF-8 bytes directly to a UTF-8 JS string, substituting U+FFFD for
+// malformed sequences (V8's default replacement policy). Using this directly
+// (instead of fromUTF8) keeps multibyte payloads intact.
+std::string Utf8ToUtf8Lossy(const uint8_t* data, size_t len) {
+  std::string out;
+  out.reserve(len);
+  size_t i = 0;
+  while (i < len) {
+    uint8_t c = data[i++];
+    uint32_t cp = 0;
+    bool valid = true;
+    if (c < 0x80) {
+      cp = c;
+    } else if ((c & 0xE0) == 0xC0) {
+      if (i < len) cp = ((c & 0x1F) << 6) | (data[i++] & 0x3F);
+      else valid = false;
+    } else if ((c & 0xF0) == 0xE0) {
+      if (i + 1 < len) {
+        cp = ((c & 0x0F) << 12) | ((data[i] & 0x3F) << 6) | (data[i + 1] & 0x3F);
+        i += 2;
+      } else { valid = false; }
+    } else if ((c & 0xF8) == 0xF0) {
+      if (i + 2 < len) {
+        cp = ((c & 0x07) << 18) | ((data[i] & 0x3F) << 12) |
+             ((data[i + 1] & 0x3F) << 6) | (data[i + 2] & 0x3F);
+        i += 3;
+      } else { valid = false; }
+    } else {
+      valid = false;
+    }
+    AppendUtf8(out, valid ? cp : 0xFFFD);
   }
   return out;
 }
@@ -296,8 +355,8 @@ size_t EncodedWrite(const std::string& s, uint8_t* dst, size_t dst_len,
 std::string EncodedToString(const uint8_t* data, size_t len,
                             const std::string& encoding) {
   if (encoding == "utf8" || encoding == "ascii") {
-    // utf8: lossy UTF-8 decode of the raw bytes.
-    return std::string(reinterpret_cast<const char*>(data), len);
+    // utf8: lossy decode with U+FFFD substitution for malformed sequences.
+    return Utf8ToUtf8Lossy(data, len);
   }
   if (encoding == "latin1") {
     // Each byte maps to the code point of the same value (U+0000..U+00FF).
