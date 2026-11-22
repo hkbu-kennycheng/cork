@@ -220,7 +220,14 @@ std::vector<uint8_t> Utf8ToUtf16LeBytes(const uint8_t* data, size_t len) {
 // Computes the UTF-8 byte length of a JS string.
 size_t EncodedLength(const std::string& utf8, const std::string& encoding) {
   if (encoding == "utf8" || encoding == "ascii") return utf8.size();
-  if (encoding == "latin1") return utf8.size();  // ASCII-only JS strings
+  if (encoding == "latin1") {
+    // Count UTF-8 code points (each maps to one latin1 byte).
+    size_t n = 0;
+    for (size_t i = 0; i < utf8.size(); ++i) {
+      if ((static_cast<uint8_t>(utf8[i]) & 0xC0) != 0x80) n++;
+    }
+    return n;
+  }
   if (encoding == "ucs2" || encoding == "utf16le")
     return Utf8ToUtf16Le(utf8).size();
   if (encoding == "base64" || encoding == "base64url") {
@@ -242,8 +249,24 @@ size_t EncodedWrite(const std::string& s, uint8_t* dst, size_t dst_len,
     return n;
   }
   if (encoding == "latin1") {
-    size_t n = std::min(s.size(), dst_len);
-    for (size_t i = 0; i < n; ++i) dst[i] = static_cast<uint8_t>(s[i]);
+    // Each JS code unit (U+0000..U+00FF) maps to one byte; take the low 8 bits
+    // of the UTF-8-decoded code point.
+    std::string out;
+    out.reserve(s.size());
+    size_t i = 0;
+    while (i < s.size()) {
+      uint8_t c = static_cast<uint8_t>(s[i]);
+      uint32_t cp;
+      size_t adv;
+      if ((c & 0x80) == 0) { cp = c; adv = 1; }
+      else if ((c & 0xE0) == 0xC0 && i + 1 < s.size()) { cp = ((c & 0x1F) << 6) | (static_cast<uint8_t>(s[i+1]) & 0x3F); adv = 2; }
+      else if ((c & 0xF0) == 0xE0 && i + 2 < s.size()) { cp = ((c & 0x0F) << 12) | ((static_cast<uint8_t>(s[i+1]) & 0x3F) << 6) | (static_cast<uint8_t>(s[i+2]) & 0x3F); adv = 3; }
+      else { cp = c; adv = 1; }
+      out += static_cast<char>(cp & 0xFF);
+      i += adv;
+    }
+    size_t n = std::min(out.size(), dst_len);
+    memcpy(dst, out.data(), n);
     return n;
   }
   if (encoding == "ucs2" || encoding == "utf16le") {
@@ -277,9 +300,21 @@ std::string EncodedToString(const uint8_t* data, size_t len,
     return std::string(reinterpret_cast<const char*>(data), len);
   }
   if (encoding == "latin1") {
+    // Each byte maps to the code point of the same value (U+0000..U+00FF).
+    // Encode as UTF-8 (bytes >= 0x80 become 2-byte sequences) so the JS string
+    // carries the right code units — raw high bytes would be dropped by
+    // String::fromUTF8's lossy decode.
     std::string out;
-    out.reserve(len);
-    for (size_t i = 0; i < len; ++i) out += static_cast<char>(data[i]);
+    out.reserve(len * 2);
+    for (size_t i = 0; i < len; ++i) {
+      uint8_t b = data[i];
+      if (b < 0x80) {
+        out += static_cast<char>(b);
+      } else {
+        out += static_cast<char>(0xC0 | (b >> 6));
+        out += static_cast<char>(0x80 | (b & 0x3F));
+      }
+    }
     return out;
   }
   if (encoding == "ucs2" || encoding == "utf16le") {

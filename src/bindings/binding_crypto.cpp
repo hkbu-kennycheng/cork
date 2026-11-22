@@ -25,16 +25,23 @@
 
 #if defined(CORK_HAS_JSC)
 
-#include <JavaScriptCore/JSGlobalObject.h>
-#include <JavaScriptCore/JSGlobalObjectInlines.h>
-#include <JavaScriptCore/ObjectConstructor.h>
-#include <JavaScriptCore/VM.h>
-
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/obj_mac.h>
 #include <openssl/rand.h>
 #include <openssl/err.h>
+// NOTE: do NOT add <openssl/bio.h>, pem.h, rsa.h, ec.h, x509.h, kdf.h,
+// pkcs12.h, params.h, core_names.h, objects.h here — GCC's C++ frontend
+// segfaults (ICE at /usr/include/openssl/sha.h) when this TU includes the
+// OpenSSL pem/bio/x509 header family under -mx32 -O2. Key parsing / sign /
+// verify / keygen / DH / ECDH / HKDF / PKCS#12 live in
+// binding_crypto_key.cpp (separate TU).
+#include "bindings/binding_crypto_key.hpp"
+
+#include <JavaScriptCore/JSGlobalObject.h>
+#include <JavaScriptCore/JSGlobalObjectInlines.h>
+#include <JavaScriptCore/ObjectConstructor.h>
+#include <JavaScriptCore/VM.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -565,6 +572,21 @@ bool IsGcm(const EVP_CIPHER* c) {
   return mode == EVP_CIPH_GCM_MODE;
 }
 
+// True for any AEAD / auth-tag-bearing cipher (GCM, CCM, OCB, ChaCha20-Poly1305).
+bool IsAead(const EVP_CIPHER* c) {
+  int mode = EVP_CIPHER_get_mode(c);
+  return mode == EVP_CIPH_GCM_MODE || mode == EVP_CIPH_CCM_MODE ||
+         mode == EVP_CIPH_OCB_MODE || mode == EVP_CIPH_STREAM_CIPHER + 0x1000;
+}
+
+// Tag length (bytes) an AEAD cipher finalizes to.
+int AeadTagLen(const EVP_CIPHER* c) {
+  int mode = EVP_CIPHER_get_mode(c);
+  if (mode == EVP_CIPH_GCM_MODE || mode == EVP_CIPH_CCM_MODE) return 16;
+  if (mode == EVP_CIPH_OCB_MODE) return 16;
+  return 16;  // ChaCha20-Poly1305
+}
+
 EncodedJSValue InitCipher(JSGlobalObject* global, JSC::CallFrame* frame, bool encrypt) {
   std::string algo = ToUtf8(global, frame->argument(0));
   std::vector<uint8_t> key, iv;
@@ -585,8 +607,17 @@ EncodedJSValue InitCipher(JSGlobalObject* global, JSC::CallFrame* frame, bool en
     return JSValue::encode(jsUndefined());
   }
   int iv_len = EVP_CIPHER_iv_length(c);
-  if (iv_len > 0 && iv.size() != static_cast<size_t>(iv_len)) {
-    Throw(global, NewError(global, "Invalid IV length: expected " + std::to_string(iv_len) + " bytes"));
+  bool gcm = IsGcm(c);
+  // AEAD (GCM/CCM/OCB/ChaCha20-Poly1305): IV length is caller-chosen (8..64 for
+  // GCM in OpenSSL 3) and configured via EVP_CTRL_*_SET_IVLEN below; it need not
+  // match the cipher's default. Non-AEAD block ciphers require the exact IV
+  // length; ECB (iv_len 0) accepts only an empty/null IV.
+  if (!gcm && iv_len > 0 && iv.size() != static_cast<size_t>(iv_len)) {
+    Throw(global, NewError(global, "Invalid initialization vector"));
+    return JSValue::encode(jsUndefined());
+  }
+  if (!gcm && iv_len == 0 && !iv.empty()) {
+    Throw(global, NewError(global, "Invalid initialization vector"));
     return JSValue::encode(jsUndefined());
   }
 
@@ -595,7 +626,7 @@ EncodedJSValue InitCipher(JSGlobalObject* global, JSC::CallFrame* frame, bool en
   ctx->key = std::move(key);
   ctx->iv = std::move(iv);
   ctx->encrypt = encrypt;
-  ctx->is_gcm = IsGcm(c);
+  ctx->is_gcm = gcm;
   ctx->evp = EVP_CIPHER_CTX_new();
   if (!ctx->evp) {
     Throw(global, OpenSSLError(global, "cipher init"));
@@ -610,9 +641,10 @@ EncodedJSValue InitCipher(JSGlobalObject* global, JSC::CallFrame* frame, bool en
       Throw(global, OpenSSLError(global, "decipher init")); return JSValue::encode(jsUndefined());
     }
   }
-  if (ctx->is_gcm && iv_len > 0) {
-    int ctrl = encrypt ? EVP_CTRL_GCM_SET_IVLEN : EVP_CTRL_GCM_SET_IVLEN;
-    if (EVP_CIPHER_CTX_ctrl(ctx->evp, ctrl, iv_len, nullptr) != 1) {
+  if (ctx->is_gcm && !ctx->iv.empty()) {
+    // Use the caller-supplied IV length, not the cipher default (12).
+    if (EVP_CIPHER_CTX_ctrl(ctx->evp, EVP_CTRL_GCM_SET_IVLEN,
+                            static_cast<int>(ctx->iv.size()), nullptr) != 1) {
       Throw(global, OpenSSLError(global, "cipher set iv len")); return JSValue::encode(jsUndefined());
     }
   }
@@ -810,6 +842,7 @@ EncodedJSValue ProvideCrypto(JSC::JSGlobalObject* global, const std::string& nam
   add("cipherFinal", js_cipherFinal);
   add("cipherGetAuthTag", js_cipherGetAuthTag);
   add("cipherDestroy", js_cipherDestroy);
+  RegisterCryptoKeyFunctions(global, binding);
 
   return JSValue::encode(binding);
 }
