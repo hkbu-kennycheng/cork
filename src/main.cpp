@@ -78,6 +78,8 @@ int main(int argc, char** argv) {
   std::vector<std::string> preload_modules;
   std::string script;
   std::vector<std::string> script_args;
+  // Network-flag tokens forwarded verbatim to process.execArgv.
+  std::vector<std::string> net_flags;
 
   int i = 1;
   for (; i < argc; ++i) {
@@ -107,6 +109,32 @@ int main(int argc, char** argv) {
       preload_modules.emplace_back(argv[++i]);
       continue;
     }
+    // Node's network family-autoselection flags (consumed here, surfaced to
+    // JS through process.execArgv; lib/net.js reads them at module load).
+    if (arg == "--no-network-family-autoselection") {
+      net_flags.emplace_back(arg);
+      continue;
+    }
+    if (arg.rfind("--network-family-autoselection-attempt-timeout=", 0) == 0) {
+      // Node validates a positive integer and exits 9 on garbage.
+      const size_t eq = arg.find('=');
+      const std::string value = arg.substr(eq + 1);
+      bool valid = !value.empty();
+      int64_t parsed = 0;
+      for (char c : value) {
+        if (c < '0' || c > '9') { valid = false; break; }
+        parsed = parsed * 10 + (c - '0');
+        if (parsed > 2147483647) { valid = false; break; }
+      }
+      if (!valid) {
+        std::fprintf(stderr,
+                     "Error: The value of --network-family-autoselection-attempt-timeout "
+                     "must be a positive number. Received %s\n", value.c_str());
+        return 9;
+      }
+      net_flags.emplace_back(arg);
+      continue;
+    }
     // First non-option arg is the script.
     break;
   }
@@ -132,6 +160,7 @@ int main(int argc, char** argv) {
 
   std::vector<std::string> exec_argv;
   if (expose_gc) exec_argv.push_back("--expose-gc");
+  for (const auto& f : net_flags) exec_argv.push_back(f);
   for (const auto& m : preload_modules) {
     exec_argv.push_back("--require");
     exec_argv.push_back(m);
