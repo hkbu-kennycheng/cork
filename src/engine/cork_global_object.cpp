@@ -139,8 +139,11 @@ JSC_DEFINE_HOST_FUNCTION(InternalBindingTrampoline, (JSC::JSGlobalObject* global
 // `cork` so the macro expands correctly here.
 namespace JSCastingHelpers = JSC::JSCastingHelpers;
 
+// className "global" (lowercase, matching JSC's JSGlobalObject) so
+// Object.prototype.toString.call(globalThis) yields '[object global]' like
+// Node/V8.
 const JSC::ClassInfo CorkGlobalObject::s_info = {
-    "GlobalObject"_s, &Base::s_info, nullptr, nullptr,
+    "global"_s, &Base::s_info, nullptr, nullptr,
     CREATE_METHOD_TABLE(CorkGlobalObject)};
 
 CorkGlobalObject::CorkGlobalObject(JSC::VM& vm, JSC::Structure* structure)
@@ -340,8 +343,34 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "  };"
       "  const require = __corkMakeRequire('');"
       "  const b = require('buffer');"
-      "  globalThis.Buffer = b.Buffer;"
-      "  globalThis.process = require('process');"
+      "  const __process = require('process');"
+      // Node exposes `process` and `Buffer` as accessor globals (get/set,
+      // enumerable, configurable) so user code can assign to them:
+      // `process = 'asdf'` replaces the global. The C++ side pre-installed
+      // plain value properties via putDirect; replace them with accessor
+      // descriptors backed by closure variables (mirrors Node's
+      // setupGlobalVars + ESM global setters).
+      // Named function expressions cannot be named `get`/`set` (the parser
+      // reads them as getter syntax), so name them after the accessor role
+      // the test expects (`get process`, `set process`, ...).
+      "  let _process = __process;"
+      "  delete globalThis.process;"
+      "  Object.defineProperty(globalThis, 'process', {"
+      "    get() { return _process; },"
+      "    set(v) { _process = v; },"
+      "    enumerable: false, configurable: true,"
+      "  });"
+      "  Object.defineProperty(Object.getOwnPropertyDescriptor(globalThis, 'process').get, 'name', { value: 'get process', configurable: true });"
+      "  Object.defineProperty(Object.getOwnPropertyDescriptor(globalThis, 'process').set, 'name', { value: 'set process', configurable: true });"
+      "  let _Buffer = b.Buffer;"
+      "  delete globalThis.Buffer;"
+      "  Object.defineProperty(globalThis, 'Buffer', {"
+      "    get() { return _Buffer; },"
+      "    set(v) { _Buffer = v; },"
+      "    enumerable: false, configurable: true,"
+      "  });"
+      "  Object.defineProperty(Object.getOwnPropertyDescriptor(globalThis, 'Buffer').get, 'name', { value: 'get Buffer', configurable: true });"
+      "  Object.defineProperty(Object.getOwnPropertyDescriptor(globalThis, 'Buffer').set, 'name', { value: 'set Buffer', configurable: true });"
       "  globalThis.Module = require('module');"
       "  globalThis.console = require('console');"
       "  const t = require('timers');"
@@ -367,7 +396,7 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "  for (const k of ['internalBinding','__corkRequire',"
       "      '__corkResolveFilename','__corkIsBuiltin','__corkBuiltinIds',"
       "      '__corkResolvePaths','__corkCompileWrapper','__corkMakeRequire',"
-      "      'process','Buffer','console','Module','URL','URLSearchParams']) {"
+      "      'console','Module','URL','URLSearchParams']) {"
       "    if (k in globalThis) {"
       "      const v = globalThis[k];"
       "      try {"
