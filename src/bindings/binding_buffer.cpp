@@ -201,35 +201,97 @@ static void AppendUtf8(std::string& out, uint32_t cp) {
 // Decodes UTF-8 bytes directly to a UTF-8 JS string, substituting U+FFFD for
 // malformed sequences (V8's default replacement policy). Using this directly
 // (instead of fromUTF8) keeps multibyte payloads intact.
+// Node's ascii decode: each byte masked with 0x7f (high bit stripped).
+std::string AsciiToString(const uint8_t* data, size_t len) {
+  std::string out;
+  out.reserve(len);
+  for (size_t i = 0; i < len; ++i) {
+    out += static_cast<char>(data[i] & 0x7F);
+  }
+  return out;
+}
+
+// WHATWG "utf-8 decode" (lossy) — the algorithm V8's Buffer.toString('utf8')
+// implements: byte-wise state machine, U+FFFD per error, invalid lead bytes
+// re-processed as new leads, overlong/surrogate/out-of-range rejection via
+// second-byte ranges (E0→A0-BF, ED→80-9F, F0→90-BF, F4→80-8F).
 std::string Utf8ToUtf8Lossy(const uint8_t* data, size_t len) {
   std::string out;
   out.reserve(len);
-  size_t i = 0;
-  while (i < len) {
-    uint8_t c = data[i++];
-    uint32_t cp = 0;
-    bool valid = true;
-    if (c < 0x80) {
-      cp = c;
-    } else if ((c & 0xE0) == 0xC0) {
-      if (i < len) cp = ((c & 0x1F) << 6) | (data[i++] & 0x3F);
-      else valid = false;
-    } else if ((c & 0xF0) == 0xE0) {
-      if (i + 1 < len) {
-        cp = ((c & 0x0F) << 12) | ((data[i] & 0x3F) << 6) | (data[i + 1] & 0x3F);
-        i += 2;
-      } else { valid = false; }
-    } else if ((c & 0xF8) == 0xF0) {
-      if (i + 2 < len) {
-        cp = ((c & 0x07) << 18) | ((data[i] & 0x3F) << 12) |
-             ((data[i + 1] & 0x3F) << 6) | (data[i + 2] & 0x3F);
-        i += 3;
-      } else { valid = false; }
+  uint32_t cp = 0;
+  int need = 0;
+  uint8_t lower = 0x80;
+  uint8_t upper = 0xBF;
+  bool first = false;
+  for (size_t i = 0; i < len;) {
+    uint8_t b = data[i];
+    if (need == 0) {
+      if (b < 0x80) {
+        AppendUtf8(out, b);
+        i++;
+      } else if (b < 0xC0) {
+        // Stray continuation byte.
+        AppendUtf8(out, 0xFFFD);
+        i++;
+      } else if (b < 0xE0) {
+        cp = b & 0x1F;
+        need = 1;
+        lower = 0x80;
+        upper = 0xBF;
+        first = true;
+        i++;
+      } else if (b < 0xF0) {
+        cp = b & 0x0F;
+        need = 2;
+        if (b == 0xE0) {
+          lower = 0xA0;  // reject overlong
+          upper = 0xBF;
+        } else if (b == 0xED) {
+          lower = 0x80;
+          upper = 0x9F;  // reject surrogates
+        } else {
+          lower = 0x80;
+          upper = 0xBF;
+        }
+        first = true;
+        i++;
+      } else if (b < 0xF5) {
+        cp = b & 0x07;
+        need = 3;
+        if (b == 0xF0) {
+          lower = 0x90;  // reject overlong
+          upper = 0xBF;
+        } else if (b == 0xF4) {
+          lower = 0x80;
+          upper = 0x8F;  // reject > U+10FFFF
+        } else {
+          lower = 0x80;
+          upper = 0xBF;
+        }
+        first = true;
+        i++;
+      } else {
+        // 0xF5-0xFF: invalid lead.
+        AppendUtf8(out, 0xFFFD);
+        i++;
+      }
     } else {
-      valid = false;
+      const bool cont = (b & 0xC0) == 0x80 &&
+                        (!first || (b >= lower && b <= upper));
+      if (cont) {
+        cp = (cp << 6) | (b & 0x3F);
+        first = false;
+        i++;
+        if (--need == 0) AppendUtf8(out, cp);
+      } else {
+        // Continuation expected: emit one replacement, reset, re-process b
+        // as a fresh lead (don't consume it).
+        AppendUtf8(out, 0xFFFD);
+        need = 0;
+      }
     }
-    AppendUtf8(out, valid ? cp : 0xFFFD);
   }
+  if (need > 0) AppendUtf8(out, 0xFFFD);
   return out;
 }
 
@@ -266,7 +328,8 @@ std::string Utf16LeToUtf8(const uint8_t* data, size_t len) {
       out += static_cast<char>(0x80 | (cp & 0x3F));
     }
   }
-  if (i < len) out += static_cast<char>(data[i]);  // dangling byte (latin1-ish)
+  // A trailing odd byte is an incomplete UTF-16 code unit: Node's decoder
+  // drops it (Buffer.from([0x78]).toString('utf16le') === '').
   return out;
 }
 
@@ -354,7 +417,10 @@ size_t EncodedWrite(const std::string& s, uint8_t* dst, size_t dst_len,
 // Decodes a buffer in `encoding` to UTF-8 (for binding.toString).
 std::string EncodedToString(const uint8_t* data, size_t len,
                             const std::string& encoding) {
-  if (encoding == "utf8" || encoding == "ascii") {
+  if (encoding == "ascii") {
+    return AsciiToString(data, len);
+  }
+  if (encoding == "utf8") {
     // utf8: lossy decode with U+FFFD substitution for malformed sequences.
     return Utf8ToUtf8Lossy(data, len);
   }
@@ -479,6 +545,22 @@ EncodedJSValue js_toString(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (start > len) start = len;
   if (end > len) end = len;
   if (end < start) end = start;
+  if (enc == "ucs2" || enc == "utf16le") {
+    // Build the JS string directly from UTF-16 code units: V8's decoder
+    // preserves lone surrogates (e.g. Buffer.from([0x3D,0xD8]).toString(
+    // 'utf16le') === '\ud83d'), which a UTF-8 intermediate cannot represent.
+    // A trailing odd byte is dropped, like Node.
+    size_t n = (end - start) / 2;
+    std::u16string units;
+    units.reserve(n);
+    for (size_t i = 0; i < n; ++i) {
+      units.push_back(static_cast<char16_t>(
+          data[start + i * 2] | (data[start + i * 2 + 1] << 8)));
+    }
+    return JSValue::encode(JSC::jsString(
+        global->vm(),
+        WTF::String(std::span<const char16_t>(units.data(), units.size()))));
+  }
   std::string decoded = EncodedToString(data + start, end - start, enc);
   return JSValue::encode(NewString(global->vm(), decoded));
 }
