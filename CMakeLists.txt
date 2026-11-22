@@ -181,6 +181,8 @@ if(CORK_ENABLE_JSC)
     src/bindings/binding_crypto_key.cpp
     src/bindings/binding_crypto_key_capi.c
     src/bindings/binding_net.cpp
+    src/bindings/binding_cares.cpp
+    src/bindings/binding_udp.cpp
     src/bindings/binding_tls.cpp
     src/bindings/binding_worker.cpp
     src/napi/napi_jsc.cpp

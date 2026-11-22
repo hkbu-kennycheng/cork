@@ -261,6 +261,8 @@ int CorkVM::Run() {
     bindings::DrainProcesses(impl_->global);
     bindings::DrainNet(impl_->global);
     bindings::DrainDns(impl_->global);
+    bindings::DrainCares(impl_->global);
+    bindings::DrainUdp(impl_->global);
     DrainMicrotasks();
   };
   // beforeExit: give JS one last chance to schedule work. runBeforeExit
