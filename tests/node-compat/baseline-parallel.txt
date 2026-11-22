@@ -161,7 +161,7 @@ FAIL    test/parallel/test-buffer-tojson.js
 PASS    test/parallel/test-buffer-tostring-4gb.js
 FAIL    test/parallel/test-buffer-tostring-range.js
 FAIL    test/parallel/test-buffer-tostring-rangeerror.js
-FAIL    test/parallel/test-buffer-tostring.js
+PASS    test/parallel/test-buffer-tostring.js
 SKIP    test/parallel/test-buffer-write-fast.js
 FAIL    test/parallel/test-buffer-write.js
 FAIL    test/parallel/test-buffer-writedouble.js
@@ -3304,9 +3304,9 @@ PASS    test/parallel/test-stream3-cork-uncork.js
 PASS    test/parallel/test-stream3-pause-then-read.js
 FAIL    test/parallel/test-stream3-pipeline-async-iterator.js
 FAIL    test/parallel/test-streams-highwatermark.js
-FAIL    test/parallel/test-string-decoder-end.js
-FAIL    test/parallel/test-string-decoder-fuzz.js
-FAIL    test/parallel/test-string-decoder.js
+PASS    test/parallel/test-string-decoder-end.js
+PASS    test/parallel/test-string-decoder-fuzz.js
+PASS    test/parallel/test-string-decoder.js
 FAIL    test/parallel/test-stringbytes-external.js
 FAIL    test/parallel/test-structuredClone-domexception.js
 FAIL    test/parallel/test-structuredClone-global.js
