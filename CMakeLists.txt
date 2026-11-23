@@ -186,6 +186,7 @@ if(CORK_ENABLE_JSC)
     src/bindings/binding_cares.cpp
     src/bindings/binding_udp.cpp
     src/bindings/binding_tls.cpp
+    src/bindings/binding_tls_capi.c
     src/bindings/binding_worker.cpp
     src/bindings/binding_vm.cpp
     src/napi/napi_jsc.cpp
