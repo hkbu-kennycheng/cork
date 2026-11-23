@@ -2873,7 +2873,7 @@ FAIL    test/parallel/test-require-delete-array-iterator.js
 FAIL    test/parallel/test-require-dot.js
 PASS    test/parallel/test-require-empty-main.js
 PASS    test/parallel/test-require-enoent-dir.js
-FAIL    test/parallel/test-require-exceptions.js
+PASS    test/parallel/test-require-exceptions.js
 FAIL    test/parallel/test-require-extension-over-directory.js
 PASS    test/parallel/test-require-extensions-main.js
 PASS    test/parallel/test-require-extensions-same-filename-as-dir-trailing-slash.js
@@ -3063,7 +3063,7 @@ FAIL    test/parallel/test-stream-auto-destroy.js
 PASS    test/parallel/test-stream-await-drain-writers-in-synchronously-recursion-write.js
 FAIL    test/parallel/test-stream-backpressure.js
 SKIP    test/parallel/test-stream-base-prototype-accessors-enumerability.js
-FAIL    test/parallel/test-stream-big-packet.js
+PASS    test/parallel/test-stream-big-packet.js
 FAIL    test/parallel/test-stream-big-push.js
 FAIL    test/parallel/test-stream-catch-rejections.js
 FAIL    test/parallel/test-stream-compose.js
@@ -3146,11 +3146,11 @@ FAIL    test/parallel/test-stream-pipe-await-drain-manual-resume.js
 FAIL    test/parallel/test-stream-pipe-await-drain-push-while-write.js
 FAIL    test/parallel/test-stream-pipe-await-drain.js
 FAIL    test/parallel/test-stream-pipe-cleanup-pause.js
-FAIL    test/parallel/test-stream-pipe-cleanup.js
+PASS    test/parallel/test-stream-pipe-cleanup.js
 FAIL    test/parallel/test-stream-pipe-deadlock.js
 FAIL    test/parallel/test-stream-pipe-error-handling.js
 FAIL    test/parallel/test-stream-pipe-error-unhandled.js
-FAIL    test/parallel/test-stream-pipe-event.js
+PASS    test/parallel/test-stream-pipe-event.js
 FAIL    test/parallel/test-stream-pipe-flow-after-unpipe.js
 FAIL    test/parallel/test-stream-pipe-flow.js
 FAIL    test/parallel/test-stream-pipe-manual-resume.js
@@ -3159,7 +3159,7 @@ FAIL    test/parallel/test-stream-pipe-needDrain.js
 FAIL    test/parallel/test-stream-pipe-objectmode-to-non-objectmode.js
 FAIL    test/parallel/test-stream-pipe-same-destination-twice.js
 FAIL    test/parallel/test-stream-pipe-unpipe-streams.js
-FAIL    test/parallel/test-stream-pipe-without-listenerCount.js
+PASS    test/parallel/test-stream-pipe-without-listenerCount.js
 PASS    test/parallel/test-stream-pipeline-async-iterator.js
 FAIL    test/parallel/test-stream-pipeline-duplex.js
 FAIL    test/parallel/test-stream-pipeline-http2.js
@@ -3249,7 +3249,7 @@ FAIL    test/parallel/test-stream-writable-destroy.js
 FAIL    test/parallel/test-stream-writable-end-cb-error.js
 FAIL    test/parallel/test-stream-writable-end-cb-uncaught.js
 FAIL    test/parallel/test-stream-writable-end-multiple.js
-FAIL    test/parallel/test-stream-writable-ended-state.js
+PASS    test/parallel/test-stream-writable-ended-state.js
 FAIL    test/parallel/test-stream-writable-final-async.js
 FAIL    test/parallel/test-stream-writable-final-destroy.js
 FAIL    test/parallel/test-stream-writable-final-throw.js
