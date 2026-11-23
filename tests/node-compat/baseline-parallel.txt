@@ -2656,8 +2656,8 @@ FAIL    test/parallel/test-process-execve-socket.js
 FAIL    test/parallel/test-process-execve-validation.js
 PASS    test/parallel/test-process-execve-worker-threads.js
 FAIL    test/parallel/test-process-execve.js
-FAIL    test/parallel/test-process-exit-after-fetch-throw.js
-FAIL    test/parallel/test-process-exit-code-validation.js
+PASS    test/parallel/test-process-exit-after-fetch-throw.js
+PASS    test/parallel/test-process-exit-code-validation.js
 PASS    test/parallel/test-process-exit-code.js
 PASS    test/parallel/test-process-exit-from-before-exit.js
 PASS    test/parallel/test-process-exit-handler.js
@@ -2686,10 +2686,10 @@ PASS    test/parallel/test-process-no-deprecation.js
 FAIL    test/parallel/test-process-ppid.js
 PASS    test/parallel/test-process-prototype.js
 FAIL    test/parallel/test-process-raw-debug.js
-FAIL    test/parallel/test-process-really-exit.js
+PASS    test/parallel/test-process-really-exit.js
 FAIL    test/parallel/test-process-redirect-warnings-env.js
 FAIL    test/parallel/test-process-redirect-warnings.js
-FAIL    test/parallel/test-process-ref-unref.js
+PASS    test/parallel/test-process-ref-unref.js
 FAIL    test/parallel/test-process-release.js
 FAIL    test/parallel/test-process-remove-all-signal-listeners.js
 FAIL    test/parallel/test-process-setgroups.js
@@ -2700,7 +2700,7 @@ PASS    test/parallel/test-process-title-cli.js
 FAIL    test/parallel/test-process-uid-gid.js
 FAIL    test/parallel/test-process-umask-mask.js
 FAIL    test/parallel/test-process-umask.js
-TIMEOUT test/parallel/test-process-uncaught-exception-monitor.js
+PASS    test/parallel/test-process-uncaught-exception-monitor.js
 FAIL    test/parallel/test-process-uptime.js
 FAIL    test/parallel/test-process-versions.js
 PASS    test/parallel/test-process-warning.js
