@@ -62,6 +62,12 @@ int RequestedExitCode();
 // uv_run iteration and blocks in epoll forever.
 void RequestLoopExit(int code);
 
+// True on the main thread (thread_local, set false by WorkerEntry). Worker
+// threads must never call std::exit from process.exit: it would terminate the
+// entire process. Workers signal completion via RequestedExitCode()/loop exit.
+bool IsMainThread();
+void SetIsMainThread(bool is_main);
+
 // ---------------------------------------------------------------------------
 // JSC helper utilities (JSC-guarded). Modern WebKit signatures:
 // JSC::JSGlobalObject* + JSC::CallFrame* (JSC::ExecState was removed).

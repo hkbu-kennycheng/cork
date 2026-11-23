@@ -52,6 +52,7 @@ thread_local uv_loop_s* g_loop = nullptr;
 thread_local JSC::Strong<JSC::Unknown> g_tick_callback;
 thread_local int g_requested_exit_code = -1;
 thread_local uv_async_s* g_tick_kick = nullptr;
+thread_local bool g_is_main_thread = true;
 }  // namespace
 
 ProcessArgs& process_args() { return g_process_args; }
@@ -71,6 +72,9 @@ void KickTick() {
 
 void SetRequestedExitCode(int code) { g_requested_exit_code = code; }
 int RequestedExitCode() { return g_requested_exit_code; }
+
+bool IsMainThread() { return g_is_main_thread; }
+void SetIsMainThread(bool is_main) { g_is_main_thread = is_main; }
 
 void RequestLoopExit(int code) {
   SetRequestedExitCode(code);

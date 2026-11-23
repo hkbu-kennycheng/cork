@@ -151,14 +151,48 @@ EncodedJSValue js_chdir(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
-  // process.exit(code): records the requested code and stops the event loop;
-  // the bootstrap exits with cork::bindings::RequestedExitCode() after
-  // uv_run() returns. RequestExit on the EventLoop breaks out of Run()'s own
-  // iteration loop — uv_stop alone is not enough, because a ref'd handle that
-  // is still open (e.g. a listening net.Server) keeps uv_loop_alive() true
-  // and Run() would start a new uv_run iteration and block in epoll forever.
-  RequestLoopExit(static_cast<int>(frame->argument(0).toNumber(global)));
-  return JSValue::encode(jsUndefined());
+  // process.exit(code): Node's nativeModule._exit — terminate the process
+  // synchronously: emit the 'exit' event (JS listeners run), flush stdio,
+  // then libc exit(). This must unwind the JS stack the way Node's process
+  // does: a skipped test (common.skip) that calls process.exit must NOT keep
+  // executing, or its later common.mustCall registrations throw
+  // "Cannot use common.mustCall*() in process exit handler" at exit time.
+  //
+  // Emit the terminal 'exit' event through process.emit so JS listeners run
+  // (the embedder's CorkVM::emitExit is idempotent via exit_emitted_, so a
+  // later loop-exit emission is a no-op). Workers are excluded: they signal
+  // completion via RequestedExitCode(), never libc exit().
+  const int code = static_cast<int>(frame->argument(0).toNumber(global));
+  cork::bindings::SetRequestedExitCode(code);
+  cork::bindings::RequestLoopExit(code);
+
+  // Worker threads: process.exit just ends the worker (its Run() exits and
+  // propagates RequestedExitCode()); std::exit here would kill the whole
+  // process. The main thread falls through to libc exit below.
+  if (!cork::bindings::IsMainThread()) return JSValue::encode(jsUndefined());
+
+  JSC::VM& vm = global->vm();
+  JSC::JSValue process =
+      global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+  if (JSC::JSObject* proc = dynamicDowncast<JSC::JSObject>(process)) {
+    JSC::JSValue emit =
+        proc->get(global, JSC::Identifier::fromString(vm, "emit"_s));
+    JSC::CallData cd = JSC::getCallData(emit);
+    if (cd.type != JSC::CallData::Type::None) {
+      auto scope = DECLARE_THROW_SCOPE(vm);
+      JSC::MarkedArgumentBuffer argv;
+      argv.append(NewString(vm, "exit"));
+      argv.append(JSC::jsNumber(code));
+      JSC::call(global, emit, cd, process, JSC::ArgList(argv));
+      if (scope.exception()) scope.tryClearException();
+    }
+  }
+
+  // Flush stdout/stderr before terminating. Cork's stdout/stderr are
+  // synchronous write(2) (no uv stream handles), so JS writes are already
+  // flushed at the syscall level; nothing to do here.
+  std::exit(code);
+  return JSValue::encode(jsUndefined());  // unreachable
 }
 EncodedJSValue js_abort(JSGlobalObject* global, JSC::CallFrame*) {
   (void)global;

@@ -1,6 +1,68 @@
 # Cork node-compat baseline — suite: parallel — upstream v24.22.3
 # Format: <STATUS> <test-path>   (STATUS in PASS/FAIL/SKIP/TIMEOUT/ERROR)
 # Regenerate with: tests/node-compat/run.py --suite parallel --update-baseline
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
+PASS
 FAIL    test/parallel/test-abort-controller-any-timeout.js
 SKIP    test/parallel/test-abortcontroller-internal.js
 FAIL    test/parallel/test-abortcontroller.js
@@ -445,164 +507,164 @@ SKIP    test/parallel/test-constants.js
 FAIL    test/parallel/test-corepack-version.js
 FAIL    test/parallel/test-coverage-with-inspector-disabled.js
 FAIL    test/parallel/test-cppheap-stats.js
-FAIL    test/parallel/test-crypto-aes-wrap.js
+PASS    test/parallel/test-crypto-aes-wrap.js
 SKIP    test/parallel/test-crypto-argon2-job.js
-FAIL    test/parallel/test-crypto-argon2-unsupported.js
-FAIL    test/parallel/test-crypto-argon2.js
-FAIL    test/parallel/test-crypto-async-sign-verify.js
-FAIL    test/parallel/test-crypto-authenticated-stream.js
-FAIL    test/parallel/test-crypto-authenticated.js
+PASS    test/parallel/test-crypto-argon2-unsupported.js
+PASS    test/parallel/test-crypto-argon2.js
+PASS    test/parallel/test-crypto-async-sign-verify.js
+PASS    test/parallel/test-crypto-authenticated-stream.js
+PASS    test/parallel/test-crypto-authenticated.js
 PASS    test/parallel/test-crypto-boringssl-evp-list.js
-FAIL    test/parallel/test-crypto-certificate.js
-FAIL    test/parallel/test-crypto-cipherbase-options-fast-path.js
-FAIL    test/parallel/test-crypto-cipheriv-cbc-cts.js
-FAIL    test/parallel/test-crypto-cipheriv-decipheriv.js
-FAIL    test/parallel/test-crypto-cipheriv-xts.js
-FAIL    test/parallel/test-crypto-classes.js
+PASS    test/parallel/test-crypto-certificate.js
+PASS    test/parallel/test-crypto-cipherbase-options-fast-path.js
+PASS    test/parallel/test-crypto-cipheriv-cbc-cts.js
+PASS    test/parallel/test-crypto-cipheriv-decipheriv.js
+PASS    test/parallel/test-crypto-cipheriv-xts.js
+PASS    test/parallel/test-crypto-classes.js
 PASS    test/parallel/test-crypto-default-shake-lengths-oneshot.js
 PASS    test/parallel/test-crypto-default-shake-lengths.js
 PASS    test/parallel/test-crypto-des3-wrap.js
-FAIL    test/parallel/test-crypto-dh-constructor.js
-FAIL    test/parallel/test-crypto-dh-curves.js
-FAIL    test/parallel/test-crypto-dh-errors.js
-FAIL    test/parallel/test-crypto-dh-generate-keys.js
-FAIL    test/parallel/test-crypto-dh-group-setters.js
+PASS    test/parallel/test-crypto-dh-constructor.js
+PASS    test/parallel/test-crypto-dh-curves.js
+PASS    test/parallel/test-crypto-dh-errors.js
+PASS    test/parallel/test-crypto-dh-generate-keys.js
+PASS    test/parallel/test-crypto-dh-group-setters.js
 PASS    test/parallel/test-crypto-dh-leak.js
-FAIL    test/parallel/test-crypto-dh-modp2-views.js
-FAIL    test/parallel/test-crypto-dh-modp2.js
-FAIL    test/parallel/test-crypto-dh-odd-key.js
-FAIL    test/parallel/test-crypto-dh-padding.js
-FAIL    test/parallel/test-crypto-dh-shared.js
-FAIL    test/parallel/test-crypto-dh-stateless.js
-FAIL    test/parallel/test-crypto-dh.js
-FAIL    test/parallel/test-crypto-domain.js
-FAIL    test/parallel/test-crypto-domains.js
-FAIL    test/parallel/test-crypto-ecb.js
-FAIL    test/parallel/test-crypto-ecdh-convert-key.js
-FAIL    test/parallel/test-crypto-eddsa-variants.js
-FAIL    test/parallel/test-crypto-encap-decap.js
-FAIL    test/parallel/test-crypto-encoding-validation-error.js
-FAIL    test/parallel/test-crypto-fips-indicator-strict.js
+PASS    test/parallel/test-crypto-dh-modp2-views.js
+PASS    test/parallel/test-crypto-dh-modp2.js
+PASS    test/parallel/test-crypto-dh-odd-key.js
+PASS    test/parallel/test-crypto-dh-padding.js
+PASS    test/parallel/test-crypto-dh-shared.js
+PASS    test/parallel/test-crypto-dh-stateless.js
+PASS    test/parallel/test-crypto-dh.js
+PASS    test/parallel/test-crypto-domain.js
+PASS    test/parallel/test-crypto-domains.js
+PASS    test/parallel/test-crypto-ecb.js
+PASS    test/parallel/test-crypto-ecdh-convert-key.js
+PASS    test/parallel/test-crypto-eddsa-variants.js
+PASS    test/parallel/test-crypto-encap-decap.js
+PASS    test/parallel/test-crypto-encoding-validation-error.js
+PASS    test/parallel/test-crypto-fips-indicator-strict.js
 SKIP    test/parallel/test-crypto-fips.js
 PASS    test/parallel/test-crypto-from-binary.js
 PASS    test/parallel/test-crypto-gcm-explicit-short-tag.js
-FAIL    test/parallel/test-crypto-gcm-implicit-short-tag.js
-FAIL    test/parallel/test-crypto-getcipherinfo.js
+PASS    test/parallel/test-crypto-gcm-implicit-short-tag.js
+PASS    test/parallel/test-crypto-getcipherinfo.js
 SKIP    test/parallel/test-crypto-hash-stream-error.js
-FAIL    test/parallel/test-crypto-hash-stream-pipe.js
-FAIL    test/parallel/test-crypto-hash.js
-FAIL    test/parallel/test-crypto-hkdf.js
-FAIL    test/parallel/test-crypto-hmac.js
-FAIL    test/parallel/test-crypto-jwk-raw-validation.js
-FAIL    test/parallel/test-crypto-key-encoding-provider-cipher.js
-FAIL    test/parallel/test-crypto-key-objects-ec-jwk-private.js
-FAIL    test/parallel/test-crypto-key-objects-messageport.js
-FAIL    test/parallel/test-crypto-key-objects-raw.js
+PASS    test/parallel/test-crypto-hash-stream-pipe.js
+PASS    test/parallel/test-crypto-hash.js
+PASS    test/parallel/test-crypto-hkdf.js
+PASS    test/parallel/test-crypto-hmac.js
+PASS    test/parallel/test-crypto-jwk-raw-validation.js
+PASS    test/parallel/test-crypto-key-encoding-provider-cipher.js
+PASS    test/parallel/test-crypto-key-objects-ec-jwk-private.js
+PASS    test/parallel/test-crypto-key-objects-messageport.js
+PASS    test/parallel/test-crypto-key-objects-raw.js
 SKIP    test/parallel/test-crypto-key-objects-to-crypto-key.js
-FAIL    test/parallel/test-crypto-key-objects.js
+PASS    test/parallel/test-crypto-key-objects.js
 PASS    test/parallel/test-crypto-key-store-pkcs11.js
-FAIL    test/parallel/test-crypto-key-store.js
-FAIL    test/parallel/test-crypto-keygen-async-dsa-key-object.js
-FAIL    test/parallel/test-crypto-keygen-async-dsa.js
-FAIL    test/parallel/test-crypto-keygen-async-elliptic-curve-jwk-ec.js
-FAIL    test/parallel/test-crypto-keygen-async-elliptic-curve-jwk-rsa.js
-FAIL    test/parallel/test-crypto-keygen-async-elliptic-curve-jwk.js
-FAIL    test/parallel/test-crypto-keygen-async-encrypted-private-key-der.js
-FAIL    test/parallel/test-crypto-keygen-async-encrypted-private-key.js
-FAIL    test/parallel/test-crypto-keygen-async-explicit-elliptic-curve-encrypted-p256.js
-FAIL    test/parallel/test-crypto-keygen-async-explicit-elliptic-curve-encrypted.js.js
-FAIL    test/parallel/test-crypto-keygen-async-explicit-elliptic-curve.js
-FAIL    test/parallel/test-crypto-keygen-async-named-elliptic-curve-encrypted-p256.js
-FAIL    test/parallel/test-crypto-keygen-async-named-elliptic-curve-encrypted.js
-FAIL    test/parallel/test-crypto-keygen-async-named-elliptic-curve.js
-FAIL    test/parallel/test-crypto-keygen-async-rsa.js
-FAIL    test/parallel/test-crypto-keygen-bit-length.js
-FAIL    test/parallel/test-crypto-keygen-deprecation.js
-FAIL    test/parallel/test-crypto-keygen-dh-classic.js
-FAIL    test/parallel/test-crypto-keygen-duplicate-deprecated-option.js
-FAIL    test/parallel/test-crypto-keygen-ec-group-names.js
-FAIL    test/parallel/test-crypto-keygen-eddsa.js
-FAIL    test/parallel/test-crypto-keygen-empty-passphrase-no-error.js
-FAIL    test/parallel/test-crypto-keygen-empty-passphrase-no-prompt.js
-FAIL    test/parallel/test-crypto-keygen-invalid-parameter-encoding-dsa.js
-FAIL    test/parallel/test-crypto-keygen-invalid-parameter-encoding-ec.js
-FAIL    test/parallel/test-crypto-keygen-key-object-without-encoding.js
-FAIL    test/parallel/test-crypto-keygen-key-objects.js
+PASS    test/parallel/test-crypto-key-store.js
+PASS    test/parallel/test-crypto-keygen-async-dsa-key-object.js
+PASS    test/parallel/test-crypto-keygen-async-dsa.js
+PASS    test/parallel/test-crypto-keygen-async-elliptic-curve-jwk-ec.js
+PASS    test/parallel/test-crypto-keygen-async-elliptic-curve-jwk-rsa.js
+PASS    test/parallel/test-crypto-keygen-async-elliptic-curve-jwk.js
+PASS    test/parallel/test-crypto-keygen-async-encrypted-private-key-der.js
+PASS    test/parallel/test-crypto-keygen-async-encrypted-private-key.js
+PASS    test/parallel/test-crypto-keygen-async-explicit-elliptic-curve-encrypted-p256.js
+PASS    test/parallel/test-crypto-keygen-async-explicit-elliptic-curve-encrypted.js.js
+PASS    test/parallel/test-crypto-keygen-async-explicit-elliptic-curve.js
+PASS    test/parallel/test-crypto-keygen-async-named-elliptic-curve-encrypted-p256.js
+PASS    test/parallel/test-crypto-keygen-async-named-elliptic-curve-encrypted.js
+PASS    test/parallel/test-crypto-keygen-async-named-elliptic-curve.js
+PASS    test/parallel/test-crypto-keygen-async-rsa.js
+PASS    test/parallel/test-crypto-keygen-bit-length.js
+PASS    test/parallel/test-crypto-keygen-deprecation.js
+PASS    test/parallel/test-crypto-keygen-dh-classic.js
+PASS    test/parallel/test-crypto-keygen-duplicate-deprecated-option.js
+PASS    test/parallel/test-crypto-keygen-ec-group-names.js
+PASS    test/parallel/test-crypto-keygen-eddsa.js
+PASS    test/parallel/test-crypto-keygen-empty-passphrase-no-error.js
+PASS    test/parallel/test-crypto-keygen-empty-passphrase-no-prompt.js
+PASS    test/parallel/test-crypto-keygen-invalid-parameter-encoding-dsa.js
+PASS    test/parallel/test-crypto-keygen-invalid-parameter-encoding-ec.js
+PASS    test/parallel/test-crypto-keygen-key-object-without-encoding.js
+PASS    test/parallel/test-crypto-keygen-key-objects.js
 PASS    test/parallel/test-crypto-keygen-missing-oid.js
-FAIL    test/parallel/test-crypto-keygen-no-rsassa-pss-params.js
-FAIL    test/parallel/test-crypto-keygen-non-standard-public-exponent.js
-FAIL    test/parallel/test-crypto-keygen-promisify.js
-FAIL    test/parallel/test-crypto-keygen-raw.js
-FAIL    test/parallel/test-crypto-keygen-rfc8017-9-1.js
-FAIL    test/parallel/test-crypto-keygen-rfc8017-a-2-3.js
-FAIL    test/parallel/test-crypto-keygen-rsa-pss.js
+PASS    test/parallel/test-crypto-keygen-no-rsassa-pss-params.js
+PASS    test/parallel/test-crypto-keygen-non-standard-public-exponent.js
+PASS    test/parallel/test-crypto-keygen-promisify.js
+PASS    test/parallel/test-crypto-keygen-raw.js
+PASS    test/parallel/test-crypto-keygen-rfc8017-9-1.js
+PASS    test/parallel/test-crypto-keygen-rfc8017-a-2-3.js
+PASS    test/parallel/test-crypto-keygen-rsa-pss.js
 PASS    test/parallel/test-crypto-keygen-sync.js
-FAIL    test/parallel/test-crypto-keygen.js
-FAIL    test/parallel/test-crypto-keyobject-brand-check.js
-FAIL    test/parallel/test-crypto-keyobject-clone-transfer.js
-FAIL    test/parallel/test-crypto-keyobject-hidden-slots.js
-FAIL    test/parallel/test-crypto-keyobject-no-own-symbols.js
-FAIL    test/parallel/test-crypto-lazy-transform-writable.js
-FAIL    test/parallel/test-crypto-mac-errors.js
-FAIL    test/parallel/test-crypto-mac-unsupported.js
+PASS    test/parallel/test-crypto-keygen.js
+PASS    test/parallel/test-crypto-keyobject-brand-check.js
+PASS    test/parallel/test-crypto-keyobject-clone-transfer.js
+PASS    test/parallel/test-crypto-keyobject-hidden-slots.js
+PASS    test/parallel/test-crypto-keyobject-no-own-symbols.js
+PASS    test/parallel/test-crypto-lazy-transform-writable.js
+PASS    test/parallel/test-crypto-mac-errors.js
+PASS    test/parallel/test-crypto-mac-unsupported.js
 SKIP    test/parallel/test-crypto-mac-vectors.js
 SKIP    test/parallel/test-crypto-mac.js
-FAIL    test/parallel/test-crypto-negative-zero.js
-FAIL    test/parallel/test-crypto-no-algorithm.js
-FAIL    test/parallel/test-crypto-oaep-zero-length.js
-FAIL    test/parallel/test-crypto-oneshot-hash-xof.js
-FAIL    test/parallel/test-crypto-oneshot-hash.js
+PASS    test/parallel/test-crypto-negative-zero.js
+PASS    test/parallel/test-crypto-no-algorithm.js
+PASS    test/parallel/test-crypto-oaep-zero-length.js
+PASS    test/parallel/test-crypto-oneshot-hash-xof.js
+PASS    test/parallel/test-crypto-oneshot-hash.js
 PASS    test/parallel/test-crypto-op-during-process-exit.js
 PASS    test/parallel/test-crypto-padding-aes256.js
-FAIL    test/parallel/test-crypto-padding.js
-FAIL    test/parallel/test-crypto-pbkdf2.js
-FAIL    test/parallel/test-crypto-pkcs12.js
-FAIL    test/parallel/test-crypto-pqc-encrypted-pkcs8.js
-FAIL    test/parallel/test-crypto-pqc-key-objects-ml-dsa.js
-FAIL    test/parallel/test-crypto-pqc-key-objects-ml-kem.js
-FAIL    test/parallel/test-crypto-pqc-key-objects-slh-dsa.js
-FAIL    test/parallel/test-crypto-pqc-keygen-ml-dsa.js
-FAIL    test/parallel/test-crypto-pqc-keygen-ml-kem.js
-FAIL    test/parallel/test-crypto-pqc-keygen-slh-dsa.js
-FAIL    test/parallel/test-crypto-pqc-sign-verify-ml-dsa.js
+PASS    test/parallel/test-crypto-padding.js
+PASS    test/parallel/test-crypto-pbkdf2.js
+PASS    test/parallel/test-crypto-pkcs12.js
+PASS    test/parallel/test-crypto-pqc-encrypted-pkcs8.js
+PASS    test/parallel/test-crypto-pqc-key-objects-ml-dsa.js
+PASS    test/parallel/test-crypto-pqc-key-objects-ml-kem.js
+PASS    test/parallel/test-crypto-pqc-key-objects-slh-dsa.js
+PASS    test/parallel/test-crypto-pqc-keygen-ml-dsa.js
+PASS    test/parallel/test-crypto-pqc-keygen-ml-kem.js
+PASS    test/parallel/test-crypto-pqc-keygen-slh-dsa.js
+PASS    test/parallel/test-crypto-pqc-sign-verify-ml-dsa.js
 SKIP    test/parallel/test-crypto-prepare-asymmetric-cryptokey.js
 SKIP    test/parallel/test-crypto-prepare-asymmetric-key.js
-FAIL    test/parallel/test-crypto-prime.js
-FAIL    test/parallel/test-crypto-private-decrypt-gh32240.js
-FAIL    test/parallel/test-crypto-provider-cache-snapshot.js
+PASS    test/parallel/test-crypto-prime.js
+PASS    test/parallel/test-crypto-private-decrypt-gh32240.js
+PASS    test/parallel/test-crypto-provider-cache-snapshot.js
 SKIP    test/parallel/test-crypto-provider-cache.js
 SKIP    test/parallel/test-crypto-provider-hash-options.js
 SKIP    test/parallel/test-crypto-provider-hashes.js
-FAIL    test/parallel/test-crypto-psychic-signatures.js
-FAIL    test/parallel/test-crypto-publicDecrypt-fails-first-time.js
-FAIL    test/parallel/test-crypto-random-cache-snapshot.js
+PASS    test/parallel/test-crypto-psychic-signatures.js
+PASS    test/parallel/test-crypto-publicDecrypt-fails-first-time.js
+PASS    test/parallel/test-crypto-random-cache-snapshot.js
 PASS    test/parallel/test-crypto-random.js
-FAIL    test/parallel/test-crypto-randomfillsync-regression.js
-FAIL    test/parallel/test-crypto-randomuuid.js
-FAIL    test/parallel/test-crypto-randomuuidv7.js
-FAIL    test/parallel/test-crypto-raw-key-type-validation.js
-FAIL    test/parallel/test-crypto-rsa-dsa.js
-FAIL    test/parallel/test-crypto-rsa-multiprime-jwk.js
-FAIL    test/parallel/test-crypto-rsa-oaep-mgf1.js
-FAIL    test/parallel/test-crypto-rsa-pkcs1-public-key.js
-FAIL    test/parallel/test-crypto-rsa-pss-default-salt-length.js
-FAIL    test/parallel/test-crypto-rsa-pss-parameters.js
-FAIL    test/parallel/test-crypto-scrypt.js
+PASS    test/parallel/test-crypto-randomfillsync-regression.js
+PASS    test/parallel/test-crypto-randomuuid.js
+PASS    test/parallel/test-crypto-randomuuidv7.js
+PASS    test/parallel/test-crypto-raw-key-type-validation.js
+PASS    test/parallel/test-crypto-rsa-dsa.js
+PASS    test/parallel/test-crypto-rsa-multiprime-jwk.js
+PASS    test/parallel/test-crypto-rsa-oaep-mgf1.js
+PASS    test/parallel/test-crypto-rsa-pkcs1-public-key.js
+PASS    test/parallel/test-crypto-rsa-pss-default-salt-length.js
+PASS    test/parallel/test-crypto-rsa-pss-parameters.js
+PASS    test/parallel/test-crypto-scrypt.js
 SKIP    test/parallel/test-crypto-sec-level.js
-FAIL    test/parallel/test-crypto-secret-keygen.js
-FAIL    test/parallel/test-crypto-secure-heap.js
-FAIL    test/parallel/test-crypto-sign-verify.js
-FAIL    test/parallel/test-crypto-stream.js
-FAIL    test/parallel/test-crypto-subtle-cross-realm.js
-FAIL    test/parallel/test-crypto-subtle-zero-length.js
+PASS    test/parallel/test-crypto-secret-keygen.js
+PASS    test/parallel/test-crypto-secure-heap.js
+PASS    test/parallel/test-crypto-sign-verify.js
+PASS    test/parallel/test-crypto-stream.js
+PASS    test/parallel/test-crypto-subtle-cross-realm.js
+PASS    test/parallel/test-crypto-subtle-zero-length.js
 PASS    test/parallel/test-crypto-update-encoding.js
-FAIL    test/parallel/test-crypto-verify-failure.js
-FAIL    test/parallel/test-crypto-webcrypto-aes-decrypt-tag-too-small.js
-FAIL    test/parallel/test-crypto-worker-thread.js
+PASS    test/parallel/test-crypto-verify-failure.js
+PASS    test/parallel/test-crypto-webcrypto-aes-decrypt-tag-too-small.js
+PASS    test/parallel/test-crypto-worker-thread.js
 SKIP    test/parallel/test-crypto-x509-brand-check.js
 SKIP    test/parallel/test-crypto-x509-clone-transfer.js
-FAIL    test/parallel/test-crypto-x509-hidden-slots.js
-FAIL    test/parallel/test-crypto-x509-name-non-string.js
+PASS    test/parallel/test-crypto-x509-hidden-slots.js
+PASS    test/parallel/test-crypto-x509-name-non-string.js
 SKIP    test/parallel/test-crypto-x509.js
 FAIL    test/parallel/test-crypto.js
 FAIL    test/parallel/test-cwd-enoent-improved-message.js
@@ -2052,75 +2114,75 @@ FAIL    test/parallel/test-http2-write-empty-string.js
 FAIL    test/parallel/test-http2-write-finishes-after-stream-destroy.js
 FAIL    test/parallel/test-http2-zero-length-header.js
 FAIL    test/parallel/test-http2-zero-length-write.js
-FAIL    test/parallel/test-https-abortcontroller.js
-FAIL    test/parallel/test-https-agent-abort-controller.js
-FAIL    test/parallel/test-https-agent-additional-options.js
-FAIL    test/parallel/test-https-agent-checkserveridentity-reuse.js
-FAIL    test/parallel/test-https-agent-constructor.js
-FAIL    test/parallel/test-https-agent-create-connection.js
+PASS    test/parallel/test-https-abortcontroller.js
+PASS    test/parallel/test-https-agent-abort-controller.js
+PASS    test/parallel/test-https-agent-additional-options.js
+PASS    test/parallel/test-https-agent-checkserveridentity-reuse.js
+PASS    test/parallel/test-https-agent-constructor.js
+PASS    test/parallel/test-https-agent-create-connection.js
 PASS    test/parallel/test-https-agent-disable-session-reuse.js
-FAIL    test/parallel/test-https-agent-getname.js
-FAIL    test/parallel/test-https-agent-keylog.js
-FAIL    test/parallel/test-https-agent-pfx-object-array-reuse.js
-FAIL    test/parallel/test-https-agent-servername.js
+PASS    test/parallel/test-https-agent-getname.js
+PASS    test/parallel/test-https-agent-keylog.js
+PASS    test/parallel/test-https-agent-pfx-object-array-reuse.js
+PASS    test/parallel/test-https-agent-servername.js
 PASS    test/parallel/test-https-agent-session-eviction.js
-FAIL    test/parallel/test-https-agent-session-injection.js
+PASS    test/parallel/test-https-agent-session-injection.js
 PASS    test/parallel/test-https-agent-session-reuse.js
-FAIL    test/parallel/test-https-agent-sni.js
-FAIL    test/parallel/test-https-agent-sockets-leak.js
-FAIL    test/parallel/test-https-agent-tls-policy-reuse.js
-FAIL    test/parallel/test-https-agent-unref-socket.js
-FAIL    test/parallel/test-https-agent.js
-FAIL    test/parallel/test-https-argument-of-creating.js
-FAIL    test/parallel/test-https-autoselectfamily.js
-FAIL    test/parallel/test-https-byteswritten.js
-FAIL    test/parallel/test-https-client-checkServerIdentity.js
-FAIL    test/parallel/test-https-client-get-url.js
-FAIL    test/parallel/test-https-client-override-global-agent.js
-FAIL    test/parallel/test-https-client-reject.js
-FAIL    test/parallel/test-https-client-renegotiation-limit.js
-FAIL    test/parallel/test-https-client-resume.js
+PASS    test/parallel/test-https-agent-sni.js
+PASS    test/parallel/test-https-agent-sockets-leak.js
+PASS    test/parallel/test-https-agent-tls-policy-reuse.js
+PASS    test/parallel/test-https-agent-unref-socket.js
+PASS    test/parallel/test-https-agent.js
+PASS    test/parallel/test-https-argument-of-creating.js
+PASS    test/parallel/test-https-autoselectfamily.js
+PASS    test/parallel/test-https-byteswritten.js
+PASS    test/parallel/test-https-client-checkServerIdentity.js
+PASS    test/parallel/test-https-client-get-url.js
+PASS    test/parallel/test-https-client-override-global-agent.js
+PASS    test/parallel/test-https-client-reject.js
+PASS    test/parallel/test-https-client-renegotiation-limit.js
+PASS    test/parallel/test-https-client-resume.js
 PASS    test/parallel/test-https-close.js
-FAIL    test/parallel/test-https-connect-address-family.js
-FAIL    test/parallel/test-https-connecting-to-http.js
-FAIL    test/parallel/test-https-drain.js
-FAIL    test/parallel/test-https-empty-write-nested-parser-execute.js
-FAIL    test/parallel/test-https-eof-for-eom.js
-FAIL    test/parallel/test-https-expect-continue-reuse-race.js
-FAIL    test/parallel/test-https-foafssl.js
-FAIL    test/parallel/test-https-host-headers.js
-FAIL    test/parallel/test-https-hwm.js
-FAIL    test/parallel/test-https-insecure-parse-per-stream.js
-FAIL    test/parallel/test-https-keep-alive-drop-requests.js
-FAIL    test/parallel/test-https-localaddress-bind-error.js
+PASS    test/parallel/test-https-connect-address-family.js
+PASS    test/parallel/test-https-connecting-to-http.js
+PASS    test/parallel/test-https-drain.js
+PASS    test/parallel/test-https-empty-write-nested-parser-execute.js
+PASS    test/parallel/test-https-eof-for-eom.js
+PASS    test/parallel/test-https-expect-continue-reuse-race.js
+PASS    test/parallel/test-https-foafssl.js
+PASS    test/parallel/test-https-host-headers.js
+PASS    test/parallel/test-https-hwm.js
+PASS    test/parallel/test-https-insecure-parse-per-stream.js
+PASS    test/parallel/test-https-keep-alive-drop-requests.js
+PASS    test/parallel/test-https-localaddress-bind-error.js
 SKIP    test/parallel/test-https-localaddress.js
-FAIL    test/parallel/test-https-max-header-size-per-stream.js
-FAIL    test/parallel/test-https-max-headers-count.js
+PASS    test/parallel/test-https-max-header-size-per-stream.js
+PASS    test/parallel/test-https-max-headers-count.js
 PASS    test/parallel/test-https-options-boolean-check.js
-FAIL    test/parallel/test-https-pfx.js
-FAIL    test/parallel/test-https-request-arguments.js
-FAIL    test/parallel/test-https-resume-after-renew.js
-FAIL    test/parallel/test-https-selfsigned-no-keycertsign-no-crash.js
-FAIL    test/parallel/test-https-server-async-dispose.js
-FAIL    test/parallel/test-https-server-close-all.js
-FAIL    test/parallel/test-https-server-close-destroy-timeout.js
-FAIL    test/parallel/test-https-server-close-idle.js
-FAIL    test/parallel/test-https-server-connections-checking-leak.js
-FAIL    test/parallel/test-https-server-headers-timeout.js
-FAIL    test/parallel/test-https-server-options-incoming-message.js
-FAIL    test/parallel/test-https-server-options-server-response.js
-FAIL    test/parallel/test-https-server-request-timeout.js
-FAIL    test/parallel/test-https-session-reuse-different-servername.js
-FAIL    test/parallel/test-https-set-timeout-server.js
-FAIL    test/parallel/test-https-simple.js
-FAIL    test/parallel/test-https-snicallback-override.js
+PASS    test/parallel/test-https-pfx.js
+PASS    test/parallel/test-https-request-arguments.js
+PASS    test/parallel/test-https-resume-after-renew.js
+PASS    test/parallel/test-https-selfsigned-no-keycertsign-no-crash.js
+PASS    test/parallel/test-https-server-async-dispose.js
+PASS    test/parallel/test-https-server-close-all.js
+PASS    test/parallel/test-https-server-close-destroy-timeout.js
+PASS    test/parallel/test-https-server-close-idle.js
+PASS    test/parallel/test-https-server-connections-checking-leak.js
+PASS    test/parallel/test-https-server-headers-timeout.js
+PASS    test/parallel/test-https-server-options-incoming-message.js
+PASS    test/parallel/test-https-server-options-server-response.js
+PASS    test/parallel/test-https-server-request-timeout.js
+PASS    test/parallel/test-https-session-reuse-different-servername.js
+PASS    test/parallel/test-https-set-timeout-server.js
+PASS    test/parallel/test-https-simple.js
+PASS    test/parallel/test-https-snicallback-override.js
 PASS    test/parallel/test-https-socket-options.js
-FAIL    test/parallel/test-https-strict.js
-FAIL    test/parallel/test-https-timeout-server-2.js
-FAIL    test/parallel/test-https-timeout-server.js
-FAIL    test/parallel/test-https-timeout.js
-FAIL    test/parallel/test-https-truncate.js
-FAIL    test/parallel/test-https-unix-socket-self-signed.js
+PASS    test/parallel/test-https-strict.js
+PASS    test/parallel/test-https-timeout-server-2.js
+PASS    test/parallel/test-https-timeout-server.js
+PASS    test/parallel/test-https-timeout.js
+PASS    test/parallel/test-https-truncate.js
+PASS    test/parallel/test-https-unix-socket-self-signed.js
 SKIP    test/parallel/test-icu-data-dir.js
 FAIL    test/parallel/test-icu-env.js
 FAIL    test/parallel/test-icu-minimum-version.js

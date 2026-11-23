@@ -97,7 +97,6 @@ int32_t g_next_thread_id = 1;
 std::unordered_map<int32_t, std::shared_ptr<PortState>> g_ports;
 std::unordered_map<int32_t, std::shared_ptr<WorkerState>> g_workers;
 
-thread_local bool t_is_main_thread = true;
 thread_local int32_t t_thread_id = 0;
 thread_local int32_t t_parent_port_id = 0;
 thread_local SerializedMsg t_worker_data;
@@ -458,7 +457,7 @@ JSC::EncodedJSValue JsReceiveMessageOnPort(
 
 void WorkerEntry(void* arg) {
   auto* st = static_cast<WorkerState*>(arg);
-  t_is_main_thread = false;
+  SetIsMainThread(false);
   t_thread_id = st->thread_id;
   t_parent_port_id = st->worker_port_id;
   t_has_worker_data = !st->worker_data.payload.empty();
@@ -741,7 +740,7 @@ JSC::EncodedJSValue JsGetThreadContext(JSC::JSGlobalObject* global,
   JSC::VM& vm = global->vm();
   JSC::JSObject* res = NewPlainObject(global).getObject();
   res->putDirect(vm, JSC::Identifier::fromString(vm, "isMainThread"_s),
-                 JSC::jsBoolean(t_is_main_thread));
+                 JSC::jsBoolean(IsMainThread()));
   res->putDirect(vm, JSC::Identifier::fromString(vm, "threadId"_s),
                  JSC::jsNumber(t_thread_id));
   res->putDirect(vm, JSC::Identifier::fromString(vm, "parentPortId"_s),
