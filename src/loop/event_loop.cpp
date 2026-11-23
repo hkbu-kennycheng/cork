@@ -184,6 +184,17 @@ int EventLoop::Run() {
     // ensures uv_run returns control to Run() so DrainTimers can check
     // the wheel. The idle handle is NOT started here; it is started
     // only when the timer wheel reports pending (Init arm).
+    // Pending phase (Node): fire completions whose uv request finished
+    // during a previous iteration's poll — fs threadpool completions, child
+    // processes. Placed at the top of each iteration so a completion that
+    // arrived in iteration N's poll fires AFTER iteration N's immediates
+    // (drained at the end of the previous iteration body) and BEFORE
+    // iteration N+1's timers (the tick hook below runs DrainTimers) —
+    // reproducing Node's `immediate -> fs:cb -> timer:0` order.
+    if (callbacks_.pending) {
+      callbacks_.pending();
+      RunCheckpoint();
+    }
     if (check_armed_) {
       uv_check_stop(&check_handle_);
       check_armed_ = false;
@@ -284,6 +295,16 @@ int EventLoop::Run() {
       // the real-time deadline elapsed (io_poll blocked until then).
       if (callbacks_.tick) {
         callbacks_.tick(UINT64_MAX);
+        RunCheckpoint();
+      }
+      // Fire completions queued by the final iteration's poll (fs threadpool
+      // requests) in a final pending phase — Node runs the pending phase of
+      // the last iteration BEFORE beforeExit/exit. Without this, a fs
+      // callback enqueued during the last uv_run only drains after the JS
+      // 'exit' event fires, so common.mustCall's exit-time check reports
+      // "Expected exactly 1, actual 0".
+      if (callbacks_.pending) {
+        callbacks_.pending();
         RunCheckpoint();
       }
       if (uv_loop_alive(&loop_) || !immediates_.empty()) continue;

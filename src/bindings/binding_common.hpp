@@ -136,6 +136,11 @@ void DrainProcesses(JSC::JSGlobalObject* global);
 void DrainNet(JSC::JSGlobalObject* global);
 void DrainDns(JSC::JSGlobalObject* global);
 
+// FS plumbing (binding_fs.cpp): uv_fs_* completions snapshot their result on
+// the libuv threadpool thread; DrainFs invokes the JS callbacks on the
+// embedder stack (loop tick hook, JSC lock held).
+void DrainFs(JSC::JSGlobalObject* global);
+
 // DNS/UDP plumbing (binding_cares.cpp / binding_udp.cpp): uv_getaddrinfo /
 // uv_getnameinfo completions and uv_udp recv/send/close events are queued
 // without the JSC lock; DrainCares / DrainUdp invoke the JS handlers on the

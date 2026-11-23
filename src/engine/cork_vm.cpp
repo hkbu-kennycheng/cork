@@ -265,6 +265,17 @@ int CorkVM::Run() {
     bindings::DrainUdp(impl_->global);
     DrainMicrotasks();
   };
+  // fs completions are Node pending-phase callbacks: their uv request
+  // finishes during iteration N's poll, and their JS callback fires in the
+  // pending phase, which sits between iteration N's check phase (the
+  // immediates Run() drains at the end of iteration N) and iteration N+1's
+  // timers. The loop invokes this at the top of each iteration, which
+  // reproduces Node's `immediate -> fs:cb -> timer:0` order (see
+  // tests/unit/test_event_loop_order.js fs-callback-order).
+  loop_.callbacks().pending = [this]() {
+    JSC::JSLockHolder lock(this->vm());
+    bindings::DrainFs(impl_->global);
+  };
   // beforeExit: give JS one last chance to schedule work. runBeforeExit
   // emits the JS 'beforeExit' event; keep_going is true when JS scheduled
   // more work (a nextTick/microtask/timer/immediate), detected by the
@@ -282,6 +293,13 @@ int CorkVM::Run() {
   // The terminal 'exit' event is emitted exactly once, from emitExit().
   loop_.callbacks().exit = [this]() { emitExit(); };
   int code = loop_.Run();
+  {
+    // An fs completion that landed during the loop's final iteration has no
+    // next iteration to fire it in the pending phase — drain it once here so
+    // its JS callback runs before exit.
+    JSC::JSLockHolder lock(this->vm());
+    bindings::DrainFs(impl_->global);
+  }
   DrainMicrotasks();
   // The loop can also return after process.exit() stopped it; still make sure
   // 'exit' fires exactly once.

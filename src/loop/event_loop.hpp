@@ -41,6 +41,13 @@ struct EventLoopCallbacks {
   // DrainTimers to skip timers that became due during this iteration, so
   // that setImmediate fires before a 0ms setTimeout from top-level JS).
   std::function<void(uint64_t)> tick;
+  // Fired after each uv_run turn's immediate (check-phase) drain. Models
+  // Node's pending phase position for threadpool-completion callbacks (fs):
+  // a completion that arrives during iteration N fires AFTER iteration N's
+  // immediates and BEFORE iteration N+1's timers — matching Node's observed
+  // `immediate, fs:cb, timer:0` order. The engine installs one that acquires
+  // the JSC lock and calls bindings::DrainFs.
+  std::function<void()> pending;
   // Fired when the loop would otherwise exit with no pending handles.
   // Returning false from this callback keeps the loop alive (Node's
   // beforeExit semantics). Returning true (or not setting it) lets the loop
