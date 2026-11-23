@@ -168,7 +168,9 @@ EncodedJSValue js_keyDerivePublic(JSGlobalObject* global, JSC::CallFrame* frame)
   return JSValue::encode(JSC::jsNumber(pub));
 }
 
-// keyInfo(id) -> { type, asymType, bits, namedCurve, secretLength }
+// keyInfo(id) -> { type, asymType, bits, namedCurve, secretLength,
+//                  publicExponent?, pssDigest?, pssMgf1?, pssSaltlen?,
+//                  modulusBits?, divisorBits? }
 EncodedJSValue js_keyInfo(JSGlobalObject* global, JSC::CallFrame* frame) {
   ck_key_id id = KeyIdArg(global, frame->argument(0));
   int32_t type = ck_key_type(id);
@@ -187,14 +189,34 @@ EncodedJSValue js_keyInfo(JSGlobalObject* global, JSC::CallFrame* frame) {
   SetProperty(global, o, "bits", JSC::jsNumber(bits));
   SetProperty(global, o, "namedCurve", NewString(vm, curve));
   SetProperty(global, o, "secretLength", JSC::jsNumber(secret_len > 0 ? secret_len : 0));
+  // RSA / RSA-PSS: public exponent (decimal string; JS side converts to BigInt).
+  char exp[64] = {0};
+  if (ck_key_public_exponent_str(id, exp, sizeof(exp)) == 1) {
+    SetProperty(global, o, "publicExponent", NewString(vm, exp));
+  }
+  // RSA-PSS parameters.
+  char pss_d[32] = {0}, pss_m[32] = {0};
+  int32_t saltlen = -1;
+  if (ck_key_pss_details(id, pss_d, sizeof(pss_d), pss_m, sizeof(pss_m), &saltlen) == 1) {
+    SetProperty(global, o, "pssDigest", NewString(vm, pss_d));
+    SetProperty(global, o, "pssMgf1", NewString(vm, pss_m));
+    SetProperty(global, o, "pssSaltlen", JSC::jsNumber(saltlen));
+  }
+  // DSA: p-bits (modulusLength) / q-bits (divisorLength).
+  int32_t mod_bits = 0, div_bits = 0;
+  ck_key_param_bits(id, &mod_bits, &div_bits);
+  if (mod_bits > 0) SetProperty(global, o, "modulusBits", JSC::jsNumber(mod_bits));
+  if (div_bits > 0) SetProperty(global, o, "divisorBits", JSC::jsNumber(div_bits));
   return JSValue::encode(o);
 }
 
-// keyExport(id, format, type) -> Uint8Array.
+// keyExport(id, format, type, cipher, passphrase) -> Uint8Array.
 EncodedJSValue js_keyExport(JSGlobalObject* global, JSC::CallFrame* frame) {
   ck_key_id id = KeyIdArg(global, frame->argument(0));
   std::string format = frame->argument(1).isString() ? ToUtf8(global, frame->argument(1)) : "pem";
   std::string type = frame->argument(2).isString() ? ToUtf8(global, frame->argument(2)) : "";
+  std::string cipher = frame->argument(3).isString() ? ToUtf8(global, frame->argument(3)) : "";
+  std::string passphrase = frame->argument(4).isString() ? ToUtf8(global, frame->argument(4)) : "";
   int32_t encoding = format == "der" ? 1 : 0;
   int32_t fmt = 0;
   if (type == "pkcs8") fmt = 1;
@@ -207,10 +229,17 @@ EncodedJSValue js_keyExport(JSGlobalObject* global, JSC::CallFrame* frame) {
   }
   if (ck_key_type(id) < 0) { Throw(global, NewError(global, "Invalid key object")); return JSValue::encode(jsUndefined()); }
 
-  std::vector<uint8_t> buf(32768);
-  for (int attempt = 0; attempt < 2; ++attempt) {
-    int32_t n = ck_export_key(id, encoding, fmt, buf.data(), buf.size());
-    if (n < 0) { Throw(global, NewError(global, "key export failed")); return JSValue::encode(jsUndefined()); }
+  std::vector<uint8_t> buf(65536);
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    int32_t n = ck_export_key(id, encoding, fmt,
+                              cipher.empty() ? nullptr : cipher.c_str(),
+                              cipher.empty() ? nullptr : passphrase.c_str(),
+                              buf.data(), buf.size());
+    if (n < 0) {
+      const char* err = ck_last_error();
+      Throw(global, NewError(global, std::string("key export failed: ") + (err && *err ? err : "unknown")));
+      return JSValue::encode(jsUndefined());
+    }
     if (n == 0) {
       buf.resize(buf.size() * 4);
       continue;
@@ -218,6 +247,50 @@ EncodedJSValue js_keyExport(JSGlobalObject* global, JSC::CallFrame* frame) {
     return JSValue::encode(WrapBytes(global, buf.data(), static_cast<size_t>(n)));
   }
   Throw(global, NewError(global, "key export: buffer too small"));
+  return JSValue::encode(jsUndefined());
+}
+
+// keyExportJwk(id, isPublic) -> JSON string (caller JSON.parses).
+EncodedJSValue js_keyExportJwk(JSGlobalObject* global, JSC::CallFrame* frame) {
+  ck_key_id id = KeyIdArg(global, frame->argument(0));
+  int32_t is_public = frame->argument(1).toBoolean(global) ? 1 : 0;
+  std::vector<char> buf(65536);
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    int32_t n = ck_key_export_jwk(id, is_public, buf.data(), buf.size());
+    if (n < 0) {
+      const char* err = ck_last_error();
+      Throw(global, NewError(global, std::string("JWK export failed: ") + (err && *err ? err : "unknown")));
+      return JSValue::encode(jsUndefined());
+    }
+    if (n == 0) {
+      buf.resize(buf.size() * 4);
+      continue;
+    }
+    return JSValue::encode(NewString(global->vm(), std::string(buf.data(), static_cast<size_t>(n))));
+  }
+  Throw(global, NewError(global, "JWK export: buffer too small"));
+  return JSValue::encode(jsUndefined());
+}
+
+// keyExportRaw(id, form) -> Uint8Array. form: 0 public, 1 private, 2 seed.
+EncodedJSValue js_keyExportRaw(JSGlobalObject* global, JSC::CallFrame* frame) {
+  ck_key_id id = KeyIdArg(global, frame->argument(0));
+  int32_t form = static_cast<int32_t>(frame->argument(1).toNumber(global));
+  std::vector<uint8_t> buf(65536);
+  for (int attempt = 0; attempt < 4; ++attempt) {
+    int32_t n = ck_key_export_raw(id, form, buf.data(), buf.size());
+    if (n < 0) {
+      const char* err = ck_last_error();
+      Throw(global, NewError(global, std::string("raw export failed: ") + (err && *err ? err : "unknown")));
+      return JSValue::encode(jsUndefined());
+    }
+    if (n == 0) {
+      buf.resize(buf.size() * 4);
+      continue;
+    }
+    return JSValue::encode(WrapBytes(global, buf.data(), static_cast<size_t>(n)));
+  }
+  Throw(global, NewError(global, "raw export: buffer too small"));
   return JSValue::encode(jsUndefined());
 }
 
@@ -781,6 +854,8 @@ void RegisterCryptoKeyFunctions(JSGlobalObject* global, JSObject* binding) {
   add("keyDerivePublic", js_keyDerivePublic);
   add("keyInfo", js_keyInfo);
   add("keyExport", js_keyExport);
+  add("keyExportJwk", js_keyExportJwk);
+  add("keyExportRaw", js_keyExportRaw);
   add("getSecretKey", js_getSecretKey);
   add("sign", js_sign);
   add("verify", js_verify);

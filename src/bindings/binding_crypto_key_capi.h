@@ -24,6 +24,14 @@ extern "C" {
 typedef int32_t ck_key_id;
 #define CK_KEY_NONE 0
 
+/* Last OpenSSL error diagnostics. ck_last_error() returns a static buffer
+ * (empty string if nothing recorded) describing the most recent failure,
+ * recorded via ERR_get_error() reason strings at the capi failure sites.
+ * ck_clear_error() wipes it. Read immediately after a negative return; the
+ * buffer is global (single-threaded runtime). */
+void ck_clear_error(void);
+const char* ck_last_error(void);
+
 /* Parse a key. want: 0=auto, 1=private (createPrivateKey), 2=public.
  * format: 0=pem, 1=der. pem_type: 0=auto, 1=pkcs1, 2=sec1, 3=pkcs8.
  * Returns a key id (>0) or CK_KEY_NONE. When out_is_private is non-NULL,
@@ -60,9 +68,39 @@ int32_t ck_key_curve(ck_key_id id, char* buf, size_t buf_len);
 
 /* Export formats: 1=pkcs8, 2=pkcs1, 3=sec1, 4=spki.
  * encoding: 0=pem, 1=der. Returns bytes written, 0 if out_cap too small
- * (required length stored in *out_len if non-NULL), -1 on failure. */
+ * (required length stored in *out_len if non-NULL), -1 on failure.
+ * cipher/passphrase: when non-NULL, the private key is exported encrypted
+ * (PKCS#5 v1.5 PEM/DER). cipher is an OpenSSL cipher name ("aes-128-cbc"). */
 int32_t ck_export_key(ck_key_id id, int32_t encoding, int32_t format,
+                      const char* cipher, const char* passphrase,
                       uint8_t* out, size_t out_cap);
+
+/* Public exponent decimal string (RSA / rsa-pss). Returns 1 when present. */
+int32_t ck_key_public_exponent_str(ck_key_id id, char* buf, size_t buf_len);
+
+/* RSA-PSS key parameters. Fills digest/mgf1 digest names and salt length
+ * (-1 = auto). Returns 1 when the key carries PSS parameters. */
+int32_t ck_key_pss_details(ck_key_id id, char* digest, size_t dlen,
+                            char* mgf1, size_t mlen, int32_t* saltlen);
+
+/* JWK export. Writes NUL-terminated JSON text of the key's JSON Web Key
+ * (Node getJwk shape: kty/crv/n/e/x/y/d/p/q/dp/dq/qi, ext). Returns bytes
+ * written (excluding NUL), 0 if out_cap too small, -1 on failure.
+ * is_public: 1 = public parts only. */
+int32_t ck_key_export_jwk(ck_key_id id, int32_t is_public, char* out,
+                          size_t out_cap);
+
+/* Raw key export (Node 'raw-public'/'raw-private'/'raw-seed').
+ * form: 0 = raw-public (public point / raw pubkey octets),
+ *       1 = raw-private (raw private key octets),
+ *       2 = raw-seed (seed bytes, ML-DSA/ML-KEM style).
+ * Returns bytes written, 0 if out_cap too small, -1 on failure. */
+int32_t ck_key_export_raw(ck_key_id id, int32_t form, uint8_t* out,
+                          size_t out_cap);
+
+/* Key parameter bit lengths: RSA modulus bits (n), DSA p bits, DSA q bits.
+ * Missing/not-applicable params return 0. */
+int32_t ck_key_param_bits(ck_key_id id, int32_t* modulus, int32_t* divisor);
 /* Required export length. -1 on failure. */
 int32_t ck_export_key_len(ck_key_id id, int32_t encoding, int32_t format);
 

@@ -28,6 +28,24 @@
 #include <string.h>
 
 /* ---------------------------------------------------------------------------
+ * Last OpenSSL error (diagnostics for the C++ adapter's Throw()). The failing
+ * operation records the reason string; ck_clear_error() wipes it. Callers
+ * read via ck_last_error() right after a negative return.
+ * ------------------------------------------------------------------------- */
+static char g_ck_last_error[256] = {0};
+
+void ck_clear_error(void) { g_ck_last_error[0] = '\0'; }
+const char* ck_last_error(void) { return g_ck_last_error; }
+
+static void ck_record_error(const char* where) {
+  uint32_t e = (uint32_t)ERR_get_error();
+  if (!e) { g_ck_last_error[0] = '\0'; return; }
+  const char* msg = ERR_reason_error_string(e);
+  snprintf(g_ck_last_error, sizeof(g_ck_last_error), "%s: %s", where,
+           msg ? msg : "unknown openssl error");
+}
+
+/* ---------------------------------------------------------------------------
  * Key registry.
  * ------------------------------------------------------------------------- */
 typedef struct CKey {
@@ -328,6 +346,7 @@ int32_t ck_export_key_len(ck_key_id id, int32_t encoding, int32_t format) {
 }
 
 int32_t ck_export_key(ck_key_id id, int32_t encoding, int32_t format,
+                      const char* cipher, const char* passphrase,
                       uint8_t* out, size_t out_cap) {
   if (id <= 0 || id >= CK_MAX_KEYS) return -1;
   CKey* k = &g_keys[id];
@@ -338,11 +357,78 @@ int32_t ck_export_key(ck_key_id id, int32_t encoding, int32_t format,
   }
   if (!k->pkey) return -1;
 
+  /* Cipher name -> const EVP_CIPHER (NULL for unencrypted export). */
+  const EVP_CIPHER* enc_cipher = NULL;
+  if (cipher && *cipher) {
+    enc_cipher = EVP_get_cipherbyname(cipher);
+    if (!enc_cipher) {
+      snprintf(g_ck_last_error, sizeof(g_ck_last_error),
+               "export: invalid cipher '%s'", cipher);
+      return -1;
+    }
+  }
+
   if (encoding == 1) { /* der */
     unsigned char* der = NULL;
     int len;
     int priv = (format == 1 || format == 2 || format == 3);
     if (priv) {
+      if (enc_cipher) {
+        BIO* mem = BIO_new(BIO_s_mem());
+        if (!mem) return -1;
+        if (PEM_write_bio_PrivateKey(mem, k->pkey, enc_cipher,
+                                     (unsigned char*)passphrase,
+                                     passphrase ? (int)strlen(passphrase) : 0,
+                                     NULL, NULL) != 1) {
+          ck_record_error("export_encrypted_der");
+          ERR_clear_error();
+          BIO_free(mem);
+          return -1;
+        }
+        /* Extract the base64 body of the PEM and decode it: that is the
+         * EncryptedPrivateKeyInfo DER. EVP_DecodeBlock wants a multiple-of-4
+         * input with no newlines. */
+        char* pem = NULL;
+        int plen = BIO_get_mem_data(mem, &pem);
+        BIO_free(mem);
+        if (plen <= 0) return -1;
+        const char* hdr_end = strstr(pem, "\n");
+        if (!hdr_end) { OPENSSL_free(pem); return -1; }
+        const char* body = hdr_end + 1;
+        const char* end = strstr(pem, "-----END");
+        if (!end) { OPENSSL_free(pem); return -1; }
+        size_t n64 = 0;
+        for (const char* p = body; p < end; ++p)
+          if (*p != '\n' && *p != '\r') n64++;
+        while (n64 % 4 != 0) n64++;
+        int dlen = -1;
+        {
+          char* b64 = (char*)OPENSSL_malloc(n64 + 1);
+          unsigned char* der = (unsigned char*)OPENSSL_malloc(n64);
+          size_t j = 0;
+          for (const char* p = body; p < end; ++p)
+            if (*p != '\n' && *p != '\r') b64[j++] = *p;
+          while (j < n64) b64[j++] = '=';
+          b64[n64] = '\0';
+          int raw = EVP_DecodeBlock(der, (const unsigned char*)b64, (int)n64);
+          if (raw > 0) {
+            int pad = 0;
+            if (b64[n64 - 1] == '=' && b64[n64 - 2] == '=') pad = 2;
+            else if (b64[n64 - 1] == '=') pad = 1;
+            dlen = raw - pad;
+            if (dlen <= 0) dlen = -1;
+          }
+          if (dlen > 0 && (size_t)dlen <= out_cap) {
+            memcpy(out, der, (size_t)dlen);
+          } else if (dlen > 0) {
+            dlen = 0; /* out_cap too small */
+          }
+          OPENSSL_free(b64);
+          OPENSSL_free(der);
+        }
+        OPENSSL_free(pem);
+        return dlen;
+      }
       len = i2d_PrivateKey(k->pkey, &der);
     } else {
       len = i2d_PUBKEY(k->pkey, &der);
@@ -358,40 +444,54 @@ int32_t ck_export_key(ck_key_id id, int32_t encoding, int32_t format,
   BIO* mem = BIO_new(BIO_s_mem());
   if (!mem) return -1;
   int ok = 0;
+  int pass_len = passphrase ? (int)strlen(passphrase) : 0;
   if (format == 2) { /* pkcs1 */
     RSA* rsa = EVP_PKEY_get1_RSA(k->pkey);
     if (rsa) {
-      ok = PEM_write_bio_RSAPublicKey(mem, rsa);
-      RSA_free(rsa);
-    }
-    if (!ok) {
-      RSA* rsa2 = EVP_PKEY_get1_RSA(k->pkey);
-      if (rsa2) {
-        ERR_clear_error();
-        ok = PEM_write_bio_RSAPrivateKey(mem, rsa2, NULL, NULL, 0, NULL, NULL);
-        RSA_free(rsa2);
+      if (enc_cipher) {
+        ok = PEM_write_bio_RSAPrivateKey(mem, rsa, enc_cipher,
+                                         (unsigned char*)passphrase, pass_len,
+                                         NULL, NULL);
+      } else {
+        ok = PEM_write_bio_RSAPublicKey(mem, rsa);
+        if (!ok) {
+          ERR_clear_error();
+          ok = PEM_write_bio_RSAPrivateKey(mem, rsa, NULL, NULL, 0, NULL, NULL);
+        }
       }
+      RSA_free(rsa);
     }
   } else if (format == 3) { /* sec1 */
     EC_KEY* ec = EVP_PKEY_get1_EC_KEY(k->pkey);
     if (ec) {
-      ok = PEM_write_bio_ECPrivateKey(mem, ec, NULL, NULL, 0, NULL, NULL);
+      if (enc_cipher) {
+        ok = PEM_write_bio_ECPrivateKey(mem, ec, enc_cipher,
+                                        (unsigned char*)passphrase, pass_len,
+                                        NULL, NULL);
+      } else {
+        ok = PEM_write_bio_ECPrivateKey(mem, ec, NULL, NULL, 0, NULL, NULL);
+      }
       EC_KEY_free(ec);
     }
   } else if (format == 1) { /* pkcs8 */
-    ok = PEM_write_bio_PrivateKey(mem, k->pkey, NULL, NULL, 0, NULL, NULL);
+    ok = PEM_write_bio_PrivateKey(mem, k->pkey, enc_cipher,
+                                  (unsigned char*)passphrase, pass_len,
+                                  NULL, NULL);
   } else { /* spki / x509 */
     ok = PEM_write_bio_PUBKEY(mem, k->pkey);
   }
   if (!ok) {
+    ck_record_error("export_pem");
     ERR_clear_error();
     /* Retry the "other" private form for pkcs1 when the key is private. */
-    BIO_reset(mem);
-    if (format == 2) {
-      RSA* rsa = EVP_PKEY_get1_RSA(k->pkey);
-      if (rsa) {
-        ok = PEM_write_bio_RSAPrivateKey(mem, rsa, NULL, NULL, 0, NULL, NULL);
-        RSA_free(rsa);
+    if (!enc_cipher) {
+      BIO_reset(mem);
+      if (format == 2) {
+        RSA* rsa = EVP_PKEY_get1_RSA(k->pkey);
+        if (rsa) {
+          ok = PEM_write_bio_RSAPrivateKey(mem, rsa, NULL, NULL, 0, NULL, NULL);
+          RSA_free(rsa);
+        }
       }
     }
   }
@@ -402,6 +502,47 @@ int32_t ck_export_key(ck_key_id id, int32_t encoding, int32_t format,
   memcpy(out, data, (size_t)n);
   BIO_free(mem);
   return n;
+}
+
+/* RSA (and RSA-PSS) public exponent as decimal string. */
+int32_t ck_key_public_exponent_str(ck_key_id id, char* buf, size_t buf_len) {
+  if (id <= 0 || id >= CK_MAX_KEYS) return 0;
+  CKey* k = &g_keys[id];
+  if (!k->pkey) return 0;
+  BIGNUM* e = NULL;
+  if (EVP_PKEY_get_bn_param(k->pkey, OSSL_PKEY_PARAM_RSA_E, &e) != 1 || !e) {
+    BN_free(e);
+    return 0;
+  }
+  char* dec = BN_bn2dec(e);
+  BN_free(e);
+  if (!dec) return 0;
+  snprintf(buf, buf_len, "%s", dec);
+  OPENSSL_free(dec);
+  return 1;
+}
+
+/* RSA-PSS key parameters. */
+int32_t ck_key_pss_details(ck_key_id id, char* digest, size_t dlen,
+                            char* mgf1, size_t mlen, int32_t* saltlen) {
+  if (id <= 0 || id >= CK_MAX_KEYS) return 0;
+  CKey* k = &g_keys[id];
+  if (!k->pkey) return 0;
+  char dg[64] = {0}, mg[64] = {0};
+  size_t n = 0;
+  int has_d = EVP_PKEY_get_utf8_string_param(k->pkey, OSSL_PKEY_PARAM_MGF1_DIGEST,
+                                             mg, sizeof(mg), &n) == 1;
+  size_t n2 = 0;
+  int has_md = EVP_PKEY_get_utf8_string_param(k->pkey, OSSL_PKEY_PARAM_DIGEST,
+                                              dg, sizeof(dg), &n2) == 1;
+  int sl = -1;
+  size_t sz = 0;
+  int has_sl = EVP_PKEY_get_int_param(k->pkey, OSSL_PKEY_PARAM_RSA_PSS_SALTLEN, &sl) == 1;
+  if (!has_d && !has_md) return 0;
+  if (digest) snprintf(digest, dlen, "%s", dg);
+  if (mgf1) snprintf(mgf1, mlen, "%s", mg);
+  if (saltlen) *saltlen = has_sl ? sl : -1;
+  return 1;
 }
 
 /* ---------------------------------------------------------------------------
@@ -472,7 +613,7 @@ int32_t ck_sign(ck_key_id id, const char* md_name, int32_t padding,
     }
   }
   EVP_MD_CTX_free(ctx);
-  if (!ok) { ERR_clear_error(); return -1; }
+  if (!ok) { ck_record_error(__func__); ERR_clear_error(); return -1; }
   if (out_len) *out_len = siglen;
   return (int32_t)siglen;
 }
@@ -719,7 +860,7 @@ int32_t ck_generate_keypair(const char* type_name, const char* const* params,
                             ck_key_id* out_priv, ck_key_id* out_pub) {
   EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_from_name(NULL, type_name, NULL);
   if (!ctx) return -1;
-  if (EVP_PKEY_keygen_init(ctx) != 1) { EVP_PKEY_CTX_free(ctx); return -1; }
+  if (EVP_PKEY_keygen_init(ctx) != 1) { ck_record_error("keygen_init"); EVP_PKEY_CTX_free(ctx); return -1; }
 
   OSSL_PARAM p[8];
   size_t np = 0;
@@ -776,7 +917,7 @@ int32_t ck_generate_keypair(const char* type_name, const char* const* params,
   EVP_PKEY* pkey = NULL;
   int rc = EVP_PKEY_generate(ctx, &pkey);
   EVP_PKEY_CTX_free(ctx);
-  if (rc != 1 || !pkey) { ERR_clear_error(); return -1; }
+  if (rc != 1 || !pkey) { ck_record_error(__func__); ERR_clear_error(); return -1; }
 
   ck_key_id priv = g_key_next++;
   ck_key_id pub = g_key_next++;
@@ -833,7 +974,7 @@ int32_t ck_hkdf(const char* md_name, const uint8_t* ikm, size_t ikm_len,
   params[np] = OSSL_PARAM_construct_end();
   int rc = EVP_KDF_derive(kctx, out, out_len, params);
   EVP_KDF_CTX_free(kctx);
-  if (rc != 1) { ERR_clear_error(); return -1; }
+  if (rc != 1) { ck_record_error(__func__); ERR_clear_error(); return -1; }
   return (int32_t)out_len;
 }
 
@@ -849,7 +990,7 @@ int32_t ck_parse_pkcs12(const uint8_t* data, size_t len,
   if (!bio) return -1;
   PKCS12* p12 = d2i_PKCS12_bio(bio, NULL);
   BIO_free(bio);
-  if (!p12) { ERR_clear_error(); return -1; }
+  if (!p12) { ck_record_error(__func__); ERR_clear_error(); return -1; }
   STACK_OF(X509)* ca = NULL;
   EVP_PKEY* pkey = NULL;
   int rc = PKCS12_parse(p12, passphrase ? passphrase : "", &pkey, NULL, &ca);
@@ -1113,7 +1254,7 @@ int32_t ck_dh_set_private(ck_dh_id id, const uint8_t* priv, size_t len) {
            EVP_PKEY_fromdata(pctx, &key, EVP_PKEY_KEYPAIR, kp) == 1;
   if (pctx) EVP_PKEY_CTX_free(pctx);
   BN_free(bn);
-  if (!ok) { ERR_clear_error(); return -1; }
+  if (!ok) { ck_record_error(__func__); ERR_clear_error(); return -1; }
   if (c->key) EVP_PKEY_free(c->key);
   c->key = key;
   return 0;
@@ -1139,7 +1280,7 @@ ck_dh_id ck_ecdh_create(const char* group_name) {
     }
   }
   EVP_PKEY_CTX_free(ctx);
-  if (!key) { ERR_clear_error(); return CK_DH_NONE; }
+  if (!key) { ck_record_error(__func__); ERR_clear_error(); return CK_DH_NONE; }
   int32_t id = g_dh_next++;
   if (id >= CK_MAX_DH) { EVP_PKEY_free(key); return CK_DH_NONE; }
   g_dh[id].key = key;
@@ -1245,7 +1386,7 @@ int32_t ck_ecdh_generate_keys(ck_dh_id id) {
     if (EVP_PKEY_generate(ctx, &key) != 1 && key) { EVP_PKEY_free(key); key = NULL; }
   }
   EVP_PKEY_CTX_free(ctx);
-  if (!key) { ERR_clear_error(); return -1; }
+  if (!key) { ck_record_error(__func__); ERR_clear_error(); return -1; }
   EVP_PKEY_free(g_dh[id].key);
   g_dh[id].key = key;
   return 0;
@@ -1289,7 +1430,7 @@ int32_t ck_ecdh_set_private(ck_dh_id id, const uint8_t* priv, size_t len) {
            EVP_PKEY_fromdata(ctx, &key, EVP_PKEY_KEYPAIR, kp) == 1;
   if (ctx) EVP_PKEY_CTX_free(ctx);
   free(pbuf);
-  if (!ok) { ERR_clear_error(); return -1; }
+  if (!ok) { ck_record_error(__func__); ERR_clear_error(); return -1; }
   EVP_PKEY_free(c->key);
   c->key = key;
   return 0;
@@ -1309,7 +1450,7 @@ int32_t ck_ecdh_get_public_format(ck_dh_id id, int32_t format, uint8_t* out,
   else if (format == 2) form = POINT_CONVERSION_HYBRID;
   size_t n = EC_POINT_point2oct(grp, pt, form, out, out ? *out_len : 0, NULL);
   EC_KEY_free(ec);
-  if (n == 0) { ERR_clear_error(); return -1; }
+  if (n == 0) { ck_record_error(__func__); ERR_clear_error(); return -1; }
   if (!out) { *out_len = n; return 0; }
   if (*out_len < n) { *out_len = n; return 0; }
   *out_len = n;
@@ -1335,7 +1476,7 @@ int32_t ck_dh_export_public(ck_dh_id id, int32_t fmt, uint8_t* out,
   BIO* mem = BIO_new(BIO_s_mem());
   if (!mem) return -1;
   int ok = PEM_write_bio_PUBKEY(mem, g_dh[id].key);
-  if (!ok) { BIO_free(mem); ERR_clear_error(); return -1; }
+  if (!ok) { BIO_free(mem); ck_record_error(__func__); ERR_clear_error(); return -1; }
   char* data = NULL;
   int n = BIO_get_mem_data(mem, &data);
   if (n > 0 && (!out || *out_len >= (size_t)n)) {
@@ -1364,6 +1505,297 @@ int32_t ck_key_equal(ck_key_id a, ck_key_id b) {
   int rc = EVP_PKEY_eq(ka->pkey, kb->pkey);
   if (rc < 0) ERR_clear_error();
   return rc == 1 ? 1 : 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * JWK export. Builds the JSON text of a JSON Web Key. RSA/EC/OKP/DSA are
+ * supported (Node's getJwk shape: kty, crv/n/e, and private members d/p/q/
+ * dp/dq/qi/x). BN values are big-endian base64url; OKP octet strings are the
+ * raw (little-endian) encoding. Returns bytes written (the JSON, NUL-terminated
+ * in `out`), 0 if out_cap too small, -1 on failure. is_public: 1 = public
+ * parts only.
+ * ------------------------------------------------------------------------- */
+static const char kB64Url[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+static size_t b64url_encode(const uint8_t* in, size_t in_len, char* out,
+                            size_t out_cap) {
+  size_t o = 0;
+  size_t i = 0;
+  for (; i + 3 <= in_len; i += 3) {
+    uint32_t v = ((uint32_t)in[i] << 16) | ((uint32_t)in[i + 1] << 8) | in[i + 2];
+    if (o + 4 > out_cap) return 0;
+    out[o++] = kB64Url[(v >> 18) & 0x3f];
+    out[o++] = kB64Url[(v >> 12) & 0x3f];
+    out[o++] = kB64Url[(v >> 6) & 0x3f];
+    out[o++] = kB64Url[v & 0x3f];
+  }
+  size_t rem = in_len - i;
+  if (rem == 1) {
+    uint32_t v = (uint32_t)in[i] << 16;
+    if (o + 2 > out_cap) return 0;
+    out[o++] = kB64Url[(v >> 18) & 0x3f];
+    out[o++] = kB64Url[(v >> 12) & 0x3f];
+  } else if (rem == 2) {
+    uint32_t v = ((uint32_t)in[i] << 16) | ((uint32_t)in[i + 1] << 8);
+    if (o + 3 > out_cap) return 0;
+    out[o++] = kB64Url[(v >> 18) & 0x3f];
+    out[o++] = kB64Url[(v >> 12) & 0x3f];
+    out[o++] = kB64Url[(v >> 6) & 0x3f];
+  }
+  out[o] = '\0';
+  return o;
+}
+
+/* Append "jsonKey":"<base64url of raw bytes>" to the JSON stream. */
+static int jwk_add_raw(BIO* mem, const char* json_key, const uint8_t* data,
+                       size_t len) {
+  char b64[2048];
+  if (len == 0 || len * 2 > sizeof(b64)) return 0;
+  if (b64url_encode(data, len, b64, sizeof(b64)) == 0) return 0;
+  BIO_printf(mem, "\"%s\":\"%s\",", json_key, b64);
+  return 1;
+}
+
+/* Append "jsonKey":"<base64url of param `name`>" to the JSON stream.
+ * big_endian reverses the BN's little-endian magnitude. Returns 1 on success. */
+static int jwk_add_bn(BIO* mem, const char* json_key, const char* name,
+                      OSSL_PARAM* params, int big_endian) {
+  OSSL_PARAM* p = OSSL_PARAM_locate_const(params, name);
+  if (!p) return 0;
+  size_t len = p->data_size;
+  uint8_t* be = (uint8_t*)OPENSSL_malloc(len ? len : 1);
+  if (!be) return 0;
+  if (big_endian) {
+    const uint8_t* src = (const uint8_t*)p->data;
+    for (size_t i = 0; i < len; i++) be[i] = src[len - 1 - i];
+  } else {
+    memcpy(be, p->data, len);
+  }
+  int ok = jwk_add_raw(mem, json_key, be, len);
+  OPENSSL_free(be);
+  return ok;
+}
+
+int32_t ck_key_export_jwk(ck_key_id id, int32_t is_public, char* out,
+                           size_t out_cap) {
+  if (id <= 0 || id >= CK_MAX_KEYS) return -1;
+  CKey* k = &g_keys[id];
+  if (!k->pkey) return -1;
+  int selection = is_public ? EVP_PKEY_PUBLIC_KEY : EVP_PKEY_KEYPAIR;
+  OSSL_PARAM* params = NULL;
+  if (EVP_PKEY_todata(k->pkey, selection, &params) != 1) {
+    ck_record_error("jwk_todata");
+    ERR_clear_error();
+    return -1;
+  }
+  int base = EVP_PKEY_get_base_id(k->pkey);
+  BIO* mem = BIO_new(BIO_s_mem());
+  if (!mem) { OSSL_PARAM_free(params); return -1; }
+
+  const char* kty = NULL;
+  const char* crv = NULL;
+  switch (base) {
+    case EVP_PKEY_RSA:
+    case EVP_PKEY_RSA_PSS:
+      kty = "RSA";
+      BIO_printf(mem, "{\"kty\":\"RSA\",");
+      jwk_add_bn(mem, "n", OSSL_PKEY_PARAM_RSA_N, params, 1);
+      jwk_add_bn(mem, "e", OSSL_PKEY_PARAM_RSA_E, params, 1);
+      break;
+    case EVP_PKEY_EC: {
+      kty = "EC";
+      char grp[80] = {0};
+      size_t glen = 0;
+      OSSL_PARAM* gp = OSSL_PARAM_locate(params, OSSL_PKEY_PARAM_GROUP_NAME);
+      if (gp && gp->data_type == OSSL_PARAM_UTF8_STRING) {
+        size_t n = gp->data_size < sizeof(grp) - 1 ? gp->data_size : sizeof(grp) - 1;
+        memcpy(grp, gp->data, n);
+        grp[n] = '\0';
+      }
+      /* OpenSSL name -> JWK crv name (Node's mapping). */
+      if (strcmp(grp, "prime256v1") == 0) crv = "P-256";
+      else if (strcmp(grp, "secp384r1") == 0) crv = "P-384";
+      else if (strcmp(grp, "secp521r1") == 0) crv = "P-521";
+      else crv = grp; /* secp256k1 etc. */
+      (void)glen;
+      BIO_printf(mem, "{\"kty\":\"EC\",\"crv\":\"%s\",", crv);
+      /* x/y from the uncompressed point: 0x04 || X || Y. */
+      OSSL_PARAM* pub = OSSL_PARAM_locate(params, OSSL_PKEY_PARAM_PUB_KEY);
+      if (pub && pub->data_type == OSSL_PARAM_OCTET_STRING &&
+          pub->data_size >= 65) {
+        const uint8_t* pt = (const uint8_t*)pub->data;
+        size_t half = (pub->data_size - 1) / 2;
+        jwk_add_raw(mem, "x", pt + 1, half);
+        jwk_add_raw(mem, "y", pt + 1 + half, half);
+      }
+      break;
+    }
+    case EVP_PKEY_ED25519: kty = "OKP"; crv = "Ed25519"; break;
+    case EVP_PKEY_ED448:   kty = "OKP"; crv = "Ed448"; break;
+    case EVP_PKEY_X25519:  kty = "OKP"; crv = "X25519"; break;
+    case EVP_PKEY_X448:    kty = "OKP"; crv = "X448"; break;
+    case EVP_PKEY_DSA:
+      kty = "DSA";
+      BIO_printf(mem, "{\"kty\":\"DSA\",");
+      jwk_add_bn(mem, "p", OSSL_PKEY_PARAM_FFC_P, params, 1);
+      jwk_add_bn(mem, "q", OSSL_PKEY_PARAM_FFC_Q, params, 1);
+      jwk_add_bn(mem, "g", OSSL_PKEY_PARAM_FFC_G, params, 1);
+      jwk_add_bn(mem, "y", OSSL_PKEY_PARAM_PUB_KEY, params, 1);
+      break;
+    default:
+      OSSL_PARAM_free(params);
+      BIO_free(mem);
+      snprintf(g_ck_last_error, sizeof(g_ck_last_error),
+               "jwk: unsupported key type %d", base);
+      return -1;
+  }
+  if (base == EVP_PKEY_ED25519 || base == EVP_PKEY_ED448 ||
+      base == EVP_PKEY_X25519 || base == EVP_PKEY_X448) {
+    BIO_printf(mem, "{\"kty\":\"OKP\",\"crv\":\"%s\",", crv);
+    /* x = raw public key octets (little-endian, as stored). */
+    jwk_add_bn(mem, "x", OSSL_PKEY_PARAM_PUB_KEY, params, 0);
+  }
+  if (!is_public) {
+    switch (base) {
+      case EVP_PKEY_RSA:
+      case EVP_PKEY_RSA_PSS:
+        jwk_add_bn(mem, "d", OSSL_PKEY_PARAM_RSA_D, params, 1);
+        jwk_add_bn(mem, "p", OSSL_PKEY_PARAM_RSA_FACTOR1, params, 1);
+        jwk_add_bn(mem, "q", OSSL_PKEY_PARAM_RSA_FACTOR2, params, 1);
+        jwk_add_bn(mem, "dp", OSSL_PKEY_PARAM_RSA_EXPONENT1, params, 1);
+        jwk_add_bn(mem, "dq", OSSL_PKEY_PARAM_RSA_EXPONENT2, params, 1);
+        jwk_add_bn(mem, "qi", OSSL_PKEY_PARAM_RSA_COEFFICIENT1, params, 1);
+        break;
+      case EVP_PKEY_EC:
+      case EVP_PKEY_DSA:
+        jwk_add_bn(mem, "d", OSSL_PKEY_PARAM_PRIV_KEY, params, 1);
+        break;
+      case EVP_PKEY_ED25519:
+      case EVP_PKEY_ED448:
+      case EVP_PKEY_X25519:
+      case EVP_PKEY_X448:
+        jwk_add_bn(mem, "d", OSSL_PKEY_PARAM_PRIV_KEY, params, 0);
+        break;
+      default: break;
+    }
+  }
+  /* Node's JWK for keys from generateKeyPair includes ext:true. */
+  BIO_printf(mem, "\"ext\":true}");
+
+  char* data = NULL;
+  int n = BIO_get_mem_data(mem, &data);
+  if (n < 0) { BIO_free(mem); OSSL_PARAM_free(params); return -1; }
+  if (out_cap < (size_t)n + 1) {
+    if (out && out_cap) out[0] = '\0';
+    BIO_free(mem);
+    OSSL_PARAM_free(params);
+    return 0;
+  }
+  memcpy(out, data, (size_t)n);
+  out[n] = '\0';
+  BIO_free(mem);
+  OSSL_PARAM_free(params);
+  return n;
+}
+
+/* Raw key export. form: 0 raw-public, 1 raw-private, 2 raw-seed. */
+int32_t ck_key_export_raw(ck_key_id id, int32_t form, uint8_t* out,
+                          size_t out_cap) {
+  if (id <= 0 || id >= CK_MAX_KEYS) return -1;
+  CKey* k = &g_keys[id];
+  if (!k->pkey) return -1;
+  int base = EVP_PKEY_get_base_id(k->pkey);
+  int selection = form == 0 ? EVP_PKEY_PUBLIC_KEY : EVP_PKEY_KEYPAIR;
+  OSSL_PARAM* params = NULL;
+  if (EVP_PKEY_todata(k->pkey, selection, &params) != 1) {
+    ck_record_error("raw_todata");
+    ERR_clear_error();
+    return -1;
+  }
+  const char* name = NULL;
+  if (form == 0) {
+    /* Ed25519/Ed448/X25519/X448: "pub" octets. EC: uncompressed point. */
+    name = OSSL_PKEY_PARAM_PUB_KEY;
+  } else if (form == 1) {
+    name = OSSL_PKEY_PARAM_PRIV_KEY;
+  } else {
+    /* raw-seed: ML-DSA/ML-KEM/SLH-DSA "seed" (EC/DSA seed not exposed). */
+    switch (base) {
+      case EVP_PKEY_ML_DSA_44:
+      case EVP_PKEY_ML_DSA_65:
+      case EVP_PKEY_ML_DSA_87:
+      case NID_ML_KEM_512:
+      case NID_ML_KEM_768:
+      case NID_ML_KEM_1024:
+      case EVP_PKEY_SLH_DSA_SHA2_128S:
+      case EVP_PKEY_SLH_DSA_SHA2_128F:
+      case EVP_PKEY_SLH_DSA_SHAKE_128S:
+      case EVP_PKEY_SLH_DSA_SHAKE_128F:
+        name = "seed";
+        break;
+      default:
+        OSSL_PARAM_free(params);
+        snprintf(g_ck_last_error, sizeof(g_ck_last_error),
+                 "raw: seed not supported for key type %d", base);
+        return -1;
+    }
+  }
+  OSSL_PARAM* p = OSSL_PARAM_locate(params, name);
+  if (!p) {
+    /* EC raw-public: synthesize uncompressed point (0x04||X||Y) via EC_POINT. */
+    if (form == 0 && base == EVP_PKEY_EC) {
+      EC_KEY* ec = EVP_PKEY_get1_EC_KEY(k->pkey);
+      if (ec) {
+        const EC_GROUP* grp = EC_KEY_get0_group(ec);
+        const EC_POINT* pt = EC_KEY_get0_public_key(ec);
+        size_t n = EC_POINT_point2oct(grp, pt, POINT_CONVERSION_UNCOMPRESSED,
+                                      out, out_cap, NULL);
+        EC_KEY_free(ec);
+        OSSL_PARAM_free(params);
+        if (n == 0) return -1;
+        if (out_cap < n) return 0;
+        return (int32_t)n;
+      }
+    }
+    OSSL_PARAM_free(params);
+    snprintf(g_ck_last_error, sizeof(g_ck_last_error), "raw: param '%s' missing",
+             name);
+    return -1;
+  }
+  if (p->data_type != OSSL_PARAM_OCTET_STRING) {
+    OSSL_PARAM_free(params);
+    return -1;
+  }
+  size_t len = p->data_size;
+  if (out_cap < len) { OSSL_PARAM_free(params); return 0; }
+  memcpy(out, p->data, len);
+  OSSL_PARAM_free(params);
+  return (int32_t)len;
+}
+
+/* DSA/DSA-like FFC bit lengths: p-bits (modulus) and q-bits (divisor). */
+int32_t ck_key_param_bits(ck_key_id id, int32_t* modulus, int32_t* divisor) {
+  if (modulus) *modulus = 0;
+  if (divisor) *divisor = 0;
+  if (id <= 0 || id >= CK_MAX_KEYS) return -1;
+  CKey* k = &g_keys[id];
+  if (!k->pkey) return 0;
+  if (modulus) {
+    BIGNUM* n = NULL;
+    if (EVP_PKEY_get_bn_param(k->pkey, OSSL_PKEY_PARAM_FFC_P, &n) == 1 && n) {
+      *modulus = BN_num_bits(n);
+      BN_free(n);
+    }
+  }
+  if (divisor) {
+    BIGNUM* q = NULL;
+    if (EVP_PKEY_get_bn_param(k->pkey, OSSL_PKEY_PARAM_FFC_Q, &q) == 1 && q) {
+      *divisor = BN_num_bits(q);
+      BN_free(q);
+    }
+  }
+  return 0;
 }
 
 int32_t ck_key_public_exponent(ck_key_id id) {
