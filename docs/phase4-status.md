@@ -1,6 +1,6 @@
 # Cork — Phase 4 Status (Node-compat wave program)
 
-Updated: 2026-11-23
+Updated: 2026-11-24
 
 ## Goal
 
@@ -12,13 +12,13 @@ Node-compatible JavaScriptCore runtime, x32 ABI) via the node-compat harness
 
 | Wave | Scope | PASS | Notes |
 |------|-------|------|-------|
-| wave1-primitives | assert/buffer/error/util/json/... | 17/44 (48.6%) | 18 skip, 0 timeout |
-| wave2-core-loop | next-tick/timers/process/events | — | see baseline-parallel.txt |
+| wave1-primitives | assert/buffer/error/util/json/... | 20/44 (45.5%) | assert port landed (59afd37); 18 skip, 0 timeout |
+| wave2-core-loop | next-tick/timers/process/events | 114/190 (60.0%) | was 95; +25 process-API fixes (537e7a9) |
 | wave3-modules-fs | module/require/fs/path/stream | 129/584 (23.8%) | was 92 → 111 → 129 this session |
 | wave4-net-crypto-wpt | net/http/https/dns/crypto/tls/WPT | 159/473 (34.5%) | was 86 http-only; 254 unblocked by js_exit fix |
 | wave5-napi | node-api/js-native-api | — | not started |
 
-Baseline totals: 1249 PASS / 2315 FAIL / 132 TIMEOUT.
+Baseline totals: 1281 PASS / 2283 FAIL / 132 TIMEOUT / 564 SKIP.
 
 ## Fixes landed this session (main)
 
@@ -68,8 +68,37 @@ Baseline totals: 1249 PASS / 2315 FAIL / 132 TIMEOUT.
 - **HTTP parity agent** (0cc1c6e2, DONE, /tmp/cork-http2): full Node v24
   _http_outgoing/_http_server/_http_client/_http_agent port + async_hooks +
   diagnostics_channel + internal/streams/state + internal/util + debuglog.
-  Its wave4 http-filter "24 regressions" were artifacts (its binary predates
-  main's http fixes). Review + port pending.
+  **REJECTED** (2026-11-24): measured against current main, the port scores
+  38 fixes vs 65 regressions on the wave4 http filter — net negative. Its
+  wave4 http-filter "24 regressions" were artifacts (its binary predates
+  main's http fixes). The /tmp/cork-http2 worktree is the reference copy if
+  pieces are cherry-picked later; do not port wholesale.
+- **Process API parity agent** (747846f5, DONE, integrated to main as 537e7a9):
+  - Native (binding_process.cpp): credentials setters setuid/setgid/seteuid/
+    setegid/setgroups/initgroups with Node's status-code protocol (0 ok,
+    1/2 unknown credential via getpwnam/getgrnam, -errno syscall failure);
+    js_execve (fixed: execve(path, ...) — agent's code executed args[0]);
+    getActiveRequests. binding_common: active-resource registry as
+    insertion-ordered vector (deepStrictEqual order) with JS-callable
+    register/unregister.
+  - JS: new lib/internal/process/per_thread.js (89th module) — signals table,
+    kill (pid int32 check, `sig ||= 'SIGTERM'`, ERR_UNKNOWN_SIGNAL,
+    ErrnoException with code/errno/syscall), cpuUsage/threadCpuUsage
+    (RangeError validation), execve (validation + ENOENT stderr protocol),
+    credential wrappers, emitExperimentalWarning. process.js wires all of it
+    + availableMemory/constrainedMemory/getActiveResourcesInfo/
+    _getActiveRequests/_getActiveHandles. timers.js registers Timeout/
+    Immediate resources (unregistered before the one-shot callback runs);
+    net.js registerHandle at 4 sites; fs.js registers FSReqCallback.
+  - errors.js: ERR_UNKNOWN_SIGNAL/ERR_FEATURE_UNAVAILABLE_ON_PLATFORM/
+    ERR_WORKER_UNSUPPORTED_OPERATION + ERR_INVALID_ARG_VALUE.RangeError.
+  - Wave2: 114/190 PASS (+25 fixed, 0 true regressions). 5 PASS->FAIL
+    baseline corrections (process.binding, child.send IPC, exitCode delete
+    message, fetch-throw mustCall, uncaught-exception-monitor hang) all fail
+    identically on the pre-port binary = stale baseline entries, not
+    regressions.
+  - test-timers-user-call regression fixed in integration: runGuarded uses
+    Reflect.apply so user-patched .call/.apply on callbacks don't throw.
 
 ## Key facts for future sessions
 
