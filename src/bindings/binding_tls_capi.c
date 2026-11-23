@@ -270,13 +270,13 @@ int32_t cork_tls_ctx_set_session_id_context(int32_t id, const char* ctx_str) {
 
 int32_t cork_tls_ctx_set_session_timeout(int32_t id, int32_t seconds) {
   if (id <= 0 || id >= MAX_CTX || !g_ctx[id].ctx) return 0;
-  SSL_CTX_set_timeout(g_ctx[id].ctx, (long)seconds);
+  SSL_CTX_set_timeout(g_ctx[id].ctx, (int32_t)seconds);
   return 1;
 }
 
 void cork_tls_ctx_set_options(int32_t id, uint64_t opts) {
   if (id <= 0 || id >= MAX_CTX || !g_ctx[id].ctx) return;
-  SSL_CTX_set_options(g_ctx[id].ctx, (unsigned long)opts);
+  SSL_CTX_set_options(g_ctx[id].ctx, (uint32_t)opts);
 }
 
 void cork_tls_ctx_set_verify(int32_t id, int32_t request_cert,
@@ -542,7 +542,7 @@ int32_t cork_tls_session_handshake(int32_t ssl_id, char* err_buf,
   if (err == SSL_ERROR_WANT_READ) return 1;
   if (err == SSL_ERROR_WANT_WRITE) return 2;
   if (err_buf && err_cap > 0) {
-    unsigned long e = ERR_get_error();
+    uint32_t e = ERR_get_error();
     if (e == 0) snprintf(err_buf, err_cap, "SSL handshake failed");
     else ERR_error_string_n(e, err_buf, err_cap);
   }
@@ -573,7 +573,7 @@ int32_t cork_tls_session_read(int32_t ssl_id, uint8_t* out, size_t out_cap,
     } else if (err == SSL_ERROR_WANT_READ) {
       *want_read = 1;
     } else if (err != SSL_ERROR_WANT_WRITE && err_buf && err_cap > 0) {
-      unsigned long e = ERR_get_error();
+      uint32_t e = ERR_get_error();
       if (e == 0) snprintf(err_buf, err_cap, "SSL read error");
       else ERR_error_string_n(e, err_buf, err_cap);
     }
@@ -704,7 +704,7 @@ static const char* verify_code_name(int code) {
 
 int32_t cork_tls_session_verify_error(int32_t ssl_id, char* out,
                                       size_t out_cap) {
-  long res;
+  int32_t res;
   const char* name;
   if (ssl_id <= 0 || ssl_id >= MAX_SSL || !g_ssl[ssl_id].ssl) return 0;
   res = SSL_get_verify_result(g_ssl[ssl_id].ssl);
@@ -743,11 +743,12 @@ const char* cork_tls_session_get_alpn(int32_t ssl_id) {
 
 /* Write a JSON string value with proper escaping (quotes, backslash,
  * control chars) so embedded PEM newlines don't corrupt the document. */
-static void json_write_string(BIO* out, const char* s, int len) {
+/* Escape raw bytes into JSON-escape text (no surrounding quotes), matching
+ * Node's JSONEscape: control chars become literal \u00xx sequences. */
+static void bio_json_escape(BIO* out, const unsigned char* s, int len) {
   int i;
-  BIO_printf(out, "\"");
   for (i = 0; i < len; i++) {
-    unsigned char c = (unsigned char)s[i];
+    unsigned char c = s[i];
     switch (c) {
       case '"': BIO_printf(out, "\\\""); break;
       case '\\': BIO_printf(out, "\\\\"); break;
@@ -759,6 +760,11 @@ static void json_write_string(BIO* out, const char* s, int len) {
         else BIO_printf(out, "%c", c);
     }
   }
+}
+
+static void json_write_string(BIO* out, const char* s, int len) {
+  BIO_printf(out, "\"");
+  bio_json_escape(out, (const unsigned char*)s, len);
   BIO_printf(out, "\"");
 }
 
@@ -827,9 +833,6 @@ static int cert_to_json_full(X509* x, BIO* out) {
       int first = 1;
       for (i = 0; i < sk_GENERAL_NAME_num(sans); i++) {
         GENERAL_NAME* gen = sk_GENERAL_NAME_value(sans, i);
-        char val[256];
-        int vlen;
-        unsigned char* utf8 = NULL;
         const char* prefix = NULL;
         if (gen->type == GEN_DNS) prefix = "DNS:";
         else if (gen->type == GEN_IPADD) prefix = "IP Address:";
@@ -837,29 +840,44 @@ static int cert_to_json_full(X509* x, BIO* out) {
         if (!prefix) continue;
         if (!first) BIO_printf(sb, ", ");
         first = 0;
+        BIO_printf(sb, "%s", prefix);
         if (gen->type == GEN_IPADD) {
           int j;
-          int pos = 0;
-          val[0] = '\0';
           for (j = 0; j < gen->d.iPAddress->length; j++) {
             if (gen->d.iPAddress->length == 4)
-              pos += snprintf(val + pos, sizeof(val) - (size_t)pos,
-                              j ? ".%u" : "%u",
-                              (unsigned)gen->d.iPAddress->data[j]);
-            else
-              pos += snprintf(
-                  val + pos, sizeof(val) - (size_t)pos, j ? ":%x" : "%x",
-                  (unsigned)((gen->d.iPAddress->data[j] << 8) |
-                            gen->d.iPAddress->data[j + 1]));
+              BIO_printf(sb, j ? ".%u" : "%u",
+                         (unsigned)gen->d.iPAddress->data[j]);
+            else {
+              if (j + 1 >= gen->d.iPAddress->length) break;
+              BIO_printf(sb, j ? ":%x" : "%x",
+                         (unsigned)((gen->d.iPAddress->data[j] << 8) |
+                                    gen->d.iPAddress->data[j + 1]));
+              j++;
+            }
           }
         } else {
-          vlen = ASN1_STRING_to_UTF8(&utf8, gen->d.dNSName);
-          if (vlen < 0) { vlen = ASN1_STRING_to_UTF8(&utf8, gen->d.rfc822Name); }
-          if (vlen < 0) continue;
-          snprintf(val, sizeof(val), "%.*s", vlen, utf8);
-          OPENSSL_free(utf8);
+          /* Node preserves the raw ASN.1 bytes (embedded NULs included) and
+           * JSON-quotes+escapes values containing chars that need escaping. */
+          const ASN1_STRING* str = gen->type == GEN_DNS ? gen->d.dNSName
+                                                       : gen->d.rfc822Name;
+          int vlen = ASN1_STRING_length(str);
+          const unsigned char* vdata = ASN1_STRING_get0_data(str);
+          int needs_escape = 0, k;
+          for (k = 0; k < vlen; k++) {
+            unsigned char c = vdata[k];
+            if (c < 0x20 || c == '"' || c == '\\') {
+              needs_escape = 1;
+              break;
+            }
+          }
+          if (needs_escape) {
+            BIO_printf(sb, "\"");
+            bio_json_escape(sb, vdata, vlen);
+            BIO_printf(sb, "\"");
+          } else {
+            BIO_write(sb, vdata, vlen);
+          }
         }
-        BIO_printf(sb, "%s%s", prefix, val);
       }
       {
         BUF_MEM* bptr;
@@ -1025,7 +1043,7 @@ int32_t cork_tls_session_peer_cert_json(int32_t ssl_id, char* out,
   STACK_OF(X509)* chain;
   BIO* mem;
   BUF_MEM* bptr;
-  long n;
+  int32_t n;
   if (ssl_id <= 0 || ssl_id >= MAX_SSL || !g_ssl[ssl_id].ssl) return 0;
   ssl = g_ssl[ssl_id].ssl;
   cert = SSL_get1_peer_certificate(ssl);
@@ -1049,7 +1067,7 @@ int32_t cork_tls_session_peer_cert_json(int32_t ssl_id, char* out,
     BIO_printf(cm, "]");
     {
       BUF_MEM* cb;
-      long cn = BIO_get_mem_data(cm, &cb);
+      int32_t cn = BIO_get_mem_data(cm, &cb);
       char* buf = (char*)malloc((size_t)cn + 1);
       memcpy(buf, cb, (size_t)cn);
       buf[cn] = '\0';
@@ -1067,7 +1085,7 @@ int32_t cork_tls_session_local_cert_json(int32_t ssl_id, char* out,
   X509* cert;
   BIO* mem;
   BUF_MEM* bptr;
-  long n;
+  int32_t n;
   if (ssl_id <= 0 || ssl_id >= MAX_SSL || !g_ssl[ssl_id].ssl) return 0;
   ssl = g_ssl[ssl_id].ssl;
   cert = SSL_get_certificate(ssl);
@@ -1112,7 +1130,7 @@ int32_t cork_tls_session_set_session(int32_t ssl_id, const uint8_t* der,
   if (ssl_id <= 0 || ssl_id >= MAX_SSL || !g_ssl[ssl_id].ssl) return 0;
   ssl = g_ssl[ssl_id].ssl;
   p = der;
-  sess = d2i_SSL_SESSION(NULL, &p, (long)len);
+  sess = d2i_SSL_SESSION(NULL, &p, (int32_t)len);
   if (!sess) {
     ERR_clear_error();
     return 0;

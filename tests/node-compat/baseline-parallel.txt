@@ -1461,7 +1461,7 @@ FAIL    test/parallel/test-http-client-reject-unexpected-agent.js
 FAIL    test/parallel/test-http-client-req-error-dont-double-fire.js
 FAIL    test/parallel/test-http-client-request-listeners-leak.js
 FAIL    test/parallel/test-http-client-request-options.js
-TIMEOUT test/parallel/test-http-client-res-destroyed.js
+PASS    test/parallel/test-http-client-res-destroyed.js
 FAIL    test/parallel/test-http-client-response-domain.js
 FAIL    test/parallel/test-http-client-response-timeout.js
 FAIL    test/parallel/test-http-client-set-timeout-after-end.js
@@ -1480,7 +1480,7 @@ FAIL    test/parallel/test-http-client-unescaped-path.js
 PASS    test/parallel/test-http-client-upload-buf.js
 PASS    test/parallel/test-http-client-upload.js
 FAIL    test/parallel/test-http-client-with-create-connection.js
-FAIL    test/parallel/test-http-common.js
+PASS    test/parallel/test-http-common.js
 PASS    test/parallel/test-http-conn-reset.js
 FAIL    test/parallel/test-http-connect-req-res.js
 FAIL    test/parallel/test-http-connect.js
@@ -1512,7 +1512,7 @@ TIMEOUT test/parallel/test-http-expect-continue.js
 FAIL    test/parallel/test-http-expect-handling.js
 PASS    test/parallel/test-http-extra-response.js
 FAIL    test/parallel/test-http-flush-headers.js
-TIMEOUT test/parallel/test-http-flush-response-headers.js
+PASS    test/parallel/test-http-flush-response-headers.js
 FAIL    test/parallel/test-http-full-response.js
 FAIL    test/parallel/test-http-generic-streams.js
 FAIL    test/parallel/test-http-get-pipeline-problem.js
@@ -1535,8 +1535,8 @@ FAIL    test/parallel/test-http-host-header-ipv6-fail.js
 PASS    test/parallel/test-http-host-headers.js
 FAIL    test/parallel/test-http-hostname-typechecking.js
 FAIL    test/parallel/test-http-import-websocket.js
-FAIL    test/parallel/test-http-incoming-matchKnownFields.js
-FAIL    test/parallel/test-http-incoming-message-connection-setter.js
+PASS    test/parallel/test-http-incoming-matchKnownFields.js
+PASS    test/parallel/test-http-incoming-message-connection-setter.js
 PASS    test/parallel/test-http-incoming-message-destroy.js
 FAIL    test/parallel/test-http-incoming-message-options.js
 TIMEOUT test/parallel/test-http-incoming-pipelined-socket-destroy.js
@@ -1548,7 +1548,7 @@ FAIL    test/parallel/test-http-invalid-path-chars.js
 FAIL    test/parallel/test-http-invalid-te.js
 FAIL    test/parallel/test-http-invalid-urls.js
 FAIL    test/parallel/test-http-invalidheaderfield.js
-FAIL    test/parallel/test-http-invalidheaderfield2.js
+PASS    test/parallel/test-http-invalidheaderfield2.js
 FAIL    test/parallel/test-http-keep-alive-close-on-header.js
 FAIL    test/parallel/test-http-keep-alive-drop-requests.js
 FAIL    test/parallel/test-http-keep-alive-max-requests.js
@@ -1619,7 +1619,7 @@ FAIL    test/parallel/test-http-pause-no-dump.js
 FAIL    test/parallel/test-http-pause-resume-one-end.js
 FAIL    test/parallel/test-http-pause.js
 FAIL    test/parallel/test-http-perf_hooks.js
-FAIL    test/parallel/test-http-pipe-fs.js
+PASS    test/parallel/test-http-pipe-fs.js
 PASS    test/parallel/test-http-pipeline-assertionerror-finish.js
 FAIL    test/parallel/test-http-pipeline-flood.js
 FAIL    test/parallel/test-http-pipeline-outgoing-destroy.js
@@ -1674,7 +1674,7 @@ FAIL    test/parallel/test-http-server-close-idle.js
 FAIL    test/parallel/test-http-server-connection-list-when-close-deferred.js
 FAIL    test/parallel/test-http-server-connection-list-when-close.js
 FAIL    test/parallel/test-http-server-connections-checking-leak.js
-FAIL    test/parallel/test-http-server-consumed-timeout.js
+PASS    test/parallel/test-http-server-consumed-timeout.js
 FAIL    test/parallel/test-http-server-de-chunked-trailer.js
 PASS    test/parallel/test-http-server-delete-parser.js
 TIMEOUT test/parallel/test-http-server-destroy-socket-on-client-error.js
@@ -1762,7 +1762,7 @@ FAIL    test/parallel/test-http-write-head-2.js
 FAIL    test/parallel/test-http-write-head-after-set-header.js
 FAIL    test/parallel/test-http-write-head.js
 FAIL    test/parallel/test-http-write-information.js
-FAIL    test/parallel/test-http-zero-length-write.js
+PASS    test/parallel/test-http-zero-length-write.js
 PASS    test/parallel/test-http-zerolengthbuffer.js
 FAIL    test/parallel/test-http.js
 SKIP    test/parallel/test-http2-allow-http1-upgrade-ws.js
@@ -2058,14 +2058,14 @@ FAIL    test/parallel/test-https-agent-additional-options.js
 FAIL    test/parallel/test-https-agent-checkserveridentity-reuse.js
 FAIL    test/parallel/test-https-agent-constructor.js
 FAIL    test/parallel/test-https-agent-create-connection.js
-FAIL    test/parallel/test-https-agent-disable-session-reuse.js
+PASS    test/parallel/test-https-agent-disable-session-reuse.js
 FAIL    test/parallel/test-https-agent-getname.js
 FAIL    test/parallel/test-https-agent-keylog.js
 FAIL    test/parallel/test-https-agent-pfx-object-array-reuse.js
 FAIL    test/parallel/test-https-agent-servername.js
 PASS    test/parallel/test-https-agent-session-eviction.js
 FAIL    test/parallel/test-https-agent-session-injection.js
-FAIL    test/parallel/test-https-agent-session-reuse.js
+PASS    test/parallel/test-https-agent-session-reuse.js
 FAIL    test/parallel/test-https-agent-sni.js
 FAIL    test/parallel/test-https-agent-sockets-leak.js
 FAIL    test/parallel/test-https-agent-tls-policy-reuse.js
@@ -2080,7 +2080,7 @@ FAIL    test/parallel/test-https-client-override-global-agent.js
 FAIL    test/parallel/test-https-client-reject.js
 FAIL    test/parallel/test-https-client-renegotiation-limit.js
 FAIL    test/parallel/test-https-client-resume.js
-FAIL    test/parallel/test-https-close.js
+PASS    test/parallel/test-https-close.js
 FAIL    test/parallel/test-https-connect-address-family.js
 FAIL    test/parallel/test-https-connecting-to-http.js
 FAIL    test/parallel/test-https-drain.js
@@ -2096,7 +2096,7 @@ FAIL    test/parallel/test-https-localaddress-bind-error.js
 SKIP    test/parallel/test-https-localaddress.js
 FAIL    test/parallel/test-https-max-header-size-per-stream.js
 FAIL    test/parallel/test-https-max-headers-count.js
-FAIL    test/parallel/test-https-options-boolean-check.js
+PASS    test/parallel/test-https-options-boolean-check.js
 FAIL    test/parallel/test-https-pfx.js
 FAIL    test/parallel/test-https-request-arguments.js
 FAIL    test/parallel/test-https-resume-after-renew.js
@@ -2114,7 +2114,7 @@ FAIL    test/parallel/test-https-session-reuse-different-servername.js
 FAIL    test/parallel/test-https-set-timeout-server.js
 FAIL    test/parallel/test-https-simple.js
 FAIL    test/parallel/test-https-snicallback-override.js
-FAIL    test/parallel/test-https-socket-options.js
+PASS    test/parallel/test-https-socket-options.js
 FAIL    test/parallel/test-https-strict.js
 FAIL    test/parallel/test-https-timeout-server-2.js
 FAIL    test/parallel/test-https-timeout-server.js
