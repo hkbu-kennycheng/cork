@@ -134,7 +134,9 @@
         "test/parallel/test-readline-*",
         "test/es-module/*",
         "test/sequential/test-module-*",
-        "test/sequential/test-require-*"
+        "test/sequential/test-require-*",
+        "test/parallel/test-url*",
+        "test/parallel/test-querystring*"
       ]
     },
     "wave4-net-crypto-wpt": {
