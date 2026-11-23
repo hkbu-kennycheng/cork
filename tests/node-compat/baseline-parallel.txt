@@ -24,11 +24,11 @@ FAIL    test/parallel/test-assert-esm-cjs-message-verify.js
 PASS    test/parallel/test-assert-fail-deprecation.js
 PASS    test/parallel/test-assert-fail.js
 FAIL    test/parallel/test-assert-first-line.js
-FAIL    test/parallel/test-assert-if-error.js
+PASS    test/parallel/test-assert-if-error.js
 SKIP    test/parallel/test-assert-myers-diff.js
 FAIL    test/parallel/test-assert-partial-deep-equal.js
 TIMEOUT test/parallel/test-assert-typedarray-deepequal.js
-FAIL    test/parallel/test-assert.js
+PASS    test/parallel/test-assert.js
 FAIL    test/parallel/test-async-hooks-async-await.js
 FAIL    test/parallel/test-async-hooks-asyncresource-constructor.js
 FAIL    test/parallel/test-async-hooks-close-during-destroy.js
