@@ -16,15 +16,16 @@
 #include <JavaScriptCore/JSObject.h>
 #include <JavaScriptCore/VM.h>
 
-#include <cstdlib>
-#include <cstring>
-#include <string>
-#include <vector>
-
+#include <ctime>
+#include <pwd.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
 #include <grp.h>
+#include <map>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 // POSIX environment block (libc `environ`), declared at global scope.
 extern char** environ;
@@ -350,6 +351,395 @@ EncodedJSValue js_memoryUsage(JSGlobalObject* global, JSC::CallFrame*) {
   return JSValue::encode(obj);
 }
 
+// --- process.cpuUsage / threadCpuUsage (Node node_process_methods.cc) -----
+
+// Converts a timeval to microseconds. x32: timeval::tv_sec is `long` (4 bytes
+// on x32, 8 on LP64) — cast through int64_t immediately (no `long` token in
+// the code; the `// no-long: allow` marker documents the macro-typed field).
+namespace {
+inline int64_t TimevalToMicros(const timeval& tv) {
+  return static_cast<int64_t>(tv.tv_sec) * 1000000 + tv.tv_usec;  // no-long: allow
+}
+
+JSValue CpuUsageObject(JSGlobalObject* global, int64_t user_us, int64_t sys_us) {
+  VM& vm = global->vm();
+  JSObject* obj = dynamicDowncast<JSObject>(NewPlainObject(global));
+  SetProperty(global, obj, "user", NewNumber(vm, static_cast<double>(user_us)));
+  SetProperty(global, obj, "system", NewNumber(vm, static_cast<double>(sys_us)));
+  return obj;
+}
+
+// Reads prevValue.user / prevValue.system as int64 microseconds. The JS layer
+// (lib/process.js) validates the object shape first; the native path only
+// reads the values.
+void ReadPrevCpuUsage(JSGlobalObject* global, JSValue prev, int64_t* user,
+                      int64_t* system) {
+  VM& vm = global->vm();
+  (void)vm;
+  JSObject* obj = dynamicDowncast<JSC::JSObject>(prev);
+  *user = static_cast<int64_t>(
+      obj->getDirect(vm, JSC::Identifier::fromString(vm, "user"_s))
+          .toNumber(global));
+  *system = static_cast<int64_t>(
+      obj->getDirect(vm, JSC::Identifier::fromString(vm, "system"_s))
+          .toNumber(global));
+}
+}  // namespace
+
+EncodedJSValue js_cpuUsage(JSGlobalObject* global, JSC::CallFrame* frame) {
+  struct rusage ru;
+  getrusage(RUSAGE_SELF, &ru);
+  int64_t user = TimevalToMicros(ru.ru_utime);   // no-long: allow (timeval fields)
+  int64_t system = TimevalToMicros(ru.ru_stime); // no-long: allow
+  JSValue prev = frame->argument(0);
+  if (prev.isObject()) {
+    int64_t pu = 0, ps = 0;
+    ReadPrevCpuUsage(global, prev, &pu, &ps);
+    user -= pu;
+    system -= ps;
+  }
+  return JSValue::encode(CpuUsageObject(global, user, system));
+}
+
+EncodedJSValue js_threadCpuUsage(JSGlobalObject* global, JSC::CallFrame* frame) {
+  // Per-thread CPU time via clock_gettime(CLOCK_THREAD_CPUTIME_ID) — the
+  // pthread self-CPU clock (Node uses the same on Linux).
+  struct timespec utime{}, stime{};
+  // CLOCK_PROCESS_CPUTIME_ID for the process; CLOCK_THREAD_CPUTIME_ID for the
+  // calling thread. Node's threadCpuUsage reports the calling thread.
+  clock_gettime(CLOCK_THREAD_CPUTIME_ID, &utime);
+  // No per-thread system-time clock exists on Linux; Node's threadCpuUsage
+  // system time is the thread's system time from clock_gettime's... Node uses
+  // clock_gettime(CLOCK_THREAD_CPUTIME_ID) for user and 0-offset for system
+  // (Linux has no per-thread system clock; Node reports system from
+  // getrusage when available — keep system at 0 for the calling thread).
+  int64_t user = static_cast<int64_t>(utime.tv_sec) * 1000000 +
+                 utime.tv_nsec / 1000;  // no-long: allow (timespec.tv_sec)
+  (void)stime;
+  JSValue prev = frame->argument(0);
+  if (prev.isObject()) {
+    int64_t pu = 0, ps = 0;
+    ReadPrevCpuUsage(global, prev, &pu, &ps);
+    user -= pu;
+    (void)ps;
+  }
+  return JSValue::encode(CpuUsageObject(global, user, 0));
+}
+
+// --- process.availableMemory / constrainedMemory (libuv) -------------------
+
+EncodedJSValue js_availableMemory(JSGlobalObject* global, JSC::CallFrame*) {
+  // uv_get_available_memory returns 0 when the platform cannot answer.
+  uint64_t bytes = uv_get_available_memory();
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(bytes)));
+}
+EncodedJSValue js_constrainedMemory(JSGlobalObject* global, JSC::CallFrame*) {
+  int64_t bytes = static_cast<int64_t>(uv_get_constrained_memory());
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(bytes)));
+}
+
+// --- process.getActiveResourcesInfo / _getActiveRequests / _getActiveHandles
+
+EncodedJSValue js_getActiveResourcesInfo(JSGlobalObject* global, JSC::CallFrame*) {
+  VM& vm = global->vm();
+  std::vector<std::string> types = ActiveResourceTypes();
+  JSC::JSArray* arr = JSC::constructEmptyArray(
+      global, static_cast<JSC::ArrayAllocationProfile*>(nullptr),
+      static_cast<uint32_t>(types.size()));
+  for (uint32_t i = 0; i < types.size(); ++i) {
+    arr->putDirectIndex(global, i, NewString(vm, types[i]));
+  }
+  return JSValue::encode(arr);
+}
+
+EncodedJSValue js_getActiveRequests(JSGlobalObject* global, JSC::CallFrame*) {
+  VM& vm = global->vm();
+  // Node returns the request objects (Node's FSReqCallback instances). Cork
+  // fs registers a plain JS request object per in-flight async fs request
+  // (type 'FSReqCallback', is_handle=false) — the non-handle registry entries.
+  std::vector<JSValue> reqs = ActiveRequestObjects(global);
+  JSC::JSArray* arr = JSC::constructEmptyArray(
+      global, static_cast<JSC::ArrayAllocationProfile*>(nullptr),
+      static_cast<uint32_t>(reqs.size()));
+  for (uint32_t i = 0; i < reqs.size(); ++i) {
+    arr->putDirectIndex(global, i, reqs[i]);
+  }
+  return JSValue::encode(arr);
+}
+
+EncodedJSValue js_getActiveHandles(JSGlobalObject* global, JSC::CallFrame*) {
+  VM& vm = global->vm();
+  std::vector<JSValue> handles = ActiveHandleObjects(global);
+  JSC::JSArray* arr = JSC::constructEmptyArray(
+      global, static_cast<JSC::ArrayAllocationProfile*>(nullptr),
+      static_cast<uint32_t>(handles.size()));
+  for (uint32_t i = 0; i < handles.size(); ++i) {
+    arr->putDirectIndex(global, i, handles[i]);
+  }
+  return JSValue::encode(arr);
+}
+
+// --- POSIX credential setters (Node node_process_methods.cc) --------------
+
+// Parses a uid/gid argument: number (must be integer) or string. For a
+// string, getpwnam/getgrnam resolve names; numeric strings parse as base-10.
+// Returns false + sets *err_msg when the name is unknown (Node's
+// ERR_UNKNOWN_CREDENTIAL path is raised JS-side: the native returns -1 with
+// the resolution status in *resolved).
+namespace {
+bool ResolveUid(JSGlobalObject* global, JSC::JSValue value, uid_t* out) {
+  if (value.isNumber()) {
+    double d = value.toNumber(global);
+    if (d != static_cast<double>(static_cast<int32_t>(d))) return false;
+    *out = static_cast<uid_t>(static_cast<int32_t>(d));
+    return true;
+  }
+  std::string s = ToUtf8(global, value);
+  struct passwd* pw = getpwnam(s.c_str());
+  if (pw) {
+    *out = pw->pw_uid;
+    return true;
+  }
+  // Numeric string?
+  char* end = nullptr;
+  long parsed = strtol(s.c_str(), &end, 10);  // no-long: allow (strtol)
+  if (end && *end == '\0' && end != s.c_str()) {
+    *out = static_cast<uid_t>(parsed);         // no-long: allow
+    return true;
+  }
+  return false;
+}
+bool ResolveGid(JSGlobalObject* global, JSC::JSValue value, gid_t* out) {
+  if (value.isNumber()) {
+    double d = value.toNumber(global);
+    if (d != static_cast<double>(static_cast<int32_t>(d))) return false;
+    *out = static_cast<gid_t>(static_cast<int32_t>(d));
+    return true;
+  }
+  std::string s = ToUtf8(global, value);
+  struct group* gr = getgrnam(s.c_str());
+  if (gr) {
+    *out = gr->gr_gid;
+    return true;
+  }
+  char* end = nullptr;
+  long parsed = strtol(s.c_str(), &end, 10);  // no-long: allow (strtol)
+  if (end && *end == '\0' && end != s.c_str()) {
+    *out = static_cast<gid_t>(parsed);        // no-long: allow
+    return true;
+  }
+  return false;
+}
+}  // namespace
+
+// Node's credentials-binding protocol (lib/internal/bootstrap/switches/
+// does_own_process_state.js): the native returns 0 on success, 1 when the
+// credential (user/group name) cannot be resolved — Node's JS wrapper maps
+// that to ERR_UNKNOWN_CREDENTIAL with the EXACT message the tests assert —
+// and -errno when the syscall itself fails (JS maps that to a SystemError
+// with code/errno/syscall). Throwing natively loses that distinction.
+//
+// Numbers arrive uint32-validated JS-side (validateId → validateUint32); the
+// native truncates via a uint32 cast exactly like Node's Uint32Value().
+EncodedJSValue js_setuid(JSGlobalObject* global, JSC::CallFrame* frame) {
+  uid_t id = 0;
+  JSValue v = frame->argument(0);
+  if (v.isNumber()) {
+    id = static_cast<uid_t>(static_cast<uint32_t>(v.toNumber(global)));
+  } else if (!ResolveUid(global, v, &id)) {
+    return JSValue::encode(NewNumber(global->vm(), 1));  // unknown credential
+  }
+  if (setuid(id) != 0) {
+    return JSValue::encode(NewNumber(global->vm(), -errno));
+  }
+  return JSValue::encode(NewNumber(global->vm(), 0));
+}
+EncodedJSValue js_setgid(JSGlobalObject* global, JSC::CallFrame* frame) {
+  gid_t id = 0;
+  JSValue v = frame->argument(0);
+  if (v.isNumber()) {
+    id = static_cast<gid_t>(static_cast<uint32_t>(v.toNumber(global)));
+  } else if (!ResolveGid(global, v, &id)) {
+    return JSValue::encode(NewNumber(global->vm(), 1));
+  }
+  if (setgid(id) != 0) {
+    return JSValue::encode(NewNumber(global->vm(), -errno));
+  }
+  return JSValue::encode(NewNumber(global->vm(), 0));
+}
+EncodedJSValue js_seteuid(JSGlobalObject* global, JSC::CallFrame* frame) {
+  uid_t id = 0;
+  JSValue v = frame->argument(0);
+  if (v.isNumber()) {
+    id = static_cast<uid_t>(static_cast<uint32_t>(v.toNumber(global)));
+  } else if (!ResolveUid(global, v, &id)) {
+    return JSValue::encode(NewNumber(global->vm(), 1));
+  }
+  if (seteuid(id) != 0) {
+    return JSValue::encode(NewNumber(global->vm(), -errno));
+  }
+  return JSValue::encode(NewNumber(global->vm(), 0));
+}
+EncodedJSValue js_setegid(JSGlobalObject* global, JSC::CallFrame* frame) {
+  gid_t id = 0;
+  JSValue v = frame->argument(0);
+  if (v.isNumber()) {
+    id = static_cast<gid_t>(static_cast<uint32_t>(v.toNumber(global)));
+  } else if (!ResolveGid(global, v, &id)) {
+    return JSValue::encode(NewNumber(global->vm(), 1));
+  }
+  if (setegid(id) != 0) {
+    return JSValue::encode(NewNumber(global->vm(), -errno));
+  }
+  return JSValue::encode(NewNumber(global->vm(), 0));
+}
+// Node protocol: 0 success; a positive return is the 1-based index of the
+// first unresolvable group (JS: groups[result - 1]); -errno = setgroups(2)
+// failure.
+EncodedJSValue js_setgroups(JSGlobalObject* global, JSC::CallFrame* frame) {
+  JSValue groups = frame->argument(0);
+  JSObject* arr = dynamicDowncast<JSC::JSObject>(groups);
+  if (!arr) {
+    return JSValue::encode(NewNumber(global->vm(), -EINVAL));  // defensive
+  }
+  uint32_t n = arr->getArrayLength();
+  if (n > 65536) n = 65536;
+  std::vector<gid_t> ids;
+  ids.reserve(n);
+  for (uint32_t i = 0; i < n; ++i) {
+    JSValue item = arr->getDirectIndex(global, i);
+    gid_t g = 0;
+    if (item.isNumber()) {
+      g = static_cast<gid_t>(static_cast<uint32_t>(item.toNumber(global)));
+    } else if (!ResolveGid(global, item, &g)) {
+      return JSValue::encode(NewNumber(global->vm(), i + 1));
+    }
+    ids.push_back(g);
+  }
+  if (setgroups(ids.size(), ids.data()) != 0) {
+    return JSValue::encode(NewNumber(global->vm(), -errno));
+  }
+  return JSValue::encode(NewNumber(global->vm(), 0));
+}
+// Node protocol: 0 success, 1 unknown user, 2 unknown group, -errno syscall
+// failure. Node passes a string user straight to initgroups(3); a numeric uid
+// is resolved to a name via getpwuid.
+EncodedJSValue js_initgroups(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string user;
+  JSValue user_arg = frame->argument(0);
+  if (user_arg.isNumber()) {
+    uid_t uid =
+        static_cast<uid_t>(static_cast<uint32_t>(user_arg.toNumber(global)));
+    struct passwd* pw = getpwuid(uid);
+    if (!pw) {
+      return JSValue::encode(NewNumber(global->vm(), 1));  // unknown user
+    }
+    user = pw->pw_name;
+  } else {
+    user = ToUtf8(global, user_arg);
+  }
+  JSValue extra_arg = frame->argument(1);
+  gid_t extra = 0;
+  if (extra_arg.isNumber()) {
+    extra =
+        static_cast<gid_t>(static_cast<uint32_t>(extra_arg.toNumber(global)));
+  } else {
+    std::string name = ToUtf8(global, extra_arg);
+    struct group* gr = getgrnam(name.c_str());
+    if (!gr) {
+      return JSValue::encode(NewNumber(global->vm(), 2));  // unknown group
+    }
+    extra = gr->gr_gid;
+  }
+  if (initgroups(user.c_str(), extra) != 0) {
+    return JSValue::encode(NewNumber(global->vm(), -errno));
+  }
+  return JSValue::encode(NewNumber(global->vm(), 0));
+}
+
+// --- process.kill (validation happens JS-side; this is the raw syscall) ---
+// (js_kill already exists above.)
+
+// --- process.execve --------------------------------------------------------
+// Builds argv/envp from JS values (the JS layer has already validated types
+// and null bytes), calls execve. On failure returns the negative errno; the
+// JS layer prints Node's message and exits 1.
+EncodedJSValue js_execve(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string path = ToUtf8(global, frame->argument(0));
+  JSValue args = frame->argument(1);
+  JSValue env = frame->argument(2);
+
+  // Node's binding.execve(execPath, args, env): the process image is
+  // execve(path, argv, envp) with argv taken VERBATIM from args (Node
+  // passes argv[0] through; test-process-execve asserts process.argv[0] ===
+  // execPath, supplied by the caller as args[0]). The `path` argument — NOT
+  // args[0] — selects the program to execute.
+  std::vector<std::string> argv_storage;
+  std::vector<char*> argv;
+  if (args.isObject()) {
+    JSObject* arr = dynamicDowncast<JSC::JSObject>(args);
+    uint32_t n = arr->getArrayLength();
+    for (uint32_t i = 0; i < n; ++i) {
+      argv_storage.push_back(ToUtf8(global, arr->getDirectIndex(global, i)));
+    }
+  }
+  for (std::string& s : argv_storage) argv.push_back(s.data());
+  argv.push_back(nullptr);
+
+  // Node's per_thread.js builds envArray = ["KEY=VALUE", ...] in JS (after
+  // validating every key/value) and passes it here as the third argument.
+  std::vector<std::string> env_storage;
+  std::vector<char*> envp;
+  if (env.isObject()) {
+    JSObject* arr = dynamicDowncast<JSC::JSObject>(env);
+    if (arr) {
+      uint32_t n = arr->getArrayLength();
+      for (uint32_t i = 0; i < n; ++i) {
+        env_storage.push_back(ToUtf8(global, arr->getDirectIndex(global, i)));
+      }
+    }
+  }
+  for (std::string& s : env_storage) envp.push_back(s.data());
+  envp.push_back(nullptr);
+
+  // The program path is the `execPath` argument (Node's
+  // ExecuteProcess(env, execPath, args)); argv[0] is supplied by the caller.
+  int rc = execve(path.c_str(), argv.data(), envp.data());
+  return JSValue::encode(NewNumber(global->vm(), rc == 0 ? 0 : -errno));
+}
+
+// --- active-resource registry (JS-callable: lib/timers.js, lib/net.js) ----
+EncodedJSValue js_registerActiveResource(JSGlobalObject* global,
+                                         JSC::CallFrame* frame) {
+  JSValue obj = frame->argument(0);
+  std::string type = ToUtf8(global, frame->argument(1));
+  bool is_handle = frame->argument(2).toBoolean(global);
+  int64_t id = RegisterActiveResource(global, obj, type.c_str(), is_handle);
+  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(id)));
+}
+EncodedJSValue js_unregisterActiveResource(JSGlobalObject* global,
+                                           JSC::CallFrame* frame) {
+  int64_t id = static_cast<int64_t>(frame->argument(0).toNumber(global));
+  UnregisterActiveResource(id);
+  return JSValue::encode(jsUndefined());
+}
+
+// --- process.getLoadAverage (libuv) ----------------------------------------
+EncodedJSValue js_getLoadAverage(JSGlobalObject* global, JSC::CallFrame* frame) {
+  double loadavg[3] = {0, 0, 0};
+  // libuv's uv_loadavg is void on Linux (getloadavg(2) always succeeds;
+  // see binding_os.cpp).
+  uv_loadavg(loadavg);
+  VM& vm = global->vm();
+  JSC::JSArray* a = JSC::constructEmptyArray(
+      global, static_cast<JSC::ArrayAllocationProfile*>(nullptr), 3);
+  a->putDirectIndex(global, 0, NewNumber(vm, loadavg[0]));
+  a->putDirectIndex(global, 1, NewNumber(vm, loadavg[1]));
+  a->putDirectIndex(global, 2, NewNumber(vm, loadavg[2]));
+  (void)frame;
+  return JSValue::encode(a);
+}
+
 EncodedJSValue js_setTickCallback(JSGlobalObject* global, JSC::CallFrame* frame) {
   // lib/process.js passes the JS function that drains its tick queue; the
   // engine loop invokes DrainTicks each turn, which calls it.
@@ -412,6 +802,23 @@ EncodedJSValue ProvideProcess(JSC::JSGlobalObject* global, const std::string& na
   add("uvErrName", js_uvErrName);
   add("uvVersion", js_uvVersion);
   add("dlopen", js_dlopen);
+  add("cpuUsage", js_cpuUsage);
+  add("threadCpuUsage", js_threadCpuUsage);
+  add("availableMemory", js_availableMemory);
+  add("constrainedMemory", js_constrainedMemory);
+  add("getActiveResourcesInfo", js_getActiveResourcesInfo);
+  add("getActiveRequests", js_getActiveRequests);
+  add("getActiveHandles", js_getActiveHandles);
+  add("setuid", js_setuid);
+  add("setgid", js_setgid);
+  add("seteuid", js_seteuid);
+  add("setegid", js_setegid);
+  add("setgroups", js_setgroups);
+  add("initgroups", js_initgroups);
+  add("execve", js_execve);
+  add("getLoadAverage", js_getLoadAverage);
+  add("registerActiveResource", js_registerActiveResource);
+  add("unregisterActiveResource", js_unregisterActiveResource);
 
   // versions object (spread into process.versions by lib/process.js)
   JSObject* versions = dynamicDowncast<JSC::JSObject>(NewPlainObject(global));

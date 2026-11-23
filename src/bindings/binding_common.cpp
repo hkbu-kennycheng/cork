@@ -32,6 +32,8 @@
 #include <cstring>
 #include <span>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include "loop/event_loop.hpp"
 
@@ -369,6 +371,79 @@ bool DrainTicks(JSC::JSGlobalObject* global) {
     else break;
   }
   return ran_any;
+}
+
+// ---------------------------------------------------------------------------
+// Active-resource registry. Mirrors Node's Environment active_handles_ /
+// active_requests_ vectors: bindings register the JS-visible object that
+// represents an async operation (net socket, fs request, timer wrapper) with
+// a Node-style constructor-name string. process.getActiveResourcesInfo()
+// projects the type strings; _getActiveHandles() returns the handle-side
+// objects; _getActiveRequests() returns the request-side objects.
+//
+// All mutations happen on the JS thread (setTimeout/setImmediate/fs.open/net
+// handle creation and their teardown paths), so Strong<> destruction always
+// runs under the JSC lock. Registration order preserves Node's list order.
+// ---------------------------------------------------------------------------
+namespace {
+struct ActiveResource {
+  int64_t id;
+  JSC::Strong<JSC::Unknown> obj;
+  std::string type;
+  bool is_handle;
+};
+// Insertion-ordered (Node's Environment active_handles_/active_requests_
+// are vectors): test-process-getactiveresources.js deepStrictEquals the type
+// array, so iteration order must be registration order, not hash order.
+thread_local std::vector<ActiveResource> g_active_resources;
+thread_local int64_t g_next_active_resource_id = 1;
+}  // namespace
+
+int64_t RegisterActiveResource(JSC::JSGlobalObject* global, JSC::JSValue obj,
+                               const char* type, bool is_handle) {
+  ActiveResource res;
+  res.id = g_next_active_resource_id++;
+  res.obj = JSC::Strong<JSC::Unknown>(global->vm(), obj);
+  res.type = type;
+  res.is_handle = is_handle;
+  g_active_resources.push_back(std::move(res));
+  return res.id;
+}
+
+void UnregisterActiveResource(int64_t id) {
+  for (size_t i = 0; i < g_active_resources.size(); ++i) {
+    if (g_active_resources[i].id == id) {
+      g_active_resources.erase(g_active_resources.begin() + i);
+      return;
+    }
+  }
+}
+
+std::vector<std::string> ActiveResourceTypes() {
+  std::vector<std::string> out;
+  out.reserve(g_active_resources.size());
+  for (auto& res : g_active_resources) {
+    out.push_back(res.type);
+  }
+  return out;
+}
+
+std::vector<JSC::JSValue> ActiveHandleObjects(JSC::JSGlobalObject* global) {
+  std::vector<JSC::JSValue> out;
+  (void)global;
+  for (auto& res : g_active_resources) {
+    if (res.is_handle && res.obj) out.push_back(res.obj.get());
+  }
+  return out;
+}
+
+std::vector<JSC::JSValue> ActiveRequestObjects(JSC::JSGlobalObject* global) {
+  std::vector<JSC::JSValue> out;
+  (void)global;
+  for (auto& res : g_active_resources) {
+    if (!res.is_handle && res.obj) out.push_back(res.obj.get());
+  }
+  return out;
 }
 
 }  // namespace bindings

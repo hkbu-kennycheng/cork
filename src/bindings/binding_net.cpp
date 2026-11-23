@@ -82,6 +82,11 @@ struct NetSocket {
   sockaddr_storage connect_addr{};
   int addr_len = 0;
   int32_t id = 0;
+  // process._getActiveHandles() registry id (0 = unregistered). net.js
+  // registers the socket object via binding_net.registerHandle after
+  // setJSObject; the registry entry is unregistered when the uv handle
+  // finishes closing (DrainAll erase pass, JSC lock held).
+  int64_t active_id = 0;
 };
 
 thread_local std::unordered_map<int32_t, std::unique_ptr<NetSocket>> g_sockets;
@@ -252,6 +257,19 @@ EncodedJSValue js_clearJSObject(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
   if (s) s->js.clear();
   return JSValue::encode(jsUndefined());
+}
+
+// registerHandle(id, type): net.js calls this right after setJSObject so the
+// socket joins process._getActiveHandles(). The registry Strong holds the JS
+// socket object (same object net.js passed to setJSObject).
+EncodedJSValue js_registerHandle(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  if (!s || s->active_id != 0) return JSValue::encode(JSC::jsNumber(-1));
+  JSValue js = s->js.get();
+  if (!js.isObject()) return JSValue::encode(JSC::jsNumber(-1));
+  std::string type = ToUtf8(global, frame->argument(1));
+  s->active_id = RegisterActiveResource(global, js, type.c_str(), true);
+  return JSValue::encode(JSC::jsNumber(0));
 }
 
 // connectTCP(id, host, port, family) — resolves via uv_getaddrinfo (thread
@@ -691,7 +709,15 @@ void DrainAll(JSC::JSGlobalObject* global,
       }
     }
   }
-  for (int32_t id : to_erase) sockets.erase(id);
+  for (int32_t id : to_erase) {
+    // Drop the process._getActiveHandles() registry entry alongside the
+    // socket (the erase deletes the NetSocket, so read active_id first).
+    auto it = sockets.find(id);
+    if (it != sockets.end() && it->second->active_id != 0) {
+      UnregisterActiveResource(it->second->active_id);
+    }
+    sockets.erase(id);
+  }
 }
 
 void DrainAllNet(JSC::JSGlobalObject* global) { DrainAll(global, g_sockets); }
@@ -950,6 +976,7 @@ EncodedJSValue ProvideNet(JSC::JSGlobalObject* global, const std::string& name) 
   add("createTcp", js_createTcp);
   add("setJSObject", js_setJSObject);
   add("clearJSObject", js_clearJSObject);
+  add("registerHandle", js_registerHandle);
   add("connect", js_connect);
   add("connectPipe", js_connectPipe);
   add("bind", js_bind);

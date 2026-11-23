@@ -157,6 +157,22 @@ void DrainUdp(JSC::JSGlobalObject* global);
 // Synchronous write(2) to fd 2 (fatal-exception printing; safe post-loop).
 void StderrWrite(const std::string& text);
 
+// ---------------------------------------------------------------------------
+// Active-resource registry: backs process.getActiveResourcesInfo(),
+// process._getActiveRequests() and process._getActiveHandles() (Node's
+// Environment active_handles_/active_requests_ lists). Bindings register a
+// JS-visible object (a timer's wrapper, an fs request, a net socket) with a
+// Node-style type string ('Timeout', 'Immediate', 'FSReqCallback', ...).
+// Registration/unregistration happens on the JS thread (loop tick hook), so
+// the Strong<> handles are always destroyed under the JSC lock.
+// ---------------------------------------------------------------------------
+int64_t RegisterActiveResource(JSC::JSGlobalObject* global, JSC::JSValue obj,
+                               const char* type, bool is_handle);
+void UnregisterActiveResource(int64_t id);
+std::vector<std::string> ActiveResourceTypes();
+std::vector<JSC::JSValue> ActiveHandleObjects(JSC::JSGlobalObject* global);
+std::vector<JSC::JSValue> ActiveRequestObjects(JSC::JSGlobalObject* global);
+
 // Wire the loop's nextTick kick (uv_async_t) so lib/process.js requestTick
 // can wake the loop out of uv__io_poll after scheduling a nextTick.
 void SetTickKick(uv_loop_s* loop, uv_async_s* kick);
