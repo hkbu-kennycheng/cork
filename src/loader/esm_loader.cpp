@@ -242,9 +242,79 @@ ResolveResult EsmLoaderCore::Resolve(std::string_view specifier,
   return resolver_.resolve(specifier, referrer_url, opts);
 }
 
+static std::string DecodeDataUrl(std::string_view url, std::string* mime_out) {
+  size_t comma = url.find(',');
+  if (comma == kNpos) return {};
+  std::string_view meta = url.substr(5, comma - 5);
+  std::string_view payload = url.substr(comma + 1);
+  bool is_base64 = false;
+  if (meta.size() >= 7 && meta.substr(meta.size() - 7) == ";base64") {
+    is_base64 = true;
+    meta = meta.substr(0, meta.size() - 7);
+  }
+  if (mime_out) {
+    size_t semi = meta.find(';');
+    *mime_out = std::string(semi == kNpos ? meta : meta.substr(0, semi));
+  }
+  if (!is_base64) {
+    std::string decoded;
+    decoded.reserve(payload.size());
+    auto hex = [](char c) -> int {
+      if (c >= '0' && c <= '9') return c - '0';
+      if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+      if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+      return -1;
+    };
+    for (size_t i = 0; i < payload.size(); ++i) {
+      if (payload[i] == '%' && i + 2 < payload.size()) {
+        int h = hex(payload[i + 1]);
+        int l = hex(payload[i + 2]);
+        if (h >= 0 && l >= 0) {
+          decoded.push_back(static_cast<char>((h << 4) | l));
+          i += 2;
+          continue;
+        }
+      }
+      decoded.push_back(payload[i]);
+    }
+    return decoded;
+  }
+  static const char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  int tbl[256];
+  for (int& v : tbl) v = -1;
+  for (int i = 0; i < 64; ++i) tbl[static_cast<unsigned char>(kB64[i])] = i;
+  std::string decoded;
+  decoded.reserve((payload.size() * 3) / 4);
+  int val = 0, valb = -8;
+  for (unsigned char c : payload) {
+    if (tbl[c] == -1) continue;
+    val = (val << 6) + tbl[c];
+    valb += 6;
+    if (valb >= 0) {
+      decoded.push_back(static_cast<char>((val >> valb) & 0xFF));
+      valb -= 8;
+    }
+  }
+  return decoded;
+}
+
 EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
   EsmSource out;
   out.url = result.url;
+
+  if (result.format == ModuleFormat::kRemote && result.url.compare(0, 5, "data:") == 0) {
+    std::string mime;
+    std::string decoded = DecodeDataUrl(result.url, &mime);
+    if (mime == "application/json") {
+      out.source = BuildJsonEsmSource(decoded);
+      out.format = ModuleFormat::kJson;
+      out.is_synthetic = true;
+      return out;
+    }
+    out.source = std::move(decoded);
+    out.format = ModuleFormat::kModule;
+    return out;
+  }
 
   if (result.format == ModuleFormat::kBuiltins) {
     // Built-in: synthesize an ESM view over the embedded CJS source.

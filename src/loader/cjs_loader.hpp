@@ -37,6 +37,8 @@
 #include <JavaScriptCore/JSCJSValue.h>
 #include <JavaScriptCore/JSCellInlines.h>
 #include <JavaScriptCore/JSObject.h>
+#include <JavaScriptCore/Strong.h>
+#include <JavaScriptCore/StrongInlines.h>
 #define CORK_HAS_JSC 1
 #endif
 
@@ -180,6 +182,14 @@ class CjsLoader {
   JSC::JSValue EvalModule(JSC::JSGlobalObject* global, const std::string& source,
                            const std::string& filename);
 
+  void SetAllowRequireEsm(bool allow) { allow_require_esm_ = allow; }
+  bool allow_require_esm() const { return allow_require_esm_; }
+
+  void SetModuleHooks(JSC::VM& vm, JSC::JSObject* module_cache,
+                      JSC::JSObject* wrap_fn, JSC::JSObject* run_main_fn);
+  JSC::JSObject* run_main_fn() const { return run_main_fn_.get(); }
+  JSC::JSObject* main_module() const { return main_module_.get(); }
+
   // The pure-C++ core (exposed for ESM loader interop: dynamic import() of
   // CJS modules goes through Require()).
   CjsLoaderCore& core() { return core_; }
@@ -193,8 +203,15 @@ class CjsLoader {
   void SetDrainHook(DrainHook hook) { drain_hook_ = std::move(hook); }
 
  private:
+  JSC::JSValue RequireInternal(JSC::JSGlobalObject* global,
+                               std::string_view request,
+                               std::string_view parent_url, bool is_main);
+  JSC::JSValue LoadEsmSync(JSC::JSGlobalObject* global,
+                           const std::string& filename,
+                           const std::string& parent_url, bool is_main);
   JSC::JSValue LoadBuiltin(JSC::JSGlobalObject* global, const std::string& id);
-  JSC::JSValue LoadFile(JSC::JSGlobalObject* global, const CjsSource& source);
+  JSC::JSValue LoadFile(JSC::JSGlobalObject* global, const CjsSource& source,
+                        bool is_main);
   JSC::JSValue LoadJson(JSC::JSGlobalObject* global, const CjsSource& source);
   JSC::JSValue EvaluateCommonJS(JSC::JSGlobalObject* global,
                                 const std::string& wrapped,
@@ -205,7 +222,13 @@ class CjsLoader {
   BuiltinRegistry& registry_;
   CjsLoaderCore core_;
   JSC::JSGlobalObject* global_ = nullptr;
-  std::unordered_map<std::string, JSC::Strong<JSC::JSObject>> cache_;
+  bool allow_require_esm_ = true;
+  std::unordered_map<std::string, JSC::Strong<JSC::Unknown>> cache_;
+  JSC::Strong<JSC::JSObject> module_cache_obj_;
+  JSC::Strong<JSC::JSObject> wrap_fn_;
+  JSC::Strong<JSC::JSObject> run_main_fn_;
+  JSC::Strong<JSC::JSObject> main_module_;
+  std::vector<JSC::Strong<JSC::JSObject>> eval_stack_;
   DrainHook drain_hook_;
 };
 

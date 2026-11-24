@@ -77,11 +77,13 @@ int main(int argc, char** argv) {
   const std::string exec = ReadSelfExe();
 
   bool expose_gc = false;
+  bool allow_require_esm = true;
   bool eval_mode = false;
   bool print_eval = false;
   std::string input_type;
   std::string eval_code;
   std::vector<std::string> preload_modules;
+  std::vector<std::string> preload_esm;
   std::string script;
   std::vector<std::string> script_args;
   // Runtime flags forwarded verbatim to process.execArgv.
@@ -146,6 +148,53 @@ int main(int argc, char** argv) {
         return 1;
       }
       preload_modules.emplace_back(argv[++i]);
+      continue;
+    }
+    if (arg == "--import") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --import requires an argument\n");
+        return 1;
+      }
+      preload_esm.emplace_back(argv[++i]);
+      continue;
+    }
+    if (arg.rfind("--import=", 0) == 0) {
+      preload_esm.emplace_back(arg.substr(9));
+      continue;
+    }
+    if (arg == "--experimental-require-module") {
+      allow_require_esm = true;
+      net_flags.emplace_back(arg);
+      continue;
+    }
+    if (arg == "--no-experimental-require-module") {
+      allow_require_esm = false;
+      net_flags.emplace_back(arg);
+      continue;
+    }
+    if (arg == "--experimental-print-required-tla" ||
+        arg == "--no-experimental-print-required-tla" ||
+        arg == "--experimental-detect-module" ||
+        arg == "--no-experimental-detect-module" ||
+        arg == "--experimental-vm-modules" ||
+        arg == "--no-experimental-modules" ||
+        arg == "--experimental-stream-iter" ||
+        arg == "--preserve-symlinks" ||
+        arg == "--preserve-symlinks-main" ||
+        arg == "--tls-min-v1.0" ||
+        arg == "--tls-min-v1.1" ||
+        arg == "--tls-min-v1.2" ||
+        arg == "--tls-min-v1.3" ||
+        arg == "--tls-max-v1.2" ||
+        arg == "--tls-max-v1.3" ||
+        arg == "--use-bundled-ca" ||
+        arg == "--no-use-bundled-ca" ||
+        arg == "--use-system-ca" ||
+        arg == "--no-use-system-ca" ||
+        arg == "--use-openssl-ca" ||
+        arg == "--no-use-openssl-ca" ||
+        arg == "--test-udp-no-try-send") {
+      net_flags.emplace_back(arg);
       continue;
     }
     // Node's network family-autoselection flags (consumed here, surfaced to
@@ -214,6 +263,10 @@ int main(int argc, char** argv) {
     exec_argv.push_back("--require");
     exec_argv.push_back(m);
   }
+  for (const auto& m : preload_esm) {
+    exec_argv.push_back("--import");
+    exec_argv.push_back(m);
+  }
 
   cork::CorkVM vm;
   if (!vm.Initialise()) {
@@ -221,11 +274,15 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (expose_gc) vm.EnableExposeGc();
+  vm.SetRequireModule(allow_require_esm);
   vm.SetMainPath(eval_mode ? std::string() : script);
   vm.InstallProcessObject(exec, proc_argv, exec_argv);
 
-  // Preload --require modules (-r).
+  // Preload --require modules (-r) and --import ESM modules.
   if (!vm.Preload(preload_modules)) {
+    return vm.RequestedExitCode() >= 0 ? vm.RequestedExitCode() : 1;
+  }
+  if (!vm.PreloadEsm(preload_esm)) {
     return vm.RequestedExitCode() >= 0 ? vm.RequestedExitCode() : 1;
   }
 

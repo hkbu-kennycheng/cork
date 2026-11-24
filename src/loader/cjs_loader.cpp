@@ -656,6 +656,8 @@ void CjsLoaderCore::Erase(const std::string& id) { records_.erase(id); }
 #include <JavaScriptCore/JSObject.h>
 #include <JavaScriptCore/JSObjectInlines.h>
 #include <JavaScriptCore/JSString.h>
+#include <JavaScriptCore/JSArray.h>
+#include <JavaScriptCore/JSPromise.h>
 #include <JavaScriptCore/ObjectConstructor.h>
 #include <JavaScriptCore/SourceCode.h>
 #include <JavaScriptCore/SourceOrigin.h>
@@ -691,7 +693,7 @@ CjsLoader* ActiveLoader(JSC::VM&) { return g_active_loader; }
 JSC::JSValue MakeModuleError(JSC::JSGlobalObject* global,
                              const ResolverError& err) {
   JSC::VM& vm = global->vm();
-  JSC::JSObject* error = JSC::createError(global, ToWtfStr(err.what()));
+  JSC::JSObject* error = JSC::createError(global, ToWtfStr(err.message()));
   // Node uses MODULE_NOT_FOUND for CJS requires; the resolver speaks the
   // ESM-flavoured ERR_MODULE_NOT_FOUND. Map it so `catch (e) e.code` matches.
   std::string code = err.code();
@@ -712,6 +714,32 @@ JSC::JSValue MakeModuleError(JSC::JSGlobalObject* global,
 // wrapper (installed by the bootstrap expression in
 // CorkGlobalObject::installNodeGlobals) binds the calling module's filename
 // into the parent argument.
+std::string ResolveParentDir(std::string parent) {
+  if (parent.empty() || parent == "[eval]" || parent == "<bootstrap>") {
+    char buf[4096];
+    size_t size = sizeof(buf);
+    if (uv_cwd(buf, &size) == 0) return std::string(buf, size);
+    return ".";
+  }
+  if (parent.compare(0, 7, "file://") == 0) {
+    parent = file_url_to_path(parent);
+  }
+  if (parent.size() > 1 && parent.back() == '/') {
+    return path_normalize(parent);
+  }
+  return path_dirname(parent);
+}
+
+JSC::JSObject* ThrowNodeCodeError(JSC::JSGlobalObject* global,
+                                  const std::string& code,
+                                  const std::string& message) {
+  JSC::VM& vm = global->vm();
+  JSC::JSObject* err = JSC::createError(global, ToWtfStr(message));
+  err->putDirect(vm, JSC::Identifier::fromString(vm, "code"_s),
+                 JSC::jsString(vm, ToWtfStr(code)));
+  return err;
+}
+
 JSC_DEFINE_HOST_FUNCTION(HostRequire, (JSC::JSGlobalObject* global,
                                        JSC::CallFrame* frame)) {
   JSC::VM& vm = global->vm();
@@ -723,13 +751,16 @@ JSC_DEFINE_HOST_FUNCTION(HostRequire, (JSC::JSGlobalObject* global,
   }
   std::string request = FromWtfStr(frame->argument(0).toWTFString(global));
   RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
-  std::string parent = FromWtfStr(frame->argument(1).toWTFString(global));
-  RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
+  std::string parent;
+  if (frame->argumentCount() > 1 && frame->argument(1).isString()) {
+    parent = FromWtfStr(frame->argument(1).toWTFString(global));
+    RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
+  }
   bool is_main =
       frame->argumentCount() > 2 && frame->argument(2).toBoolean(global);
   try {
     JSC::JSValue exports = is_main
-        ? self->Require(global, request, "")
+        ? self->RequireMain(global, request)
         : self->Require(global, request, parent);
     return JSC::JSValue::encode(exports);
   } catch (const ResolverError& err) {
@@ -747,10 +778,17 @@ JSC_DEFINE_HOST_FUNCTION(HostResolveFilename, (JSC::JSGlobalObject* global,
   if (!self) return JSC::encodedJSUndefined();
   std::string request = FromWtfStr(frame->argument(0).toWTFString(global));
   RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
-  std::string parent = FromWtfStr(frame->argument(1).toWTFString(global));
-  RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
+  std::string parent;
+  if (frame->argumentCount() > 1 && frame->argument(1).isString()) {
+    parent = FromWtfStr(frame->argument(1).toWTFString(global));
+    RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
+  }
   try {
-    std::string id = self->core().ResolveRequest(request, parent);
+    std::string parent_dir = ResolveParentDir(parent);
+    std::string id = self->core().ResolveRequest(request, parent_dir);
+    if (id.rfind("node:", 0) == 0 && request.rfind("node:", 0) != 0) {
+      id = id.substr(5);
+    }
     return JSC::JSValue::encode(JSC::jsString(vm, ToWtfStr(id)));
   } catch (const ResolverError& err) {
     JSC::throwVMError(global, scope, MakeModuleError(global, err));
@@ -765,7 +803,48 @@ JSC_DEFINE_HOST_FUNCTION(HostIsBuiltin, (JSC::JSGlobalObject* global,
   auto scope = DECLARE_THROW_SCOPE(vm);
   std::string request = FromWtfStr(frame->argument(0).toWTFString(global));
   RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
-  return JSC::JSValue::encode(JSC::jsBoolean(is_builtin_module(request)));
+  if (!is_builtin_module(request)) {
+    return JSC::JSValue::encode(JSC::jsBoolean(false));
+  }
+  std::string stripped = (request.rfind("node:", 0) == 0) ? request.substr(5) : request;
+  if (stripped.rfind("internal/", 0) == 0) {
+    return JSC::JSValue::encode(JSC::jsBoolean(false));
+  }
+  return JSC::JSValue::encode(JSC::jsBoolean(true));
+}
+
+// __corkSetModuleHooks(moduleCache, wrapFn, runMainFn)
+JSC_DEFINE_HOST_FUNCTION(HostSetModuleHooks, (JSC::JSGlobalObject* global,
+                                              JSC::CallFrame* frame)) {
+  JSC::VM& vm = global->vm();
+  CjsLoader* self = ActiveLoader(vm);
+  if (self && frame->argumentCount() >= 3) {
+    auto* cacheObj = dynamicDowncast<JSC::JSObject>(frame->argument(0));
+    auto* wrapFn = dynamicDowncast<JSC::JSObject>(frame->argument(1));
+    auto* runMainFn = dynamicDowncast<JSC::JSObject>(frame->argument(2));
+    self->SetModuleHooks(vm, cacheObj, wrapFn, runMainFn);
+  }
+  return JSC::encodedJSUndefined();
+}
+
+// __corkRunMain(mainPath)
+JSC_DEFINE_HOST_FUNCTION(HostRunMain, (JSC::JSGlobalObject* global,
+                                       JSC::CallFrame* frame)) {
+  JSC::VM& vm = global->vm();
+  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  CjsLoader* self = ActiveLoader(vm);
+  if (!self) return JSC::encodedJSUndefined();
+  std::string main_path;
+  if (frame->argumentCount() >= 1 && frame->argument(0).isString()) {
+    main_path = FromWtfStr(frame->argument(0).toWTFString(global));
+    RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
+  }
+  try {
+    return JSC::JSValue::encode(self->RequireMain(global, main_path));
+  } catch (const ResolverError& err) {
+    JSC::throwVMError(global, scope, MakeModuleError(global, err));
+    return JSC::encodedJSUndefined();
+  }
 }
 
 // __corkBuiltinIds() -> string[]
@@ -806,41 +885,188 @@ void CjsLoader::InstallGlobalPrimitives(JSC::VM& vm,
   put("__corkResolveFilename", HostResolveFilename, 2);
   put("__corkIsBuiltin", HostIsBuiltin, 1);
   put("__corkBuiltinIds", HostBuiltinIds, 0);
+  put("__corkSetModuleHooks", HostSetModuleHooks, 3);
+  put("__corkRunMain", HostRunMain, 1);
+}
+
+void CjsLoader::SetModuleHooks(JSC::VM& vm, JSC::JSObject* module_cache,
+                               JSC::JSObject* wrap_fn,
+                               JSC::JSObject* run_main_fn) {
+  if (module_cache) module_cache_obj_ = JSC::Strong<JSC::JSObject>(vm, module_cache);
+  if (wrap_fn) wrap_fn_ = JSC::Strong<JSC::JSObject>(vm, wrap_fn);
+  if (run_main_fn) run_main_fn_ = JSC::Strong<JSC::JSObject>(vm, run_main_fn);
 }
 
 JSC::JSValue CjsLoader::Require(JSC::JSGlobalObject* global,
                                 std::string_view request,
                                 std::string_view parent_url) {
+  return RequireInternal(global, request, parent_url, false);
+}
+
+JSC::JSValue CjsLoader::RequireMain(JSC::JSGlobalObject* global,
+                                    const std::string& path) {
+  return RequireInternal(global, path, "", true);
+}
+
+JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
+                                    const std::string& file_url,
+                                    const std::string& parent_url,
+                                    bool is_main) {
+  JSC::VM& vm = global->vm();
+  JSC::JSLockHolder lock(vm);
+  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+
+  if (!is_main && !allow_require_esm_) {
+    std::string disp = (file_url.compare(0, 7, "file://") == 0)
+                           ? file_url_to_path(file_url)
+                           : file_url;
+    JSC::throwVMError(global, scope,
+                      ThrowNodeCodeError(global, "ERR_REQUIRE_ESM",
+                                         "Must use import to load ES Module: " + disp));
+    return JSC::jsUndefined();
+  }
+
+  std::string ref = parent_url.empty() ? file_url : parent_url;
+  JSC::JSPromise* promise = JSC::importModule(
+      global, JSC::Identifier::fromString(vm, ToWtfStr(file_url)),
+      JSC::Identifier::fromString(vm, ToWtfStr(ref)), nullptr, nullptr);
+  RETURN_IF_EXCEPTION(scope, JSC::jsUndefined());
+
+  vm.drainMicrotasks();
+  if (drain_hook_) drain_hook_();
+
+  if (!promise) return JSC::jsUndefined();
+  auto status = promise->status();
+  if (status == JSC::JSPromise::Status::Pending) {
+    if (is_main) return JSC::jsUndefined();
+    JSC::throwVMError(
+        global, scope,
+        ThrowNodeCodeError(
+            global, "ERR_REQUIRE_ASYNC_MODULE",
+            "require() cannot be used on an ESM graph with top-level await"));
+    return JSC::jsUndefined();
+  }
+  if (status == JSC::JSPromise::Status::Rejected) {
+    scope.throwException(global, promise->result());
+    return JSC::jsUndefined();
+  }
+  if (is_main) return JSC::jsUndefined();
+
+  JSC::JSValue ns = promise->result();
+  JSC::JSValue ret = ns;
+  if (JSC::JSObject* ns_obj = dynamicDowncast<JSC::JSObject>(ns)) {
+    JSC::Identifier me_ident = JSC::Identifier::fromString(vm, "module.exports"_s);
+    if (ns_obj->hasOwnProperty(global, me_ident)) {
+      ret = ns_obj->get(global, me_ident);
+      RETURN_IF_EXCEPTION(scope, JSC::jsUndefined());
+    }
+  }
+  std::string cache_key = (file_url.compare(0, 7, "file://") == 0)
+                              ? file_url_to_path(file_url)
+                              : file_url;
+  cache_[cache_key] = JSC::Strong<JSC::Unknown>(vm, ret);
+  if (JSC::JSObject* mod_cache = module_cache_obj_.get()) {
+    JSC::JSObject* rec = JSC::constructEmptyObject(global, global->objectPrototype());
+    rec->putDirect(vm, JSC::Identifier::fromString(vm, "id"_s),
+                   JSC::jsString(vm, ToWtfStr(cache_key)));
+    rec->putDirect(vm, JSC::Identifier::fromString(vm, "filename"_s),
+                   JSC::jsString(vm, ToWtfStr(cache_key)));
+    rec->putDirect(vm, JSC::Identifier::fromString(vm, "exports"_s), ret);
+    rec->putDirect(vm, JSC::Identifier::fromString(vm, "loaded"_s),
+                   JSC::jsBoolean(true));
+    mod_cache->putDirect(vm, JSC::Identifier::fromString(vm, ToWtfStr(cache_key)), rec);
+  }
+  return ret;
+}
+
+JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
+                                        std::string_view request,
+                                        std::string_view parent_url,
+                                        bool is_main) {
   std::string req(request);
   std::string parent(parent_url);
+  JSC::VM& vm = global->vm();
+  JSC::JSLockHolder lock(vm);
 
-  // Builtin modules are resolved and evaluated directly.
-  if (is_builtin_module(req)) {
+  if (!is_main && is_builtin_module(req)) {
+    if (req.rfind("node:", 0) != 0) {
+      if (JSC::JSObject* mc = module_cache_obj_.get()) {
+        auto catchScope = DECLARE_CATCH_SCOPE(vm);
+        JSC::Identifier key = JSC::Identifier::fromString(vm, ToWtfStr(req));
+        if (mc->hasOwnProperty(global, key)) {
+          JSC::JSValue entry = mc->get(global, key);
+          if (JSC::JSObject* entry_obj = dynamicDowncast<JSC::JSObject>(entry)) {
+            JSC::JSValue cached_exp = entry_obj->get(
+                global, JSC::Identifier::fromString(vm, "exports"_s));
+            if (catchScope.exception()) (void)catchScope.tryClearException();
+            else return cached_exp;
+          }
+        }
+        if (catchScope.exception()) (void)catchScope.tryClearException();
+      }
+    }
     return LoadBuiltin(global, normalize_builtin_specifier(req));
   }
 
-  std::string parent_dir;
-  if (parent.empty()) {
-    char buf[4096];
-    size_t size = sizeof(buf);
-    if (uv_cwd(buf, &size) == 0) parent_dir = std::string(buf, size);
-  } else if (parent.compare(0, 7, "file://") == 0) {
-    parent_dir = path_dirname(file_url_to_path(parent));
-  } else {
-    parent_dir = path_dirname(parent);
+  if (req.rfind("data:", 0) == 0) {
+    std::string p_url = parent.empty() ? req : (parent.rfind("file://", 0) == 0 ? parent : path_to_file_url(parent));
+    return LoadEsmSync(global, req, p_url, is_main);
   }
 
-  std::string id = core_.ResolveRequest(req, parent_dir);
+  std::string parent_dir = ResolveParentDir(parent);
+  std::string id;
+  if (is_builtin_module(req)) {
+    id = normalize_builtin_specifier(req);
+  } else {
+    ResolveOptions opts;
+    opts.require_mode = true;
+    opts.conditions = allow_require_esm_
+        ? std::vector<std::string>{"node", "module-sync", "require", "default"}
+        : std::vector<std::string>{"node", "require", "default"};
+    id = resolver_.require_resolve(req, parent_dir, opts);
+  }
   if (is_builtin_module(id))
     return LoadBuiltin(global, normalize_builtin_specifier(id));
 
-  auto cache_it = cache_.find(id);
-  if (cache_it != cache_.end()) return cache_it->second.get();
+  if (!is_main) {
+    if (JSC::JSObject* mc = module_cache_obj_.get()) {
+      auto catchScope = DECLARE_CATCH_SCOPE(vm);
+      JSC::Identifier key = JSC::Identifier::fromString(vm, ToWtfStr(id));
+      if (mc->hasOwnProperty(global, key)) {
+        JSC::JSValue entry = mc->get(global, key);
+        if (JSC::JSObject* entry_obj = dynamicDowncast<JSC::JSObject>(entry)) {
+          if (!eval_stack_.empty()) {
+            if (JSC::JSObject* parent_mod = eval_stack_.back().get()) {
+              JSC::JSValue pchildren = parent_mod->getDirect(
+                  vm, JSC::Identifier::fromString(vm, "children"_s));
+              if (auto* arr = dynamicDowncast<JSC::JSArray>(pchildren)) {
+                bool has_child = false;
+                const uint32_t len = arr->length();
+                for (uint32_t i = 0; i < len; ++i) {
+                  if (arr->getIndex(global, i) == JSC::JSValue(entry_obj)) {
+                    has_child = true;
+                    break;
+                  }
+                }
+                if (!has_child) arr->push(global, entry_obj);
+              }
+            }
+          }
+          JSC::JSValue cached_exp = entry_obj->get(
+              global, JSC::Identifier::fromString(vm, "exports"_s));
+          if (catchScope.exception()) (void)catchScope.tryClearException();
+          else return cached_exp;
+        }
+      }
+      if (catchScope.exception()) (void)catchScope.tryClearException();
+    } else {
+      auto cache_it = cache_.find(id);
+      if (cache_it != cache_.end()) return cache_it->second.get();
+    }
+  }
 
   // Cache BEFORE evaluation: a circular require() observes the partially
   // populated exports object.
-  JSC::VM& vm = global->vm();
-  JSC::JSLockHolder lock(vm);
 
   if (cork::napi_impl::IsAddonPath(id)) {
     JSC::JSObject* module_obj =
@@ -849,7 +1075,7 @@ JSC::JSValue CjsLoader::Require(JSC::JSGlobalObject* global,
         JSC::constructEmptyObject(global, global->objectPrototype());
     module_obj->putDirect(vm, JSC::Identifier::fromString(vm, "exports"_s),
                           exports_obj);
-    cache_[id] = JSC::Strong<JSC::JSObject>(vm, exports_obj);
+    cache_[id] = JSC::Strong<JSC::Unknown>(vm, exports_obj);
     std::string err;
     if (!cork::napi_impl::Dlopen(global, cork::bindings::event_loop(), id,
                                  module_obj, &err)) {
@@ -866,8 +1092,9 @@ JSC::JSValue CjsLoader::Require(JSC::JSGlobalObject* global,
     }
     JSC::JSValue final_exports =
         module_obj->get(global, JSC::Identifier::fromString(vm, "exports"_s));
-    if (JSC::JSObject* obj = dynamicDowncast<JSC::JSObject>(final_exports)) {
-      cache_[id] = JSC::Strong<JSC::JSObject>(vm, obj);
+    cache_[id] = JSC::Strong<JSC::Unknown>(vm, final_exports);
+    if (JSC::JSObject* mc = module_cache_obj_.get()) {
+      mc->putDirect(vm, JSC::Identifier::fromString(vm, ToWtfStr(id)), module_obj);
     }
     return final_exports;
   }
@@ -879,31 +1106,33 @@ JSC::JSValue CjsLoader::Require(JSC::JSGlobalObject* global,
                         "Unsupported module format: " + id);
   }
 
-  // Pre-populate the cache with an empty exports object so cycles resolve.
+  std::string file_url = path_to_file_url(id);
+  ModuleFormat resolved_fmt = resolver_.detect_format_for_url(file_url);
+  if (resolved_fmt == ModuleFormat::kModule || source->format == ModuleFormat::kModule) {
+    std::string p_url = parent.empty()
+        ? file_url
+        : (parent.rfind("file://", 0) == 0 ? parent : path_to_file_url(parent));
+    return LoadEsmSync(global, file_url, p_url, is_main);
+  }
+
   JSC::JSObject* provisional = JSC::constructEmptyObject(global, global->objectPrototype());
-  cache_[id] = JSC::Strong<JSC::JSObject>(vm, provisional);
+  cache_[id] = JSC::Strong<JSC::Unknown>(vm, provisional);
 
   JSC::JSValue exports;
   if (source->format == ModuleFormat::kJson) {
     exports = LoadJson(global, *source);
   } else {
-    exports = LoadFile(global, *source);
+    exports = LoadFile(global, *source, is_main);
   }
-  // Leave any pending exception on the VM (clearing it would silently turn a
-  // load failure into `undefined`); the caller sees the throw.
   if (auto throwScope = DECLARE_THROW_SCOPE(vm); throwScope.exception()) {
     cache_.erase(id);
+    if (JSC::JSObject* mc = module_cache_obj_.get()) {
+      mc->deleteProperty(global, JSC::Identifier::fromString(vm, ToWtfStr(id)));
+    }
     return JSC::jsUndefined();
   }
-  if (JSC::JSObject* obj = dynamicDowncast<JSC::JSObject>(exports)) {
-    cache_[id] = JSC::Strong<JSC::JSObject>(vm, obj);
-  }
+  cache_[id] = JSC::Strong<JSC::Unknown>(vm, exports);
   return exports;
-}
-
-JSC::JSValue CjsLoader::RequireMain(JSC::JSGlobalObject* global,
-                                    const std::string& path) {
-  return Require(global, path, "");
 }
 
 JSC::JSValue CjsLoader::LoadBuiltin(JSC::JSGlobalObject* global,
@@ -923,10 +1152,13 @@ JSC::JSValue CjsLoader::LoadBuiltin(JSC::JSGlobalObject* global,
                         "No such built-in module: " + id);
   }
 
+  if (auto it = cache_.find(id); it != cache_.end()) {
+    return it->second.get();
+  }
   JSC::VM& vm = global->vm();
   JSC::JSLockHolder lock(vm);
   JSC::JSObject* provisional = JSC::constructEmptyObject(global, global->objectPrototype());
-  cache_[id] = JSC::Strong<JSC::JSObject>(vm, provisional);
+  cache_[id] = JSC::Strong<JSC::Unknown>(vm, provisional);
 
   std::string wrapped = WrapCjsSource(embedded.source);
   JSC::JSValue exports = EvaluateCommonJS(global, wrapped, id, id, false);
@@ -939,16 +1171,28 @@ JSC::JSValue CjsLoader::LoadBuiltin(JSC::JSGlobalObject* global,
       return JSC::jsUndefined();
     }
   }
-  if (JSC::JSObject* obj = dynamicDowncast<JSC::JSObject>(exports))
-    cache_[id] = JSC::Strong<JSC::JSObject>(vm, obj);
+  cache_[id] = JSC::Strong<JSC::Unknown>(vm, exports);
   return exports;
 }
 
 JSC::JSValue CjsLoader::LoadFile(JSC::JSGlobalObject* global,
-                                 const CjsSource& source) {
-  std::string wrapped = WrapCjsSource(source.source);
+                                 const CjsSource& source, bool is_main) {
+  std::string wrapped;
+  if (JSC::JSObject* wrap_obj = wrap_fn_.get(); wrap_obj && JSC::JSValue(wrap_obj).isCallable()) {
+    JSC::VM& vm = global->vm();
+    auto scope = DECLARE_THROW_SCOPE(vm);
+    JSC::MarkedArgumentBuffer args;
+    args.append(JSC::jsString(vm, ToWtfStr(source.source)));
+    JSC::JSValue res = JSC::call(global, wrap_obj, JSC::getCallData(wrap_obj),
+                                 JSC::jsUndefined(), JSC::ArgList(args));
+    if (!scope.exception() && res.isString()) {
+      wrapped = FromWtfStr(res.toWTFString(global));
+    }
+    if (scope.exception()) (void)scope.tryClearException();
+  }
+  if (wrapped.empty()) wrapped = WrapCjsSource(source.source);
   return EvaluateCommonJS(global, wrapped, source.filename, source.filename,
-                          false);
+                          is_main);
 }
 
 JSC::JSValue CjsLoader::LoadJson(JSC::JSGlobalObject* global,
@@ -956,16 +1200,46 @@ JSC::JSValue CjsLoader::LoadJson(JSC::JSGlobalObject* global,
   JSC::VM& vm = global->vm();
   JSC::JSLockHolder lock(vm);
   auto scope = DECLARE_THROW_SCOPE(vm);
-  JSC::SourceOrigin origin{WTF::URL(ToWtfStr(source.url))};
-  WTF::NakedPtr<JSC::Exception> ex;
-  JSC::JSValue value = JSC::evaluate(
-      global,
-      JSC::makeSource(WTF::makeString("("_s, ToWtfStr(source.source), ")"_s),
-                      origin, JSC::SourceTaintedOrigin::Untainted,
-                      ToWtfStr(source.filename)),
-      JSC::JSValue(), ex);
-  if (ex) {
-    scope.throwException(global, ex.get());
+  JSC::JSValue json_val = global->get(global, JSC::Identifier::fromString(vm, "JSON"_s));
+  if (scope.exception()) return JSC::jsUndefined();
+  JSC::JSValue parse_fn = JSC::jsUndefined();
+  if (auto* json_obj = dynamicDowncast<JSC::JSObject>(json_val)) {
+    parse_fn = json_obj->get(global, JSC::Identifier::fromString(vm, "parse"_s));
+    if (scope.exception()) return JSC::jsUndefined();
+  }
+  JSC::JSValue value;
+  if (parse_fn.isCallable()) {
+    JSC::MarkedArgumentBuffer args;
+    args.append(JSC::jsString(vm, ToWtfStr(source.source)));
+    value = JSC::call(global, parse_fn, JSC::getCallData(parse_fn), json_val,
+                      JSC::ArgList(args));
+  } else {
+    JSC::SourceOrigin origin{WTF::URL(ToWtfStr(source.url))};
+    WTF::NakedPtr<JSC::Exception> ex;
+    value = JSC::evaluate(
+        global,
+        JSC::makeSource(WTF::makeString("("_s, ToWtfStr(source.source), ")"_s),
+                        origin, JSC::SourceTaintedOrigin::Untainted,
+                        ToWtfStr(source.filename)),
+        JSC::JSValue(), ex);
+    if (ex) {
+      scope.throwException(global, ex.get());
+    }
+  }
+  if (scope.exception()) {
+    JSC::Exception* ex = scope.exception();
+    JSC::JSValue thrown = ex ? ex->value() : JSC::jsUndefined();
+    (void)scope.tryClearException();
+    if (auto* ex_obj = dynamicDowncast<JSC::JSObject>(thrown)) {
+      JSC::JSValue msg_v = ex_obj->get(global, JSC::Identifier::fromString(vm, "message"_s));
+      if (!scope.exception() && msg_v.isString()) {
+        std::string msg = source.filename + ": " + FromWtfStr(msg_v.toWTFString(global));
+        ex_obj->putDirect(vm, JSC::Identifier::fromString(vm, "message"_s),
+                          JSC::jsString(vm, ToWtfStr(msg)));
+      }
+      if (scope.exception()) (void)scope.tryClearException();
+    }
+    JSC::throwException(global, scope, thrown);
     return JSC::jsUndefined();
   }
   return value;
@@ -974,6 +1248,30 @@ JSC::JSValue CjsLoader::LoadJson(JSC::JSGlobalObject* global,
 JSC::JSValue CjsLoader::EvalModule(JSC::JSGlobalObject* global,
                                    const std::string& source,
                                    const std::string& filename) {
+  if (filename == "[eval]") {
+    JSC::VM& vm = global->vm();
+    JSC::JSLockHolder lock(vm);
+    static const char* kEvalGlobalsScript =
+        "(function() {"
+        "  const M = globalThis.Module;"
+        "  if (!M || !Array.isArray(M.builtinModules)) return;"
+        "  for (const id of M.builtinModules) {"
+        "    if (id.indexOf('/') !== -1 || (id in globalThis)) continue;"
+        "    Object.defineProperty(globalThis, id, {"
+        "      get() { return globalThis.__corkRequire(id, '[eval]', false); },"
+        "      set(v) { Object.defineProperty(globalThis, id, { value: v, writable: true, configurable: true, enumerable: true }); },"
+        "      configurable: true, enumerable: false"
+        "    });"
+        "  }"
+        "})();";
+    WTF::NakedPtr<JSC::Exception> ex;
+    JSC::evaluate(global,
+                  JSC::makeSource(WTF::String::fromUTF8(kEvalGlobalsScript),
+                                  JSC::SourceOrigin{WTF::URL("cork://eval-globals"_s)},
+                                  JSC::SourceTaintedOrigin::Untainted,
+                                  "eval-globals"_s),
+                  JSC::JSValue(), ex);
+  }
   // Node's `node -e`: wrap in the CJS wrapper and run as the main module.
   return EvaluateCommonJS(global, WrapCjsSource(source), filename, filename,
                           true);
@@ -983,21 +1281,60 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
                                          const std::string& wrapped,
                                          const std::string& filename,
                                          const std::string& id,
-                                         bool /*is_main*/) {
+                                         bool is_main) {
   JSC::VM& vm = global->vm();
+  JSC::JSLockHolder lock(vm);
   JSC::ThrowScope scope = JSC::ThrowScope(vm);
 
+  JSC::JSObject* parent_mod =
+      eval_stack_.empty() ? nullptr : eval_stack_.back().get();
   JSC::JSObject* module =
       JSC::constructEmptyObject(global, global->objectPrototype());
   JSC::JSObject* exports =
       JSC::constructEmptyObject(global, global->objectPrototype());
+  std::string mod_id = is_main ? std::string(".") : id;
   module->putDirect(vm, JSC::Identifier::fromString(vm, "exports"_s), exports);
   module->putDirect(vm, JSC::Identifier::fromString(vm, "id"_s),
-                    JSC::jsString(vm, ToWtfStr(id)));
+                    JSC::jsString(vm, ToWtfStr(mod_id)));
   module->putDirect(vm, JSC::Identifier::fromString(vm, "filename"_s),
                     JSC::jsString(vm, ToWtfStr(filename)));
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "path"_s),
+                    JSC::jsString(vm, ToWtfStr(path_dirname(filename))));
   module->putDirect(vm, JSC::Identifier::fromString(vm, "loaded"_s),
                     JSC::jsBoolean(false));
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "parent"_s),
+                    parent_mod ? JSC::JSValue(parent_mod) : JSC::jsNull());
+  JSC::JSArray* children = JSC::constructEmptyArray(global, nullptr, 0);
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "children"_s), children);
+
+  const bool is_builtin_mod = (id.rfind("node:", 0) == 0);
+  if (parent_mod && !is_builtin_mod) {
+    JSC::JSValue pchildren = parent_mod->getDirect(vm, JSC::Identifier::fromString(vm, "children"_s));
+    if (auto* arr = dynamicDowncast<JSC::JSArray>(pchildren)) {
+      arr->push(global, module);
+      if (scope.exception()) (void)scope.tryClearException();
+    }
+  }
+  if (is_main) {
+    main_module_ = JSC::Strong<JSC::JSObject>(vm, module);
+    JSC::JSValue proc_val = global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+    if (auto* proc_obj = dynamicDowncast<JSC::JSObject>(proc_val)) {
+      proc_obj->putDirect(vm, JSC::Identifier::fromString(vm, "mainModule"_s), module);
+    }
+    if (scope.exception()) (void)scope.tryClearException();
+  }
+  const bool cache_file = !filename.empty() && filename.rfind("node:", 0) != 0 && filename != "[eval]";
+  if (cache_file) {
+    if (JSC::JSObject* mc = module_cache_obj_.get()) {
+      mc->putDirect(vm, JSC::Identifier::fromString(vm, ToWtfStr(filename)), module);
+    }
+  }
+
+  eval_stack_.emplace_back(vm, module);
+  struct StackPop {
+    std::vector<JSC::Strong<JSC::JSObject>>& stack;
+    ~StackPop() { stack.pop_back(); }
+  } stack_pop{eval_stack_};
 
   std::string url = (filename.rfind("node:", 0) == 0 ||
                      filename.find('/') == std::string::npos)

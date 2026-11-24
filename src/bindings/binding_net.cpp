@@ -350,7 +350,16 @@ EncodedJSValue js_bind(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t family = static_cast<int32_t>(frame->argument(4).toNumber(global));
   int rc = 0;
   if (s->is_pipe) {
-    rc = uv_pipe_bind(reinterpret_cast<uv_pipe_t*>(s->handle), host.c_str());
+#ifdef UV_PIPE_NO_TRUNCATE
+    rc = uv_pipe_bind2(reinterpret_cast<uv_pipe_t*>(s->handle), host.c_str(),
+                       host.size(), UV_PIPE_NO_TRUNCATE);
+#else
+    if (host.size() >= sizeof(sockaddr_un::sun_path)) {
+      rc = UV_EINVAL;
+    } else {
+      rc = uv_pipe_bind(reinterpret_cast<uv_pipe_t*>(s->handle), host.c_str());
+    }
+#endif
   } else if (family == 6) {
     struct sockaddr_in6 addr6;
     if (uv_ip6_addr(host.empty() ? "::" : host.c_str(), port, &addr6) != 0) {

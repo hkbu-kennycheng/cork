@@ -489,6 +489,12 @@ void WorkerEntry(void* arg) {
   int32_t code = 0;
   {
     cork::CorkVM vm;
+    for (const auto& ea : st->exec_argv) {
+      if (ea == "--expose-gc" || ea == "--expose_gc") {
+        vm.EnableExposeGc();
+        break;
+      }
+    }
     if (!vm.Initialise()) {
       std::lock_guard<std::mutex> lk(st->event_mu);
       st->error_message = "Failed to initialise worker CorkVM";

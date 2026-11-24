@@ -23,6 +23,8 @@
 #include <JavaScriptCore/JSObject.h>
 #include <JavaScriptCore/VM.h>
 
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
@@ -52,6 +54,8 @@ using JSC::VM;
 struct FsOptions {
   std::string encoding;  // "" = null encoding (Buffers)
   std::string flag = "r";
+  bool has_num_flag = false;
+  int num_flag = 0;
   int mode = 0666;
 };
 
@@ -89,9 +93,35 @@ FsOptions DecodeOptions(JSGlobalObject* global, JSValue opts) {
   if (!opts.isObject()) return out;
   JSObject* o = dynamicDowncast<JSC::JSObject>(opts);
   out.encoding = PropStr(global, o, "encoding");
-  out.flag = PropStr(global, o, "flag", "r");
+  JSValue flag_v = GetProperty(global, o, "flag");
+  if (flag_v.isNumber()) {
+    out.has_num_flag = true;
+    out.num_flag = IntArg(global, flag_v);
+  } else if (!flag_v.isUndefinedOrNull()) {
+    out.flag = ToUtf8(global, flag_v);
+  } else {
+    out.flag.clear();
+  }
   out.mode = static_cast<int>(PropInt(global, o, "mode", 0666));
   return out;
+}
+
+int ParseOpenFlags(const std::string& f) {
+  if (f == "r") return UV_FS_O_RDONLY;
+  if (f == "rs" || f == "sr") return UV_FS_O_RDONLY | UV_FS_O_SYNC;
+  if (f == "r+") return UV_FS_O_RDWR;
+  if (f == "rs+" || f == "sr+") return UV_FS_O_RDWR | UV_FS_O_SYNC;
+  if (f == "w") return UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY;
+  if (f == "wx" || f == "xw") return UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_EXCL;
+  if (f == "w+") return UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_RDWR;
+  if (f == "wx+" || f == "xw+") return UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_EXCL;
+  if (f == "a") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY;
+  if (f == "ax" || f == "xa") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_EXCL;
+  if (f == "as" || f == "sa") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_SYNC;
+  if (f == "a+") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR;
+  if (f == "ax+" || f == "xa+") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_EXCL;
+  if (f == "as+" || f == "sa+") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_SYNC;
+  return UV_FS_O_RDONLY;
 }
 
 bool PropBool(JSGlobalObject* global, JSValue opts, const char* name) {
@@ -167,7 +197,8 @@ void FsAfter(uv_fs_t* req) {
     case 2:  // string result (realpath/readlink)
       if (req->ptr) owned->result_str = static_cast<const char*>(req->ptr);
       break;
-    case 6: {  // readdir: copy the dirent entries out of the request
+    case 6:
+    case 10: {  // readdir/opendir: copy the dirent entries out of the request
       uv_dirent_t ent;
       while (uv_fs_scandir_next(req, &ent) == 0)
         owned->entries.emplace_back(ent.name, static_cast<int32_t>(ent.type));
@@ -254,7 +285,7 @@ void DrainFsImpl(JSC::JSGlobalObject* global) {
     if (r->error != 0) {
       argv.append(NewSystemError(global, r->error, r->syscall.c_str(), r->path));
     } else {
-      argv.append(jsUndefined());
+      argv.append(JSC::jsNull());
       switch (r->kind) {
         case 1:  // stats
           argv.append(StatsToJs(global, &r->stats, r->bigint));
@@ -446,54 +477,54 @@ EncodedJSValue js_fstatSync(JSGlobalObject* global, JSC::CallFrame* frame) {
 EncodedJSValue js_readFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string path = ToUtf8(global, frame->argument(0));
   FsOptions o = DecodeOptions(global, frame->argument(1));
+  int flags = o.has_num_flag ? o.num_flag : ParseOpenFlags(o.flag.empty() ? "r" : o.flag);
 
   uv_fs_t req;
-  uv_file fd = uv_fs_open(event_loop(), &req, path.c_str(), UV_FS_O_RDONLY, 0, nullptr);
+  uv_file fd = uv_fs_open(event_loop(), &req, path.c_str(), flags, 0666, nullptr);
   if (fd < 0) {
     uv_fs_req_cleanup(&req);
     Throw(global, NewSystemError(global, fd, "open", path));
     return JSValue::encode(jsUndefined());
   }
-  uv_fs_fstat(event_loop(), &req, fd, nullptr);
-  int64_t size = req.statbuf.st_size;
+  int fstat_rc = uv_fs_fstat(event_loop(), &req, fd, nullptr);
+  int64_t size = (fstat_rc == 0) ? req.statbuf.st_size : 0;
   uv_fs_req_cleanup(&req);
 
   if (size < 0) size = 0;
-  if (size > 0x3FFFFFFF) size = 0x3FFFFFFF;  // x32 MAX_LENGTH cap
+  if (size > 0x3FFFFFFF) size = 0x3FFFFFFF;
 
-  JSValue buffer = NewUint8Array(global, static_cast<size_t>(size));
-  uint8_t* data = nullptr;
-  size_t len = 0;
-  GetBackingStore( buffer, &data, &len);
-  int64_t total = 0;
-  while (total < size) {
-    uv_buf_t buf = uv_buf_init(reinterpret_cast<char*>(data + total),
-                               static_cast<unsigned int>(size - total));
+  std::vector<uint8_t> bytes;
+  if (size > 0) bytes.reserve(static_cast<size_t>(size));
+  uint8_t chunk[8192];
+  int64_t offset = 0;
+  while (true) {
+    uv_buf_t buf = uv_buf_init(reinterpret_cast<char*>(chunk), sizeof(chunk));
     uv_fs_t rreq;
-    int64_t n = uv_fs_read(event_loop(), &rreq, fd, &buf, 1, total, nullptr);
+    int64_t n = uv_fs_read(event_loop(), &rreq, fd, &buf, 1, offset, nullptr);
+    uv_fs_req_cleanup(&rreq);
     if (n < 0) {
-      uv_fs_close(event_loop(), &req, fd, nullptr);
-      uv_fs_req_cleanup(&req);
-      uv_fs_req_cleanup(&rreq);
+      uv_fs_t creq;
+      uv_fs_close(event_loop(), &creq, fd, nullptr);
+      uv_fs_req_cleanup(&creq);
       Throw(global, NewSystemError(global, static_cast<int>(n), "read", path));
       return JSValue::encode(jsUndefined());
     }
-    uv_fs_req_cleanup(&rreq);
     if (n == 0) break;
-    total += n;
+    bytes.insert(bytes.end(), chunk, chunk + static_cast<size_t>(n));
+    offset += n;
   }
   uv_fs_t creq;
   uv_fs_close(event_loop(), &creq, fd, nullptr);
   uv_fs_req_cleanup(&creq);
 
   if (o.encoding.empty() || o.encoding == "buffer" || o.encoding == "null") {
-    return JSValue::encode(buffer);
+    return JSValue::encode(NewUint8ArrayFrom(global, bytes.data(), bytes.size()));
   }
-  std::string text = EncodedToString(data, static_cast<size_t>(total), o.encoding);
+  std::string text = EncodedToString(bytes.data(), bytes.size(), o.encoding);
   return JSValue::encode(NewString(global->vm(), text));
 }
 
-EncodedJSValue js_writeFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+EncodedJSValue WriteFileSyncImpl(JSGlobalObject* global, JSC::CallFrame* frame, bool append) {
   std::string path = ToUtf8(global, frame->argument(0));
   FsOptions o = DecodeOptions(global, frame->argument(2));
   JSValue data = frame->argument(1);
@@ -505,14 +536,14 @@ EncodedJSValue js_writeFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
     str_data = ToUtf8(global, data);
     buf = reinterpret_cast<uint8_t*>(const_cast<char*>(str_data.data()));
     len = str_data.size();
-  } else if (!GetBackingStore( data, &buf, &len)) {
+  } else if (!GetBackingStore(data, &buf, &len)) {
     Throw(global, NewError(global, "data must be a string or Buffer"));
     return JSValue::encode(jsUndefined());
   }
 
+  int flags = o.has_num_flag ? o.num_flag : ParseOpenFlags(o.flag.empty() ? (append ? "a" : "w") : o.flag);
   uv_fs_t req;
-  uv_file fd = uv_fs_open(event_loop(), &req, path.c_str(),
-                          UV_FS_O_WRONLY | UV_FS_O_CREAT | UV_FS_O_TRUNC, o.mode, nullptr);
+  uv_file fd = uv_fs_open(event_loop(), &req, path.c_str(), flags, o.mode, nullptr);
   if (fd < 0) {
     uv_fs_req_cleanup(&req);
     Throw(global, NewSystemError(global, fd, "open", path));
@@ -520,20 +551,36 @@ EncodedJSValue js_writeFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   }
   uv_fs_req_cleanup(&req);
 
-  uv_buf_t uvbuf = uv_buf_init(reinterpret_cast<char*>(buf), static_cast<unsigned int>(len));
-  uv_fs_t wreq;
-  int64_t written = uv_fs_write(event_loop(), &wreq, fd, &uvbuf, 1, 0, nullptr);
-  uv_fs_req_cleanup(&wreq);
-  if (written < 0) {
-    uv_fs_close(event_loop(), &req, fd, nullptr);
-    uv_fs_req_cleanup(&req);
-    Throw(global, NewSystemError(global, static_cast<int>(written), "write", path));
-    return JSValue::encode(jsUndefined());
+  size_t total = 0;
+  while (total < len) {
+    uv_buf_t uvbuf = uv_buf_init(reinterpret_cast<char*>(buf + total),
+                                 static_cast<unsigned int>(len - total));
+    uv_fs_t wreq;
+    int64_t pos = (flags & UV_FS_O_APPEND) ? -1 : static_cast<int64_t>(total);
+    int64_t w = uv_fs_write(event_loop(), &wreq, fd, &uvbuf, 1, pos, nullptr);
+    uv_fs_req_cleanup(&wreq);
+    if (w < 0) {
+      uv_fs_t creq;
+      uv_fs_close(event_loop(), &creq, fd, nullptr);
+      uv_fs_req_cleanup(&creq);
+      Throw(global, NewSystemError(global, static_cast<int>(w), "write", path));
+      return JSValue::encode(jsUndefined());
+    }
+    if (w == 0) break;
+    total += static_cast<size_t>(w);
   }
   uv_fs_t creq;
   uv_fs_close(event_loop(), &creq, fd, nullptr);
   uv_fs_req_cleanup(&creq);
   return JSValue::encode(jsUndefined());
+}
+
+EncodedJSValue js_writeFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return WriteFileSyncImpl(global, frame, false);
+}
+
+EncodedJSValue js_appendFileSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return WriteFileSyncImpl(global, frame, true);
 }
 
 EncodedJSValue js_openSync(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -568,14 +615,18 @@ EncodedJSValue js_readSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   }
   size_t offset = static_cast<size_t>(frame->argument(2).toNumber(global));
   size_t length = static_cast<size_t>(frame->argument(3).toNumber(global));
-  double position = frame->argument(4).toNumber(global);
+  JSValue pos_v = frame->argument(4);
+  int64_t pos = -1;
+  if (!pos_v.isUndefinedOrNull()) {
+    double d = pos_v.toNumber(global);
+    if (std::isfinite(d) && d >= 0) pos = static_cast<int64_t>(d);
+  }
   if (offset > len) return JSValue::encode(NewNumber(global->vm(), 0));
   if (length > len - offset) length = len - offset;
   uv_buf_t uvbuf = uv_buf_init(reinterpret_cast<char*>(data + offset),
                                static_cast<unsigned int>(length));
   uv_fs_t req;
-  int64_t n = uv_fs_read(event_loop(), &req, fd, &uvbuf, 1,
-                         position >= 0 ? static_cast<int64_t>(position) : -1, nullptr);
+  int64_t n = uv_fs_read(event_loop(), &req, fd, &uvbuf, 1, pos, nullptr);
   uv_fs_req_cleanup(&req);
   if (n < 0) {
     Throw(global, NewSystemError(global, static_cast<int>(n), "read", ""));
@@ -593,14 +644,18 @@ EncodedJSValue js_writeSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   }
   size_t offset = static_cast<size_t>(frame->argument(2).toNumber(global));
   size_t length = static_cast<size_t>(frame->argument(3).toNumber(global));
-  double position = frame->argument(4).toNumber(global);
+  JSValue pos_v = frame->argument(4);
+  int64_t pos = -1;
+  if (!pos_v.isUndefinedOrNull()) {
+    double d = pos_v.toNumber(global);
+    if (std::isfinite(d) && d >= 0) pos = static_cast<int64_t>(d);
+  }
   if (offset > len) return JSValue::encode(NewNumber(global->vm(), 0));
   if (length > len - offset) length = len - offset;
   uv_buf_t uvbuf = uv_buf_init(reinterpret_cast<char*>(data + offset),
                                static_cast<unsigned int>(length));
   uv_fs_t req;
-  int64_t n = uv_fs_write(event_loop(), &req, fd, &uvbuf, 1,
-                          position >= 0 ? static_cast<int64_t>(position) : -1, nullptr);
+  int64_t n = uv_fs_write(event_loop(), &req, fd, &uvbuf, 1, pos, nullptr);
   uv_fs_req_cleanup(&req);
   if (n < 0) {
     Throw(global, NewSystemError(global, static_cast<int>(n), "write", ""));
@@ -742,20 +797,10 @@ EncodedJSValue js_readdirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
 }
 
 EncodedJSValue js_parseFlags(JSGlobalObject* global, JSC::CallFrame* frame) {
-  std::string f = ToUtf8(global, frame->argument(0));
-  if (f == "r") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDONLY));
-  if (f == "rs" || f == "sr") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDONLY | UV_FS_O_SYNC));
-  if (f == "r+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDWR));
-  if (f == "rs+" || f == "sr+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDWR | UV_FS_O_SYNC));
-  if (f == "w") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY));
-  if (f == "wx" || f == "xw") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_EXCL));
-  if (f == "w+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_RDWR));
-  if (f == "wx+" || f == "xw+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_EXCL));
-  if (f == "a") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY));
-  if (f == "ax" || f == "xa") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_EXCL));
-  if (f == "a+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR));
-  if (f == "ax+" || f == "xa+") return JSValue::encode(NewNumber(global->vm(), UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_EXCL));
-  return JSValue::encode(NewNumber(global->vm(), UV_FS_O_RDONLY));
+  JSValue arg = frame->argument(0);
+  if (arg.isNumber()) return JSValue::encode(NewNumber(global->vm(), IntArg(global, arg)));
+  std::string f = ToUtf8(global, arg);
+  return JSValue::encode(NewNumber(global->vm(), ParseOpenFlags(f)));
 }
 
 EncodedJSValue js_existsSync(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -997,16 +1042,8 @@ EncodedJSValue js_lchownSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (rc < 0) Throw(global, NewSystemError(global, rc, "lchown", p));
   return JSValue::encode(jsUndefined());
 }
-// libuv has no uv_fs_lutimes; Node's fs.lutimes follows the symlink target.
-// Provide lutimes/lutimesSync as aliases for utimes semantics (defined below).
-EncodedJSValue js_utimes(JSGlobalObject* global, JSC::CallFrame* frame);
-EncodedJSValue js_utimesSync(JSGlobalObject* global, JSC::CallFrame* frame);
-EncodedJSValue js_lutimes(JSGlobalObject* global, JSC::CallFrame* frame) {
-  return js_utimes(global, frame);
-}
-EncodedJSValue js_lutimesSync(JSGlobalObject* global, JSC::CallFrame* frame) {
-  return js_utimesSync(global, frame);
-}
+EncodedJSValue js_lutimes(JSGlobalObject* global, JSC::CallFrame* frame);
+EncodedJSValue js_lutimesSync(JSGlobalObject* global, JSC::CallFrame* frame);
 
 EncodedJSValue js_realpath(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string p = ToUtf8(global, frame->argument(0));
@@ -1046,49 +1083,50 @@ EncodedJSValue js_readdir(JSGlobalObject* global, JSC::CallFrame* frame) {
 // ---------------------------------------------------------------------------
 EncodedJSValue js_readFile(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string path = ToUtf8(global, frame->argument(0));
-  JSValue opts = frame->argument(1);
+  FsOptions o = DecodeOptions(global, frame->argument(1));
   JSValue callback = frame->argument(2);
+  int flags = o.has_num_flag ? o.num_flag : ParseOpenFlags(o.flag.empty() ? "r" : o.flag);
   auto r = std::make_unique<FsRequest>();
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
   r->path = path;
   r->kind = 7;
-  r->syscall = "read";
-  r->encoding = PropStr(global, opts, "encoding");
+  r->syscall = "open";
+  r->encoding = std::move(o.encoding);
   FsRequest* raw = TrackRequest(std::move(r));
-  uv_fs_open(event_loop(), &raw->req, path.c_str(), UV_FS_O_RDONLY, 0,
+  uv_fs_open(event_loop(), &raw->req, path.c_str(), flags, 0666,
              [](uv_fs_t* open_req) {
     auto* self = static_cast<FsRequest*>(open_req->data);
     uv_file fd = open_req->result;
     if (fd < 0) { FsAfter(open_req); return; }
-    // Chain: fstat via a second request is not possible on the same uv_fs_t;
-    // read with a large buffer sized by the stat (fstat needs its own req).
-    // The engine completer reads open_req->result; we stash the fd.
     self->fd = fd;
-    // Stat through a fresh synchronous call is safe in the uv callback (the
-    // uv thread pool is not involved for fstat of an open fd), but JSC must
-    // not be touched here — decode the size into owned_data's capacity via
-    // a plain uv_fs_fstat with a NULL callback (blocking).
     uv_fs_t sreq;
-    uv_fs_fstat(event_loop(), &sreq, fd, nullptr);
-    int64_t size = sreq.statbuf.st_size;
+    int s_rc = uv_fs_fstat(event_loop(), &sreq, fd, nullptr);
+    int64_t size = (s_rc == 0) ? sreq.statbuf.st_size : 0;
     uv_fs_req_cleanup(&sreq);
     if (size < 0) size = 0;
     if (size > 0x3FFFFFFF) size = 0x3FFFFFFF;
-    self->owned_data.resize(static_cast<size_t>(size));
-    uv_buf_t buf = uv_buf_init(reinterpret_cast<char*>(self->owned_data.data()),
-                               static_cast<unsigned int>(size));
-    uv_fs_t rreq;
-    int64_t n = uv_fs_read(event_loop(), &rreq, fd, &buf, 1, 0, nullptr);
-    uv_fs_req_cleanup(&rreq);
-    if (n < 0) { FsAfter(open_req); return; }
-    self->owned_data.resize(static_cast<size_t>(n));
+    if (size > 0) self->owned_data.reserve(static_cast<size_t>(size));
+    uint8_t chunk[8192];
+    int64_t offset = 0;
+    while (true) {
+      uv_buf_t buf = uv_buf_init(reinterpret_cast<char*>(chunk), sizeof(chunk));
+      uv_fs_t rreq;
+      int64_t n = uv_fs_read(event_loop(), &rreq, fd, &buf, 1, offset, nullptr);
+      uv_fs_req_cleanup(&rreq);
+      if (n < 0) {
+        self->syscall = "read";
+        open_req->result = n;
+        break;
+      }
+      if (n == 0) break;
+      self->owned_data.insert(self->owned_data.end(), chunk, chunk + static_cast<size_t>(n));
+      offset += n;
+    }
     uv_fs_t creq;
     uv_fs_close(event_loop(), &creq, fd, nullptr);
     uv_fs_req_cleanup(&creq);
     FsAfter(open_req);
   });
-  (void)raw;
-  (void)opts;
   return JSValue::encode(jsUndefined());
 }
 
@@ -1112,34 +1150,43 @@ EncodedJSValue StartWrite(JSGlobalObject* global, JSC::CallFrame* frame, bool ap
     uint8_t* buf = nullptr;
     size_t len = 0;
     if (GetBackingStore(data, &buf, &len)) {
-      // Copy the bytes out; the pin keeps the store alive until the write
-      // completes (x32 async I/O memory rule).
       r->owned_data.assign(buf, buf + len);
       r->pin = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), data);
     }
   }
 
+  int flags = o.has_num_flag ? o.num_flag : ParseOpenFlags(o.flag.empty() ? (append ? "a" : "w") : o.flag);
   r->kind = 0;
-  r->syscall = append ? "open" : "open";
+  r->syscall = "open";
+  r->fd = flags;  // stash open flags so write callback knows UV_FS_O_APPEND
   FsRequest* raw = TrackRequest(std::move(r));
-  int flags = append ? (UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY)
-                     : (UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY);
   uv_fs_open(event_loop(), &raw->req, path.c_str(), flags, o.mode,
              [](uv_fs_t* open_req) {
     auto* self = static_cast<FsRequest*>(open_req->data);
     uv_file fd = open_req->result;
     if (fd < 0) { FsAfter(open_req); return; }
-    self->fd = fd;
-    uv_buf_t buf = uv_buf_init(reinterpret_cast<char*>(self->owned_data.data()),
-                               static_cast<unsigned int>(self->owned_data.size()));
-    uv_fs_t wreq;
-    int64_t n = uv_fs_write(event_loop(), &wreq, fd, &buf, 1, 0, nullptr);
-    uv_fs_req_cleanup(&wreq);
+    bool is_append = (self->fd & UV_FS_O_APPEND) != 0;
+    size_t total = 0;
+    size_t len = self->owned_data.size();
+    while (total < len) {
+      uv_buf_t buf = uv_buf_init(reinterpret_cast<char*>(self->owned_data.data() + total),
+                                 static_cast<unsigned int>(len - total));
+      uv_fs_t wreq;
+      int64_t pos = is_append ? -1 : static_cast<int64_t>(total);
+      int64_t n = uv_fs_write(event_loop(), &wreq, fd, &buf, 1, pos, nullptr);
+      uv_fs_req_cleanup(&wreq);
+      if (n < 0) {
+        self->syscall = "write";
+        open_req->result = n;
+        break;
+      }
+      if (n == 0) break;
+      total += static_cast<size_t>(n);
+    }
     uv_fs_t creq;
     uv_fs_close(event_loop(), &creq, fd, nullptr);
     uv_fs_req_cleanup(&creq);
     FsAfter(open_req);
-    (void)n;
   });
   return JSValue::encode(jsUndefined());
 }
@@ -1155,7 +1202,12 @@ EncodedJSValue js_read(JSGlobalObject* global, JSC::CallFrame* frame) {
   JSValue buffer = frame->argument(1);
   size_t offset = static_cast<size_t>(frame->argument(2).toNumber(global));
   size_t length = static_cast<size_t>(frame->argument(3).toNumber(global));
-  double position = frame->argument(4).toNumber(global);
+  JSValue pos_v = frame->argument(4);
+  int64_t pos = -1;
+  if (!pos_v.isUndefinedOrNull()) {
+    double d = pos_v.toNumber(global);
+    if (std::isfinite(d) && d >= 0) pos = static_cast<int64_t>(d);
+  }
   JSValue callback = frame->argument(5);
 
   auto r = std::make_unique<FsRequest>();
@@ -1172,15 +1224,12 @@ EncodedJSValue js_read(JSGlobalObject* global, JSC::CallFrame* frame) {
   r->owned_data.clear();
   r->kind = 3;
   r->syscall = "read";
-  // uv_buf_t must be owned by the request: libuv's threadpool reads
-  // req->bufs asynchronously (stack-use-after-return otherwise).
   r->iov = uv_buf_init(reinterpret_cast<char*>(data + offset),
                        static_cast<unsigned int>(length));
-  r->result = static_cast<int64_t>(offset);  // echo offset back as callback arg 2
+  r->result = static_cast<int64_t>(offset);
   r->js_buffers = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), buffer);
   FsRequest* raw = TrackRequest(std::move(r));
-  uv_fs_read(event_loop(), &raw->req, fd, &raw->iov, 1,
-             position >= 0 ? static_cast<int64_t>(position) : -1, FsAfter);
+  uv_fs_read(event_loop(), &raw->req, fd, &raw->iov, 1, pos, FsAfter);
   return JSValue::encode(jsUndefined());
 }
 
@@ -1189,12 +1238,16 @@ EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
   JSValue buffer = frame->argument(1);
   size_t offset = static_cast<size_t>(frame->argument(2).toNumber(global));
   size_t length = static_cast<size_t>(frame->argument(3).toNumber(global));
-  double position = frame->argument(4).toNumber(global);
+  JSValue pos_v = frame->argument(4);
+  int64_t pos = -1;
+  if (!pos_v.isUndefinedOrNull()) {
+    double d = pos_v.toNumber(global);
+    if (std::isfinite(d) && d >= 0) pos = static_cast<int64_t>(d);
+  }
   JSValue callback = frame->argument(5);
 
   auto r = std::make_unique<FsRequest>();
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), callback);
-  // x32 async I/O memory rule: pin the ArrayBuffer backing store across ticks.
   r->buffer_pin = PinBuffer(buffer);
   r->pin = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), buffer);
   uint8_t* data = nullptr;
@@ -1204,14 +1257,11 @@ EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (length > len - offset) length = len - offset;
   r->kind = 4;
   r->syscall = "write";
-  // uv_buf_t must be owned by the request: libuv's threadpool reads
-  // req->bufs asynchronously (stack-use-after-return otherwise).
   r->iov = uv_buf_init(reinterpret_cast<char*>(data + offset),
                        static_cast<unsigned int>(length));
   r->js_buffers = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), buffer);
   FsRequest* raw = TrackRequest(std::move(r));
-  uv_fs_write(event_loop(), &raw->req, fd, &raw->iov, 1,
-              position >= 0 ? static_cast<int64_t>(position) : -1, FsAfter);
+  uv_fs_write(event_loop(), &raw->req, fd, &raw->iov, 1, pos, FsAfter);
   return JSValue::encode(jsUndefined());
 }
 
@@ -1388,14 +1438,15 @@ EncodedJSValue js_truncate(JSGlobalObject* global, JSC::CallFrame* frame) {
   r->syscall = "truncate";
   r->fd = len;  // stash target size for the ftruncate step
   FsRequest* raw = TrackRequest(std::move(r));
-  uv_fs_open(event_loop(), &raw->req, p.c_str(), UV_FS_O_WRONLY | UV_FS_O_CREAT, 0666,
+  uv_fs_open(event_loop(), &raw->req, p.c_str(), UV_FS_O_WRONLY, 0666,
              [](uv_fs_t* open_req) {
     auto* self = static_cast<FsRequest*>(open_req->data);
     uv_file fd = open_req->result;
     if (fd < 0) { FsAfter(open_req); return; }
     uv_fs_t treq;
-    uv_fs_ftruncate(event_loop(), &treq, fd, self->fd, nullptr);
+    int trc = uv_fs_ftruncate(event_loop(), &treq, fd, self->fd, nullptr);
     uv_fs_req_cleanup(&treq);
+    if (trc < 0) open_req->result = trc;
     uv_fs_t creq;
     uv_fs_close(event_loop(), &creq, fd, nullptr);
     uv_fs_req_cleanup(&creq);
@@ -1408,7 +1459,7 @@ EncodedJSValue js_truncateSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int64_t len = static_cast<int64_t>(frame->argument(1).toNumber(global));
   // libuv has no uv_fs_truncate: open + ftruncate + close (Node's approach).
   uv_fs_t oreq;
-  uv_file fd = uv_fs_open(event_loop(), &oreq, p.c_str(), UV_FS_O_WRONLY | UV_FS_O_CREAT, 0666, nullptr);
+  uv_file fd = uv_fs_open(event_loop(), &oreq, p.c_str(), UV_FS_O_WRONLY, 0666, nullptr);
   uv_fs_req_cleanup(&oreq);
   if (fd < 0) { Throw(global, NewSystemError(global, fd, "open", p)); return JSValue::encode(jsUndefined()); }
   uv_fs_t req;
@@ -1442,50 +1493,81 @@ EncodedJSValue js_ftruncateSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_utimes(JSGlobalObject* global, JSC::CallFrame* frame) {
-  std::string p = ToUtf8(global, frame->argument(0));
+struct timespec SecondsToTimespec(double sec) {
+  double ipart = 0.0;
+  double fpart = std::modf(sec, &ipart);
+  int64_t s = static_cast<int64_t>(ipart);
+  int64_t ns = static_cast<int64_t>(std::llround(fpart * 1e9));
+  if (ns < 0) { s -= 1; ns += 1000000000LL; }
+  if (ns >= 1000000000LL) { s += 1; ns -= 1000000000LL; }
+  struct timespec ts;
+  ts.tv_sec = static_cast<time_t>(s);
+  ts.tv_nsec = static_cast<decltype(ts.tv_nsec)>(ns);
+  return ts;
+}
+
+EncodedJSValue UtimesAsyncImpl(JSGlobalObject* global, JSC::CallFrame* frame,
+                               const std::string& p, int fd, int flags, const char* syscall) {
   double atime = frame->argument(1).toNumber(global);
   double mtime = frame->argument(2).toNumber(global);
+  struct timespec ts[2] = { SecondsToTimespec(atime), SecondsToTimespec(mtime) };
+  int rc = (fd >= 0)
+      ? ::futimens(fd, ts)
+      : ::utimensat(AT_FDCWD, p.c_str(), ts, flags);
   auto r = std::make_unique<FsRequest>();
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), LastFunction(frame));
   r->path = p;
   r->kind = 0;
-  r->syscall = "utime";
-  FsRequest* raw = TrackRequest(std::move(r));
-  uv_fs_utime(event_loop(), &raw->req, p.c_str(), atime, mtime, FsAfter);
-  return JSValue::encode(jsUndefined());
-}
-EncodedJSValue js_utimesSync(JSGlobalObject* global, JSC::CallFrame* frame) {
-  std::string p = ToUtf8(global, frame->argument(0));
-  double atime = frame->argument(1).toNumber(global);
-  double mtime = frame->argument(2).toNumber(global);
-  uv_fs_t req;
-  int rc = uv_fs_utime(event_loop(), &req, p.c_str(), atime, mtime, nullptr);
-  uv_fs_req_cleanup(&req);
-  if (rc < 0) Throw(global, NewSystemError(global, rc, "utime", p));
+  r->syscall = syscall;
+  r->error = rc < 0 ? uv_translate_sys_error(errno) : 0;
+  {
+    std::lock_guard<std::mutex> lock(g_fs_mutex);
+    g_completed.push_back(std::move(r));
+  }
+  KickTick();
   return JSValue::encode(jsUndefined());
 }
 
-EncodedJSValue js_futimes(JSGlobalObject* global, JSC::CallFrame* frame) {
-  int fd = IntArg(global, frame->argument(0));
-  double atime = frame->argument(1).toNumber(global);
-  double mtime = frame->argument(2).toNumber(global);
-  auto r = std::make_unique<FsRequest>();
-  r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), LastFunction(frame));
-  r->kind = 0;
-  r->syscall = "futime";
-  FsRequest* raw = TrackRequest(std::move(r));
-  uv_fs_futime(event_loop(), &raw->req, fd, atime, mtime, FsAfter);
+EncodedJSValue js_utimes(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return UtimesAsyncImpl(global, frame, ToUtf8(global, frame->argument(0)), -1, 0, "utime");
+}
+EncodedJSValue js_utimesSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  struct timespec ts[2] = {
+    SecondsToTimespec(frame->argument(1).toNumber(global)),
+    SecondsToTimespec(frame->argument(2).toNumber(global)),
+  };
+  if (::utimensat(AT_FDCWD, p.c_str(), ts, 0) < 0) {
+    Throw(global, NewSystemError(global, uv_translate_sys_error(errno), "utime", p));
+  }
   return JSValue::encode(jsUndefined());
+}
+EncodedJSValue js_lutimes(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return UtimesAsyncImpl(global, frame, ToUtf8(global, frame->argument(0)), -1, AT_SYMLINK_NOFOLLOW, "lutime");
+}
+EncodedJSValue js_lutimesSync(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
+  struct timespec ts[2] = {
+    SecondsToTimespec(frame->argument(1).toNumber(global)),
+    SecondsToTimespec(frame->argument(2).toNumber(global)),
+  };
+  if (::utimensat(AT_FDCWD, p.c_str(), ts, AT_SYMLINK_NOFOLLOW) < 0) {
+    Throw(global, NewSystemError(global, uv_translate_sys_error(errno), "lutime", p));
+  }
+  return JSValue::encode(jsUndefined());
+}
+EncodedJSValue js_futimes(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return UtimesAsyncImpl(global, frame, "", IntArg(global, frame->argument(0)), 0, "futime");
 }
 EncodedJSValue js_futimesSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int fd = IntArg(global, frame->argument(0));
-  double atime = frame->argument(1).toNumber(global);
-  double mtime = frame->argument(2).toNumber(global);
-  uv_fs_t req;
-  int rc = uv_fs_futime(event_loop(), &req, fd, atime, mtime, nullptr);
-  uv_fs_req_cleanup(&req);
-  if (rc < 0) Throw(global, NewSystemError(global, rc, "futime", ""));
+  struct timespec ts[2] = {
+    SecondsToTimespec(frame->argument(1).toNumber(global)),
+    SecondsToTimespec(frame->argument(2).toNumber(global)),
+  };
+  if (::futimens(fd, ts) < 0) {
+    Throw(global, NewSystemError(global, uv_translate_sys_error(errno), "futime", ""));
+  }
   return JSValue::encode(jsUndefined());
 }
 
@@ -1542,9 +1624,11 @@ struct WritevChain {
 
 void WritevStep(WritevChain* c) {
   if (c->next >= c->reqs.size()) {
+    uv_fs_t* done_req = &c->r->req;
+    done_req->result = static_cast<ssize_t>(c->total);
     c->r->result = c->total;
     delete c;
-    FsAfter(&c->r->req);
+    FsAfter(done_req);
     return;
   }
   uv_fs_t* req = &c->reqs[c->next];
@@ -1556,9 +1640,11 @@ void WritevStep(WritevChain* c) {
     uv_fs_req_cleanup(req);
     c->next++;
     if (n < 0) {
+      uv_fs_t* done_req = &c->r->req;
+      done_req->result = static_cast<ssize_t>(n);
       c->r->result = n;
       delete c;
-      FsAfter(&c->r->req);
+      FsAfter(done_req);
       return;
     }
     c->total += n;
@@ -1570,7 +1656,12 @@ void WritevStep(WritevChain* c) {
 EncodedJSValue js_writev(JSGlobalObject* global, JSC::CallFrame* frame) {
   int fd = IntArg(global, frame->argument(0));
   JSValue buffers_v = frame->argument(1);
-  double position = frame->argument(2).toNumber(global);
+  JSValue pos_v = frame->argument(2);
+  int64_t pos = -1;
+  if (!pos_v.isUndefinedOrNull()) {
+    double d = pos_v.toNumber(global);
+    if (std::isfinite(d) && d >= 0) pos = static_cast<int64_t>(d);
+  }
   auto r = std::make_unique<FsRequest>();
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), LastFunction(frame));
   r->kind = 8;
@@ -1593,8 +1684,7 @@ EncodedJSValue js_writev(JSGlobalObject* global, JSC::CallFrame* frame) {
   FsRequest* raw = TrackRequest(std::move(r));
   raw->result = 0;
   if (!raw->bufs.empty()) {
-    auto* c = new WritevChain{raw, fd, {}, 0,
-                              position >= 0 ? static_cast<int64_t>(position) : -1, 0};
+    auto* c = new WritevChain{raw, fd, {}, 0, pos, 0};
     c->reqs.resize(raw->bufs.size());
     WritevStep(c);
   } else {
@@ -1606,8 +1696,12 @@ EncodedJSValue js_writev(JSGlobalObject* global, JSC::CallFrame* frame) {
 EncodedJSValue js_writevSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int fd = IntArg(global, frame->argument(0));
   JSValue buffers_v = frame->argument(1);
-  double position = frame->argument(2).toNumber(global);
-  int64_t pos = position >= 0 ? static_cast<int64_t>(position) : -1;
+  JSValue pos_v = frame->argument(2);
+  int64_t pos = -1;
+  if (!pos_v.isUndefinedOrNull()) {
+    double d = pos_v.toNumber(global);
+    if (std::isfinite(d) && d >= 0) pos = static_cast<int64_t>(d);
+  }
   int64_t total = 0;
   if (buffers_v.isObject()) {
     JSObject* arr = dynamicDowncast<JSC::JSObject>(buffers_v);
@@ -1787,6 +1881,7 @@ struct WatchSlot {
   uv_fs_event_t event{};     // fs.watch inotify handle (!is_poll)
   bool is_poll = true;
   std::string filename;
+  std::string encoding = "utf8";
   std::vector<JSC::Strong<JSC::Unknown>> listeners;
   uv_stat_t prev{};
   bool has_prev = false;
@@ -1796,6 +1891,7 @@ struct WatchSlot {
     uv_stat_t prev{};
     std::string event;   // "rename"/"change" for fs.watch; empty for stat-poll
     std::string fname;   // event filename ("" for stat-poll)
+    bool has_fname = false;
   };
   std::vector<Pending> queue;
 };
@@ -1854,6 +1950,7 @@ void UvEventCb(uv_fs_event_t* handle, const char* fname, int events, int status)
   if (!slot) return;
   WatchSlot::Pending p;
   p.event = (events & UV_RENAME) ? "rename" : "change";
+  p.has_fname = (fname != nullptr);
   p.fname = fname ? fname : "";
   slot->queue.push_back(std::move(p));
   KickTick();
@@ -1902,11 +1999,12 @@ EncodedJSValue js_watch(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string filename = ToUtf8(global, frame->argument(0));
   bool persistent = IntArg(global, frame->argument(1)) != 0;
   int recursive = IntArg(global, frame->argument(2));
-  // argument(3) = encoding (events arrive as byte paths; not decoded here).
+  std::string encoding = frame->argument(3).isUndefinedOrNull() ? "utf8" : ToUtf8(global, frame->argument(3));
   JSValue listener = frame->argument(4);
   auto slot = std::make_unique<WatchSlot>();
   slot->is_poll = false;
   slot->filename = filename;
+  slot->encoding = std::move(encoding);
   if (listener.isCallable())
     slot->listeners.emplace_back(global->vm(), listener);
   int rc = uv_fs_event_init(event_loop(), &slot->event);
@@ -2017,7 +2115,16 @@ void DrainWatchers(JSGlobalObject* global) {
       bool is_event = !ev.event.empty();
       if (is_event) {
         curr = NewString(global->vm(), ev.event);
-        prev = NewString(global->vm(), ev.fname);
+        if (!ev.has_fname) {
+          prev = JSC::jsNull();
+        } else if (slot->encoding == "buffer") {
+          prev = NewUint8ArrayFrom(global, reinterpret_cast<const uint8_t*>(ev.fname.data()), ev.fname.size());
+        } else if (slot->encoding.empty() || slot->encoding == "utf8" || slot->encoding == "utf-8") {
+          prev = NewString(global->vm(), ev.fname);
+        } else {
+          std::string enc = EncodedToString(reinterpret_cast<const uint8_t*>(ev.fname.data()), ev.fname.size(), slot->encoding);
+          prev = NewString(global->vm(), enc);
+        }
       } else {
         curr = StatsToJs(global, &ev.stat, false);
         prev = ev.has_prev ? StatsToJs(global, &ev.prev, false)
@@ -2093,7 +2200,7 @@ EncodedJSValue ProvideFs(JSC::JSGlobalObject* global, const std::string& name) {
   add("fstatSync", js_fstatSync);
   add("readFileSync", js_readFileSync);
   add("writeFileSync", js_writeFileSync);
-  add("appendFileSync", js_writeFileSync);
+  add("appendFileSync", js_appendFileSync);
   add("openSync", js_openSync);
   add("closeSync", js_closeSync);
   add("readSync", js_readSync);

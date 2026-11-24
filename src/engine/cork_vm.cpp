@@ -211,11 +211,25 @@ bool CorkVM::EvalPrint(const std::string& source, const std::string& filename) {
   return impl_->global->evaluatePrint(source, filename);
 }
 
+void CorkVM::SetRequireModule(bool allow) {
+  if (impl_ && impl_->cjs) impl_->cjs->SetAllowRequireEsm(allow);
+}
+
 bool CorkVM::Preload(const std::vector<std::string>& modules) {
   if (!initialised_) return false;
   bool ok = true;
   for (const auto& m : modules) {
     if (!impl_->global->preload(m)) ok = false;
+  }
+  DrainMicrotasks();
+  return ok;
+}
+
+bool CorkVM::PreloadEsm(const std::vector<std::string>& modules) {
+  if (!initialised_) return false;
+  bool ok = true;
+  for (const auto& m : modules) {
+    if (!impl_->global->preloadEsm(m)) ok = false;
   }
   DrainMicrotasks();
   return ok;
@@ -245,6 +259,7 @@ void CorkVM::DrainMicrotasks() {
         return 1;
       },
       this);
+  if (impl_->global) impl_->global->flushPromiseRejections();
 }
 
 int CorkVM::RequestedExitCode() {

@@ -18,8 +18,12 @@
 #include <JavaScriptCore/SubspaceAccess.h>
 #include <JavaScriptCore/IsoSubspace.h>
 #include <JavaScriptCore/Heap.h>
+#include <JavaScriptCore/JSPromise.h>
+#include <JavaScriptCore/Strong.h>
+#include <JavaScriptCore/StrongInlines.h>
 
 #include <string>
+#include <vector>
 
 namespace JSC {
 class JSModuleLoader;
@@ -84,6 +88,12 @@ class CorkGlobalObject final : public JSC::JSGlobalObject {
   // Preload a CommonJS module (-r / --require).
   bool preload(const std::string& request);
 
+  // Preload an ES module (--import).
+  bool preloadEsm(const std::string& request);
+
+  // Flush pending unhandledRejection / rejectionHandled events to process.
+  void flushPromiseRejections();
+
   // Emit 'beforeExit'; returns true if new work was scheduled (loop must
   // continue).
   bool runBeforeExit();
@@ -98,6 +108,11 @@ class CorkGlobalObject final : public JSC::JSGlobalObject {
 
  private:
   CorkGlobalObject(JSC::VM& vm, JSC::Structure* structure);
+  struct TrackedRejection {
+    JSC::Strong<JSC::JSPromise> promise;
+    bool emitted_unhandled = false;
+  };
+  std::vector<TrackedRejection> pending_rejections_;
 
   static const JSC::GlobalObjectMethodTable* globalObjectMethodTable();
 

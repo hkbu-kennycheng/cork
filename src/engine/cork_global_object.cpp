@@ -434,9 +434,74 @@ JSC::JSObject* CorkGlobalObject::moduleLoaderCreateImportMetaProperties(
 // Promise rejection tracking -------------------------------------------------
 
 void CorkGlobalObject::promiseRejectionTracker(
-    JSC::JSGlobalObject*, JSC::JSPromise*, JSC::JSPromiseRejectionOperation) {
-  // JSC's own unhandled-rejection reporting remains in effect; a
-  // Node-compatible 'unhandledRejection' event bridge is a follow-up.
+    JSC::JSGlobalObject* globalObject, JSC::JSPromise* promise,
+    JSC::JSPromiseRejectionOperation operation) {
+  auto* self = dynamicDowncast<CorkGlobalObject>(globalObject);
+  if (!self || !promise) return;
+  JSC::VM& vm = self->vm();
+  if (operation == JSC::JSPromiseRejectionOperation::Reject) {
+    for (const auto& entry : self->pending_rejections_) {
+      if (entry.promise.get() == promise) return;
+    }
+    self->pending_rejections_.push_back({JSC::Strong<JSC::JSPromise>(vm, promise), false});
+  } else if (operation == JSC::JSPromiseRejectionOperation::Handle) {
+    for (auto it = self->pending_rejections_.begin(); it != self->pending_rejections_.end(); ++it) {
+      if (it->promise.get() == promise) {
+        const bool was_emitted = it->emitted_unhandled;
+        self->pending_rejections_.erase(it);
+        if (was_emitted) {
+          JSC::JSValue pv = self->get(self, JSC::Identifier::fromString(vm, "process"_s));
+          if (auto* proc = dynamicDowncast<JSC::JSObject>(pv)) {
+            JSC::JSValue emit_fn = proc->get(self, JSC::Identifier::fromString(vm, "emit"_s));
+            if (emit_fn.isCallable()) {
+              auto guard = DECLARE_THROW_SCOPE(vm);
+              JSC::MarkedArgumentBuffer args;
+              args.append(JSC::jsString(vm, WTF::String("rejectionHandled"_s)));
+              args.append(promise);
+              JSC::call(self, emit_fn, JSC::getCallData(emit_fn), pv, JSC::ArgList(args));
+              if (guard.exception()) (void)guard.tryClearException();
+            }
+          }
+        }
+        break;
+      }
+    }
+  }
+}
+
+void CorkGlobalObject::flushPromiseRejections() {
+  if (pending_rejections_.empty()) return;
+  JSC::VM& vm = this->vm();
+  JSC::JSLockHolder lock(vm);
+  auto guard = DECLARE_THROW_SCOPE(vm);
+  JSC::JSValue pv = get(this, JSC::Identifier::fromString(vm, "process"_s));
+  if (guard.exception()) { (void)guard.tryClearException(); return; }
+  JSC::JSObject* proc = dynamicDowncast<JSC::JSObject>(pv);
+  if (!proc) return;
+  JSC::JSValue lc_fn = proc->get(this, JSC::Identifier::fromString(vm, "listenerCount"_s));
+  JSC::JSValue emit_fn = proc->get(this, JSC::Identifier::fromString(vm, "emit"_s));
+  if (guard.exception()) { (void)guard.tryClearException(); return; }
+  if (!lc_fn.isCallable() || !emit_fn.isCallable()) return;
+  JSC::MarkedArgumentBuffer lca;
+  lca.append(JSC::jsString(vm, WTF::String("unhandledRejection"_s)));
+  JSC::JSValue count_val = JSC::call(this, lc_fn, JSC::getCallData(lc_fn), pv, JSC::ArgList(lca));
+  if (guard.exception()) { (void)guard.tryClearException(); return; }
+  if (!count_val.isNumber() || count_val.toNumber(this) <= 0) {
+    pending_rejections_.clear();
+    return;
+  }
+  for (size_t i = 0; i < pending_rejections_.size(); ++i) {
+    if (pending_rejections_[i].emitted_unhandled) continue;
+    JSC::JSPromise* p = pending_rejections_[i].promise.get();
+    if (!p || p->status() != JSC::JSPromise::Status::Rejected) continue;
+    pending_rejections_[i].emitted_unhandled = true;
+    JSC::MarkedArgumentBuffer args;
+    args.append(JSC::jsString(vm, WTF::String("unhandledRejection"_s)));
+    args.append(p->result());
+    args.append(p);
+    JSC::call(this, emit_fn, JSC::getCallData(emit_fn), pv, JSC::ArgList(args));
+    if (guard.exception()) (void)guard.tryClearException();
+  }
 }
 
 void CorkGlobalObject::reportUncaughtExceptionAtEventLoop(
@@ -479,12 +544,23 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "  const __require = globalThis.__corkRequire;"
       "  globalThis.__corkMakeRequire = function(parent) {"
       "    const req = function require(id) {"
+      "      if (typeof id !== 'string') { const e = new TypeError('The \"id\" argument must be of type string. Received ' + id); e.code = 'ERR_INVALID_ARG_TYPE'; throw e; }"
+      "      if (id === '') { const e = new TypeError(\`The argument 'id' must be a non-empty string. Received ''\`); e.code = 'ERR_INVALID_ARG_VALUE'; throw e; }"
       "      return __require(id, parent, false);"
       "    };"
       "    req.resolve = function resolve(id) {"
+      "      if (typeof id !== 'string') { const e = new TypeError('The \"id\" argument must be of type string. Received ' + id); e.code = 'ERR_INVALID_ARG_TYPE'; throw e; }"
       "      return globalThis.__corkResolveFilename(id, parent);"
       "    };"
-      "    req.main = globalThis.module ? globalThis.module._main : undefined;"
+      "    req.resolve.paths = function paths(id) {"
+      "      const M = require('module');"
+      "      return M._resolveLookupPaths(id, { filename: parent, paths: M._nodeModulePaths(parent) });"
+      "    };"
+      "    Object.defineProperties(req, {"
+      "      main: { get() { return typeof process !== 'undefined' ? process.mainModule : undefined; }, enumerable: true, configurable: true },"
+      "      cache: { get() { try { return __require('module', parent, false)._cache; } catch (_) { return undefined; } }, enumerable: true, configurable: true },"
+      "      extensions: { get() { try { return __require('module', parent, false)._extensions; } catch (_) { return undefined; } }, enumerable: true, configurable: true },"
+      "    });"
       "    return req;"
       "  };"
       "  const require = __corkMakeRequire('');"
@@ -542,6 +618,7 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "  for (const k of ['internalBinding','__corkRequire',"
       "      '__corkResolveFilename','__corkIsBuiltin','__corkBuiltinIds',"
       "      '__corkResolvePaths','__corkCompileWrapper','__corkMakeRequire',"
+      "      '__corkSetModuleHooks','__corkRunMain',"
       "      'console','Module','URL','URLSearchParams']) {"
       "    if (k in globalThis) {"
       "      const v = globalThis[k];"
@@ -684,7 +761,13 @@ bool CorkGlobalObject::runMain(const std::string& path) {
   JSC::JSLockHolder lock(vm);
   JSC::ThrowScope scope = JSC::ThrowScope(vm);
   try {
-    cork_->cjs_loader()->RequireMain(this, path);
+    if (JSC::JSObject* run_fn = cork_->cjs_loader()->run_main_fn(); run_fn && JSC::JSValue(run_fn).isCallable()) {
+      JSC::MarkedArgumentBuffer args;
+      args.append(JSC::jsString(vm, ToWtf(path)));
+      JSC::call(this, run_fn, JSC::getCallData(run_fn), JSC::jsUndefined(), JSC::ArgList(args));
+    } else {
+      cork_->cjs_loader()->RequireMain(this, path);
+    }
     if (scope.exception()) {
       JSC::JSValue ex = scope.exception();
       scope.tryClearException();
@@ -696,6 +779,39 @@ bool CorkGlobalObject::runMain(const std::string& path) {
     bindings::SetRequestedExitCode(1);
     return false;
   }
+}
+
+bool CorkGlobalObject::preloadEsm(const std::string& request) {
+  char cwd_buf[4096];
+  std::string cwd = ".";
+  if (::getcwd(cwd_buf, sizeof(cwd_buf))) cwd = cwd_buf;
+  std::string ref = "file://" + cwd + "/noop.js";
+  std::string url;
+  std::string error;
+  if (!cork_->EsmResolve(request, ref, &url, &error)) {
+    std::fprintf(stderr, "Error: %s\n", error.c_str());
+    bindings::SetRequestedExitCode(1);
+    return false;
+  }
+  JSC::VM& vm = this->vm();
+  JSC::JSLockHolder lock(vm);
+  JSC::JSPromise* promise = nullptr;
+  {
+    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    promise = JSC::importModule(
+        this, JSC::Identifier::fromString(vm, ToWtf(url)),
+        JSC::Identifier::fromString(vm, ToWtf(ref)), nullptr, nullptr);
+    if (scope.exception()) {
+      JSC::JSValue ex = scope.exception();
+      scope.tryClearException();
+      return handleFatalException(ex);
+    }
+  }
+  cork_->DrainMicrotasks();
+  if (promise && promise->status() == JSC::JSPromise::Status::Rejected) {
+    return handleFatalException(promise->result());
+  }
+  return true;
 }
 
 bool CorkGlobalObject::preload(const std::string& request) {
@@ -711,7 +827,7 @@ bool CorkGlobalObject::preload(const std::string& request) {
     }
     return true;
   } catch (const loader::ResolverError&) {
-    std::fprintf(stderr, "Error: Cannot find module '%s'\n", request.c_str());
+    std::fprintf(stderr, "Error: Cannot find module '%s'\n  code: 'MODULE_NOT_FOUND'\n", request.c_str());
     bindings::SetRequestedExitCode(1);
     return false;
   }

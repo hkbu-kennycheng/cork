@@ -26,7 +26,7 @@ namespace fs = std::filesystem;
 // ---------------------------------------------------------------------------
 
 ResolverError::ResolverError(std::string code, std::string message)
-    : std::runtime_error(message), code_(std::move(code)) {}
+    : std::runtime_error(message), code_(std::move(code)), message_(std::move(message)) {}
 
 const char* module_format_name(ModuleFormat format) {
   switch (format) {
@@ -299,6 +299,7 @@ bool dir_exists(const std::string& path) {
 }
 
 std::optional<std::string> read_file(const std::string& path) {
+  if (!file_exists(path)) return std::nullopt;
   std::ifstream in(path, std::ios::binary);
   if (!in) return std::nullopt;
   std::ostringstream ss;
@@ -335,17 +336,20 @@ void set_builtin_modules(std::vector<std::string> ids) {
 
 bool is_builtin_module(std::string_view specifier) {
   const auto& set = builtin_set();
-  std::string name(specifier);
-  if (name.rfind("node:", 0) == 0) name = name.substr(5);
+  const bool has_prefix = specifier.rfind("node:", 0) == 0;
+  std::string name(has_prefix ? specifier.substr(5) : specifier);
+  if (!has_prefix && (name == "test" || name == "test/reporters")) {
+    return false;
+  }
   return set.count(name) != 0;
 }
 
 std::string normalize_builtin_specifier(std::string_view specifier) {
+  if (!is_builtin_module(specifier)) return {};
   std::string name(specifier);
   if (name.rfind("node:", 0) == 0) {
-    name = name.substr(5);
+    return name;
   }
-  if (!is_builtin_module(name)) return {};
   return "node:" + name;
 }
 
@@ -838,19 +842,23 @@ class ResolverCore {
                           "Imports target is not a file: " + req);
     }
 
+    const bool dir_only =
+        req == "." || req == ".." || (!req.empty() && req.back() == '/') ||
+        (req.size() >= 2 && req.compare(req.size() - 2, 2, "/.") == 0) ||
+        (req.size() >= 3 && req.compare(req.size() - 3, 3, "/..") == 0);
     std::string target;
     if (req == "." || req == ".." || starts_with(req, "./") ||
         starts_with(req, "../")) {
-      target = path_normalize(path_join(parent_dir, req));
-    } else if (starts_with(req, "/")) {
       target = path_normalize(path_join(parent_dir, req));
     } else if (starts_with(req, "/")) {
       target = path_normalize(req);
     } else {
       return node_modules_resolve(req, parent_dir);
     }
-
-    return load_node(target);
+    if (target.size() > 1 && target.back() == '/') {
+      target.pop_back();
+    }
+    return load_node(target, dir_only, req);
   }
 
   ModuleFormat detect_format(const std::string& url, std::string_view referrer) {
@@ -1581,7 +1589,11 @@ class ResolverCore {
   }
 
   std::string load_as_directory(const std::string& dir) {
-    std::string pj = dir + "/package.json";
+    std::string clean_dir = (dir.size() > 1 && dir.back() == '/')
+                                ? dir.substr(0, dir.size() - 1)
+                                : dir;
+    std::string dir_prefix = (clean_dir == "/") ? std::string() : clean_dir;
+    std::string pj = dir_prefix + "/package.json";
     auto text = read_file(pj);
     if (text) {
       auto config = parse_package_json(path_to_file_url(pj), *text);
@@ -1605,22 +1617,30 @@ class ResolverCore {
       }
     }
     for (const char* ext : kCjsExtensions) {
-      std::string candidate = dir + "/index" + ext;
+      std::string candidate = dir_prefix + "/index" + ext;
       if (file_exists(candidate)) return candidate;
     }
     return {};
   }
 
-  std::string load_node(const std::string& path) {
-    std::string found = load_as_file(path);
-    if (!found.empty()) return found;
-    if (dir_exists(path)) {
-      found = load_as_directory(path);
+  std::string load_node(const std::string& path, bool dir_only = false,
+                        std::string_view orig_req = {}) {
+    std::string clean = (path.size() > 1 && path.back() == '/')
+                            ? path.substr(0, path.size() - 1)
+                            : path;
+    std::string found;
+    if (!dir_only) {
+      found = load_as_file(clean);
       if (!found.empty()) return found;
     }
+    if (dir_exists(clean)) {
+      found = load_as_directory(clean);
+      if (!found.empty()) return found;
+    }
+    std::string disp = orig_req.empty() ? clean : std::string(orig_req);
     ResolverError err("ERR_MODULE_NOT_FOUND",
-                      "Cannot find module '" + path + "'");
-    err.set_url(path_to_file_url(path));
+                      "Cannot find module '" + disp + "'");
+    err.set_url(path_to_file_url(clean));
     throw err;
   }
 
@@ -1633,7 +1653,7 @@ class ResolverCore {
     std::string first_not_found;
     while (true) {
       std::string pkg_dir = path_join(dir, "node_modules") + "/" + name;
-      if (fs::is_directory(pkg_dir) || file_exists(pkg_dir)) {
+      if (dir_exists(pkg_dir) || file_exists(pkg_dir)) {
         try {
           ResolveResult r = resolve_from_package(
               *make_minimal_config(pkg_dir), subpath, pkg_dir,

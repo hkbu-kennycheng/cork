@@ -67,6 +67,9 @@ class CorkVM {
   // Install globalThis.gc() -> vm.heap.collectAllGarbage().
   void EnableExposeGc() { expose_gc_ = true; }
 
+  // Control --[no-]experimental-require-module (enabled by default).
+  void SetRequireModule(bool allow);
+
   // Run a JS source string as a top-level program (eval / REPL). After
   // evaluation the Node turn-model checkpoint is drained.
   bool Evaluate(const std::string& source, const std::string& filename);
@@ -87,6 +90,9 @@ class CorkVM {
 
   // Preload CommonJS modules (-r / --require).
   bool Preload(const std::vector<std::string>& modules);
+
+  // Preload ES modules (--import).
+  bool PreloadEsm(const std::vector<std::string>& modules);
 
   // Run the event loop. Returns the process exit code.
   int Run();

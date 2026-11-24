@@ -53,10 +53,12 @@ struct Timer {
   bool due = false;  // set by the uv callback; cleared by DrainTimers
   bool refreshed_in_cb = false;
   uint64_t deadline_ms = 0;  // uv_now() ms when the timer was started + delay
+  uint64_t created_turn = 0;  // loop drain epoch when armed/refreshed
 };
 
 thread_local std::unordered_map<int64_t, Timer*> g_timers;
 thread_local int64_t g_next_id = 1;
+thread_local uint64_t g_drain_turn = 1;
 
 // setImmediate id -> EventLoop immediate id (set by js_setImmediate so
 // clearImmediate can cancel the pending EventLoop entry by its id).
@@ -98,8 +100,12 @@ void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
   if (g_draining_timers) return;
   g_draining_timers = true;
   struct Guard {
-    ~Guard() { g_draining_timers = false; }
-  } guard;
+    bool advance;
+    ~Guard() {
+      g_draining_timers = false;
+      if (advance) ++g_drain_turn;
+    }
+  } guard{iter_start_ms != UINT64_MAX};
 
   // Snapshot due timer IDs so that clearTimeout / clearInterval inside a
   // callback (which erases from g_timers) does not invalidate our iterator.
@@ -115,7 +121,9 @@ void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
   for (const auto& [id, t] : g_timers) {
     (void)id;
     if (!t->active || !t->due) continue;
-    if (t->deadline_ms <= iter_start_ms) {
+    const bool past_create_turn =
+        (iter_start_ms == UINT64_MAX || t->repeat || t->created_turn < g_drain_turn);
+    if (past_create_turn && t->deadline_ms <= iter_start_ms) {
       due.push_back(t);
     } else if (!t->repeat) {
       // The uv timer fired during this iteration's io_poll (deadline elapsed),
@@ -193,6 +201,7 @@ int64_t AddTimer(JSGlobalObject* global, JSC::CallFrame* frame, bool repeat) {
   Timer* t = new Timer;
   t->id = id;
   t->repeat = repeat;
+  t->created_turn = g_drain_turn;
   uv_timer_init(event_loop(), &t->handle);
   t->handle.data = t;
   // Store [callback, ...args] (arg(0)=fn, arg(2)=args array).
@@ -232,6 +241,9 @@ EncodedJSValue js_setTimeout(JSGlobalObject* global, JSC::CallFrame* frame) {
   // setImmediate: a 1ms deadline is not due during the first loop iteration,
   // whose check phase drains the immediate queue first.
   if (ms < 1) ms = 1;
+  // Refresh libuv's cached loop clock so bootstrap/long-sync latency does
+  // not compress subsequent timers fired during the first uv_run turn.
+  uv_update_time(t->handle.loop);
   // Record the deadline (in uv_now() ms) so DrainTimers can skip timers that
   // became due during the current loop iteration (deadline > iter_start_ms).
   t->deadline_ms = uv_now(t->handle.loop) + static_cast<uint64_t>(ms);
@@ -250,6 +262,7 @@ EncodedJSValue js_setInterval(JSGlobalObject* global, JSC::CallFrame* frame) {
   Timer* t = g_timers[id];
   double ms = frame->argument(1).toNumber(global);
   if (ms <= 0) ms = 1;
+  uv_update_time(t->handle.loop);
   uv_timer_start(&t->handle, UvTimerCb, static_cast<uint64_t>(ms),
                  static_cast<uint64_t>(ms));
   return JSValue::encode(NewNumber(global->vm(), static_cast<double>(id)));
@@ -358,9 +371,11 @@ EncodedJSValue js_refreshTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
                     ? frame->argument(1).toNumber(global)
                     : 1.0;
     if (ms < 1) ms = 1;
+    uv_update_time(t->handle.loop);
     t->due = false;
     t->active = true;
     t->refreshed_in_cb = true;
+    t->created_turn = g_drain_turn;
     t->deadline_ms = uv_now(t->handle.loop) + static_cast<uint64_t>(ms);
     uv_timer_start(&t->handle, UvTimerCb, static_cast<uint64_t>(ms),
                    t->repeat ? static_cast<uint64_t>(ms) : 0);

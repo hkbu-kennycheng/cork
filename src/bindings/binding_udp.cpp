@@ -380,8 +380,18 @@ EncodedJSValue js_send(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (req_v.isObject())
     w->wrap = JSC::Strong<JSC::Unknown>(global->vm(), req_v);
 
-  uv_buf_t iov = uv_buf_init(reinterpret_cast<char*>(w->data.data()),
-                              static_cast<unsigned int>(w->data.size()));
+  char empty_byte = 0;
+  uv_buf_t iov = uv_buf_init(
+      w->data.empty() ? &empty_byte : reinterpret_cast<char*>(w->data.data()),
+      static_cast<unsigned int>(w->data.size()));
+  bool no_try_send = frame->argument(7).isTrue();
+  if (!no_try_send && s->send_queue_count == 0) {
+    int tried = uv_udp_try_send(s->handle, &iov, 1, dest);
+    if (tried >= 0) {
+      delete w;
+      return JSValue::encode(JSC::jsNumber(tried + 1));
+    }
+  }
   rc = uv_udp_send(&w->req, s->handle, &iov, 1, dest, OnSend);
   if (rc != 0) {
     delete w;

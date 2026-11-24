@@ -49,11 +49,13 @@ class ResolverError : public std::runtime_error {
   ResolverError(std::string code, std::string message);
 
   const std::string& code() const noexcept { return code_; }
+  const std::string& message() const noexcept { return message_; }
   const std::string& url() const noexcept { return url_; }
   void set_url(std::string url) { url_ = std::move(url); }
 
  private:
   std::string code_;
+  std::string message_;
   std::string url_;
 };
 

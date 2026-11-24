@@ -150,19 +150,46 @@ JSValue InterfaceToJs(JSGlobalObject* global, const uv_interface_address_t* ifac
   char host[NI_MAXHOST];
   socklen_t len = sizeof(host);
 
-  SetProperty(global, obj, "name", NewString(vm, iface->name));
   SetProperty(global, obj, "internal", JSC::jsBoolean(iface->is_internal));
 
+  auto count_prefix = [](const uint8_t* bytes, size_t n) -> int {
+    int bits = 0;
+    for (size_t i = 0; i < n; ++i) {
+      bits += __builtin_popcount(static_cast<unsigned int>(bytes[i]));
+    }
+    return bits;
+  };
   if (iface->address.address4.sin_family == AF_INET) {
-    if (uv_ip4_name(&iface->address.address4, host, len) == 0) {
-      SetProperty(global, obj, "address", NewString(vm, host));
-    }
+    bool has_addr = (uv_ip4_name(&iface->address.address4, host, len) == 0);
+    if (has_addr) SetProperty(global, obj, "address", NewString(vm, host));
     SetProperty(global, obj, "family", NewString(vm, "IPv4"));
-  } else if (iface->address.address4.sin_family == AF_INET6) {
-    if (uv_ip6_name(&iface->address.address6, host, len) == 0) {
-      SetProperty(global, obj, "address", NewString(vm, host));
+    char mask[NI_MAXHOST] = {0};
+    if (iface->netmask.netmask4.sin_family == AF_INET &&
+        uv_ip4_name(&iface->netmask.netmask4, mask, sizeof(mask)) == 0) {
+      SetProperty(global, obj, "netmask", NewString(vm, mask));
+      if (has_addr) {
+        int prefix = count_prefix(
+            reinterpret_cast<const uint8_t*>(&iface->netmask.netmask4.sin_addr), 4);
+        SetProperty(global, obj, "cidr",
+                    NewString(vm, std::string(host) + "/" + std::to_string(prefix)));
+      }
     }
+  } else if (iface->address.address4.sin_family == AF_INET6) {
+    bool has_addr = (uv_ip6_name(&iface->address.address6, host, len) == 0);
+    if (has_addr) SetProperty(global, obj, "address", NewString(vm, host));
     SetProperty(global, obj, "family", NewString(vm, "IPv6"));
+    SetProperty(global, obj, "scopeid",
+                JSC::jsNumber(iface->address.address6.sin6_scope_id));
+    char mask[NI_MAXHOST] = {0};
+    if (iface->netmask.netmask6.sin6_family == AF_INET6 &&
+        uv_ip6_name(&iface->netmask.netmask6, mask, sizeof(mask)) == 0) {
+      SetProperty(global, obj, "netmask", NewString(vm, mask));
+      if (has_addr) {
+        int prefix = count_prefix(iface->netmask.netmask6.sin6_addr.s6_addr, 16);
+        SetProperty(global, obj, "cidr",
+                    NewString(vm, std::string(host) + "/" + std::to_string(prefix)));
+      }
+    }
   } else {
     SetProperty(global, obj, "address", NewString(vm, ""));
     SetProperty(global, obj, "family", NewString(vm, ""));
@@ -171,8 +198,12 @@ JSValue InterfaceToJs(JSGlobalObject* global, const uv_interface_address_t* ifac
   char mac[18] = {0};
   {
     snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
-             iface->phys_addr[0], iface->phys_addr[1], iface->phys_addr[2],
-             iface->phys_addr[3], iface->phys_addr[4], iface->phys_addr[5]);
+             static_cast<unsigned char>(iface->phys_addr[0]),
+             static_cast<unsigned char>(iface->phys_addr[1]),
+             static_cast<unsigned char>(iface->phys_addr[2]),
+             static_cast<unsigned char>(iface->phys_addr[3]),
+             static_cast<unsigned char>(iface->phys_addr[4]),
+             static_cast<unsigned char>(iface->phys_addr[5]));
   }
   SetProperty(global, obj, "mac", NewString(vm, mac));
   return obj;
@@ -275,9 +306,15 @@ EncodedJSValue js_getegid(JSGlobalObject* global, JSC::CallFrame* frame) {
 EncodedJSValue js_groups(JSGlobalObject* global, JSC::CallFrame* frame) {
   // gid_t groups[NGROUPS_MAX] is small; getgroups(0, NULL) then fill.
   int ngroups = getgroups(0, nullptr);
-  if (ngroups <= 0) return JSValue::encode(NewPlainObject(global));
+  if (ngroups <= 0) {
+    return JSValue::encode(JSC::constructEmptyArray(
+        global, static_cast<JSC::ArrayAllocationProfile*>(nullptr), 0));
+  }
   std::vector<gid_t> gids(static_cast<size_t>(ngroups));
-  if (getgroups(ngroups, gids.data()) < 0) return JSValue::encode(NewPlainObject(global));
+  if (getgroups(ngroups, gids.data()) < 0) {
+    return JSValue::encode(JSC::constructEmptyArray(
+        global, static_cast<JSC::ArrayAllocationProfile*>(nullptr), 0));
+  }
   VM& vm = global->vm();
   JSC::JSArray* arr = JSC::constructEmptyArray(
       global, static_cast<JSC::ArrayAllocationProfile*>(nullptr),
