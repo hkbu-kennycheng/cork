@@ -14,16 +14,16 @@ Verified full-wave runs on HEAD binary, 2026-11-24 (jobs 8, --no-strict):
 
 | Wave | Scope | PASS/total | Executed | Notes |
 |------|-------|-----------|----------|-------|
-| wave1-primitives | assert/buffer/error/util/json/... | 20/44 (45.5%) | 35 (9 skip) | assert port landed (59afd37); 0 regressions |
+| wave1-primitives | assert/buffer/error/util/json/... | 22/44 (50.0%) | 35 (9 skip) | assert+util+buffer fixes (62.86% executed); +4 XPASS; 0 regressions |
 | wave2-core-loop | next-tick/timers/process/events | 114/190 (60.0%) | 172 (18 skip) | was 95; +25 process-API fixes (537e7a9); 0 regressions |
 | wave3-modules-fs | module/require/fs/path/stream | 145/606 (23.9%) | 562 (44 skip) | +16 vs docs' 129 (url/querystring/wave-pattern fixes); 0 regressions |
 | wave4-net-crypto-wpt | net/http/https/dns/crypto/tls/WPT | 724/1137 (63.7%) | 1070 (67 skip) | +565 vs docs' 159/473 (js_exit + http + net teardown + WPT scope growth); 0 regressions |
 | wave5-napi | node-api/js-native-api | — | — | not started |
 
-Wave pass rate on executed: wave1 57.1% (20/35), wave2 66.3% (114/172),
+Wave pass rate on executed: wave1 62.9% (22/35), wave2 66.3% (114/172),
 wave3 25.8% (145/562), wave4 67.7% (724/1070).
 
-Baseline totals: 1279 PASS / 2285 FAIL / 132 TIMEOUT / 564 SKIP.
+Baseline totals: 1283 PASS / 2281 FAIL / 132 TIMEOUT / 564 SKIP.
 All waves verified 0 regressions vs baseline (2 stale PASS entries corrected
 2026-11-24: test-assert.js needs assert/strict; test-net-child-process-connect-reset
 needs process.send/IPC — both fail identically on the pre-Phase-4 binary, whose
@@ -50,6 +50,19 @@ silent uncaught-exception swallowing made them PASS).
   constructor Server without `new`" bucket; 11 http-filter fixes, 0
   regressions) + net.js path-validation fix (`opts.path != null`, Node's
   `!!path` convention for `path: null` from Agent).
+- **Util + types + Buffer ArrayBuffer/callable fixes** (verified in Lima
+  `archlinux` Podman `docker.io/kennycheng/gentoo-stage4:x32-systemd`, `ctest`
+  9/9, `wave1-primitives` 22/35 = 62.86%):
+  - `lib/util.js`: wired `inspect`, `format`, `formatWithOptions`, and
+    `stripVTControlCharacters` to `internal/util/inspect`.
+  - `lib/internal/util/util-binding.js`: excluded `TypedArray` integer indices
+    (`0..length-1`) in `getOwnNonIndexProperties`.
+  - `lib/internal/util/types.js`: replaced `toString`-based boxed-primitive
+    checks with `*.prototype.valueOf.call` internal-slot checks; exported
+    `isExternal`.
+  - `lib/buffer.js`: made `Buffer(...)` callable without `new`, added
+    `isRealArrayBuffer` + `fromArrayBuffer` bounds/`NaN` validation, and added
+    `Buffer.prototype.parent`.
 
 ## In flight / pending
 

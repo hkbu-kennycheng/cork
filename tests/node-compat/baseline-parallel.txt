@@ -78,9 +78,9 @@ FAIL    test/parallel/test-assert-calltracker-getCalls.js
 PASS    test/parallel/test-assert-calltracker-report.js
 PASS    test/parallel/test-assert-calltracker-verify.js
 PASS    test/parallel/test-assert-checktag.js
-FAIL    test/parallel/test-assert-class-destructuring.js
+PASS    test/parallel/test-assert-class-destructuring.js
 FAIL    test/parallel/test-assert-class.js
-FAIL    test/parallel/test-assert-deep-with-error.js
+PASS    test/parallel/test-assert-deep-with-error.js
 FAIL    test/parallel/test-assert-deep.js
 FAIL    test/parallel/test-assert-esm-cjs-message-verify.js
 PASS    test/parallel/test-assert-fail-deprecation.js
@@ -167,7 +167,7 @@ FAIL    test/parallel/test-btoa-atob.js
 SKIP    test/parallel/test-buffer-alloc-unsafe-is-initialized-with-zero-fill-flag.js
 SKIP    test/parallel/test-buffer-alloc-unsafe-is-uninitialized.js
 FAIL    test/parallel/test-buffer-alloc.js
-FAIL    test/parallel/test-buffer-arraybuffer.js
+PASS    test/parallel/test-buffer-arraybuffer.js
 FAIL    test/parallel/test-buffer-ascii.js
 SKIP    test/parallel/test-buffer-backing-arraybuffer.js
 FAIL    test/parallel/test-buffer-badhex.js
@@ -3753,7 +3753,7 @@ FAIL    test/parallel/test-util-getcallsites-preparestacktrace.js
 FAIL    test/parallel/test-util-getcallsites-sourcemap.js
 FAIL    test/parallel/test-util-getcallsites.js
 FAIL    test/parallel/test-util-inherits.js
-FAIL    test/parallel/test-util-inspect-getters-accessing-this.js
+PASS    test/parallel/test-util-inspect-getters-accessing-this.js
 PASS test/parallel/test-util-inspect-long-running.js
 PASS    test/parallel/test-util-inspect-namespace.js
 SKIP    test/parallel/test-util-inspect-proxy.js
