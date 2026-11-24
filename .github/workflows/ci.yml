@@ -154,8 +154,20 @@ jobs:
           fi
           echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
 
-          SHARED="${CORK_SHARED_WORKSPACE:-/home/kenny/workspace/cork}"
-          if [ -r "${SHARED}/build/jsc-x32/lib/libJavaScriptCore.a" ] && [ -d "${SHARED}/deps/webkit/Source" ]; then
+          SHARED=""
+          for cand in \
+            "${CORK_SHARED_WORKSPACE:-}" \
+            "${{ vars.CORK_SHARED_WORKSPACE }}" \
+            "/home/kenny/workspace/cork" \
+            "${HOME}/cork-cache" \
+            "/opt/cork-cache"
+          do
+            if [ -n "${cand}" ] && [ -r "${cand}/build/jsc-x32/lib/libJavaScriptCore.a" ] && [ -d "${cand}/deps/webkit/Source" ]; then
+              SHARED="${cand}"
+              break
+            fi
+          done
+          if [ -n "${SHARED}" ]; then
             echo "has_jsc=true" >> "$GITHUB_OUTPUT"
             echo "shared=${SHARED}" >> "$GITHUB_OUTPUT"
           else

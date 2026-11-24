@@ -216,6 +216,7 @@ if(CORK_ENABLE_JSC)
   message(STATUS "Cork: JSC engine enabled (${_jsc_lib})")
 else()
   add_library(cork_engine INTERFACE)
+  target_link_libraries(cork_engine INTERFACE cork_loop)
   message(STATUS "Cork: JSC engine disabled (host-shell only)")
 endif()
 
