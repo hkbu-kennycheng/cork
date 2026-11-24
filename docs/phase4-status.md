@@ -10,15 +10,24 @@ Node-compatible JavaScriptCore runtime, x32 ABI) via the node-compat harness
 
 ## Wave pass rates (baseline-parallel.txt, 4260 tracked tests)
 
-| Wave | Scope | PASS | Notes |
-|------|-------|------|-------|
-| wave1-primitives | assert/buffer/error/util/json/... | 20/44 (45.5%) | assert port landed (59afd37); 18 skip, 0 timeout |
-| wave2-core-loop | next-tick/timers/process/events | 114/190 (60.0%) | was 95; +25 process-API fixes (537e7a9) |
-| wave3-modules-fs | module/require/fs/path/stream | 129/584 (23.8%) | was 92 → 111 → 129 this session |
-| wave4-net-crypto-wpt | net/http/https/dns/crypto/tls/WPT | 159/473 (34.5%) | was 86 http-only; 254 unblocked by js_exit fix |
-| wave5-napi | node-api/js-native-api | — | not started |
+Verified full-wave runs on HEAD binary, 2026-11-24 (jobs 8, --no-strict):
 
-Baseline totals: 1281 PASS / 2283 FAIL / 132 TIMEOUT / 564 SKIP.
+| Wave | Scope | PASS/total | Executed | Notes |
+|------|-------|-----------|----------|-------|
+| wave1-primitives | assert/buffer/error/util/json/... | 20/44 (45.5%) | 35 (9 skip) | assert port landed (59afd37); 0 regressions |
+| wave2-core-loop | next-tick/timers/process/events | 114/190 (60.0%) | 172 (18 skip) | was 95; +25 process-API fixes (537e7a9); 0 regressions |
+| wave3-modules-fs | module/require/fs/path/stream | 145/606 (23.9%) | 562 (44 skip) | +16 vs docs' 129 (url/querystring/wave-pattern fixes); 0 regressions |
+| wave4-net-crypto-wpt | net/http/https/dns/crypto/tls/WPT | 724/1137 (63.7%) | 1070 (67 skip) | +565 vs docs' 159/473 (js_exit + http + net teardown + WPT scope growth); 0 regressions |
+| wave5-napi | node-api/js-native-api | — | — | not started |
+
+Wave pass rate on executed: wave1 57.1% (20/35), wave2 66.3% (114/172),
+wave3 25.8% (145/562), wave4 67.7% (724/1070).
+
+Baseline totals: 1279 PASS / 2285 FAIL / 132 TIMEOUT / 564 SKIP.
+All waves verified 0 regressions vs baseline (2 stale PASS entries corrected
+2026-11-24: test-assert.js needs assert/strict; test-net-child-process-connect-reset
+needs process.send/IPC — both fail identically on the pre-Phase-4 binary, whose
+silent uncaught-exception swallowing made them PASS).
 
 ## Fixes landed this session (main)
 
@@ -99,6 +108,14 @@ Baseline totals: 1281 PASS / 2283 FAIL / 132 TIMEOUT / 564 SKIP.
     regressions.
   - test-timers-user-call regression fixed in integration: runGuarded uses
     Reflect.apply so user-patched .call/.apply on callbacks don't throw.
+- Full-wave verification (waves 1-4, 2026-11-24, HEAD binary): 0 regressions
+  across all waves. Wave4 jumped 159→724 PASS (scope grew to 1137 tests as
+  WPT/dns/https entries entered the wave; js_exit + http + net teardown +
+  process-API fixes lifted the pass count). Wave3 129→145. 2 more stale
+  baseline PASS->FAIL corrections (test-assert.js,
+  test-net-child-process-connect-reset.js — the latter is the IPC/process.send
+  gap: the child calls process.send, unimplemented; the old binary silently
+  swallowed the uncaught exception → stale PASS).
 
 ## Key facts for future sessions
 
@@ -114,9 +131,14 @@ Baseline totals: 1281 PASS / 2283 FAIL / 132 TIMEOUT / 564 SKIP.
   parity). They are NOT regressions from the url port (verified on /tmp/cork-baseline).
 - The URL agent's errors.js dropped `ERR_INVALID_URL`/`ERR_INVALID_FILE_URL_HOST`
   from `codes` (lib/internal/fetch.js needs both) — preserved in main's port.
-- 3 /tmp worktrees to clean up after integration: /tmp/cork-http2, /tmp/cork-url
-  (git worktree remove --force; delete branches agent/http2-parity, agent/url-modules).
-- /tmp/cork-baseline: saved pre-url-port binary for regression adjudication.
+- Worktree cleanup (2026-11-24, DONE): /tmp/cork-assert, /tmp/cork-process,
+  /tmp/cork-url removed; branches agent/assert-parity, agent/process-apis,
+  agent/url-modules deleted (all content verified integrated into main).
+  /tmp/cork-http2 KEPT as the rejected-HTTP-port cherry-pick reference.
+- /tmp/cork-baseline: saved pre-Phase-4 binary for regression adjudication.
+  Its uncaught-exception handling silently swallowed throws (exit 0) — tests
+  that throw uncaught pass on it; current binary exits 1 on uncaught, so
+  such baseline PASS entries are stale. Use it for adjudication, not parity.
 
 ## Build/test commands (x32 container-only)
 
