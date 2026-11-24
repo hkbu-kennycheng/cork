@@ -78,6 +78,11 @@ void EventLoop::ClearImmediate(uint64_t id) {
       std::remove_if(immediates_.begin(), immediates_.end(),
                      [id](const ImmediateEntry& e) { return e.id == id; }),
       immediates_.end());
+  for (auto& entry : current_turn_) {
+    if (entry.id == id) {
+      entry.cb = nullptr;
+    }
+  }
 }
 
 void EventLoop::RunCheckpoint() {
@@ -107,6 +112,28 @@ void EventLoop::OnKickTimer(uv_timer_t* handle) {
   }
 }
 
+void EventLoop::DrainImmediateTurn() {
+  if (immediates_.empty()) return;
+  current_turn_.clear();
+  current_turn_.swap(immediates_);
+  defer_checkpoint_once_ = false;
+  bool deferred = false;
+  for (size_t i = 0; i < current_turn_.size(); ++i) {
+    Callback cb = std::move(current_turn_[i].cb);
+    if (!cb) continue;
+    cb();
+    if (defer_checkpoint_once_) {
+      defer_checkpoint_once_ = false;
+      deferred = true;
+    } else if (!deferred) {
+      // After each immediate, drain nextTick + microtasks (Node semantics).
+      RunCheckpoint();
+    }
+  }
+  current_turn_.clear();
+  if (deferred) RunCheckpoint();
+}
+
 void EventLoop::OnCheck(uv_check_t* handle) {
   auto* self = static_cast<EventLoop*>(handle->data);
   // The check handle normally does not run: Run() disarms it before each
@@ -117,15 +144,9 @@ void EventLoop::OnCheck(uv_check_t* handle) {
   // (a setImmediate enqueued from an I/O callback runs in the check phase
   // of the SAME iteration). Timers are drained from Run()'s tick hook
   // before this fallback's caller continues; we only handle immediates.
-  size_t guard = 0;
-  while (!self->immediates_.empty() && guard++ < 1000000) {
-    ImmediateEntry entry = std::move(self->immediates_.front());
-    self->immediates_.erase(self->immediates_.begin());
-    if (entry.cb) entry.cb();
-    self->RunCheckpoint();
-  }
   uv_check_stop(handle);
   self->check_armed_ = false;
+  self->DrainImmediateTurn();
 }
 
 int EventLoop::Run() {
@@ -239,22 +260,11 @@ int EventLoop::Run() {
     // NOTE: uv_run's own check phase (OnCheck) also drains this queue;
     // with the check handle disarmed before uv_run, OnCheck does not run,
     // so this loop is the only drainer.
-    size_t guard = 0;
-    while (!immediates_.empty() && guard++ < 1000000) {
-      if (check_armed_) {
-        uv_check_stop(&check_handle_);
-        check_armed_ = false;
-      }
-      ImmediateEntry entry = std::move(immediates_.front());
-      immediates_.erase(immediates_.begin());
-      if (entry.cb) entry.cb();
-      // After each immediate, drain nextTick + microtasks (Node
-      // semantics). Timers are NOT drained per-immediate: a timer that
-      // becomes due while an immediate runs fires in the NEXT iteration's
-      // timers phase, before that iteration's immediates — matching Node's
-      // per-iteration phase order.
-      RunCheckpoint();
+    if (check_armed_) {
+      uv_check_stop(&check_handle_);
+      check_armed_ = false;
     }
+    DrainImmediateTurn();
     RunCheckpoint();
 
     // Liveness is re-checked after every checkpoint: a nextTick/microtask
@@ -277,7 +287,6 @@ int EventLoop::Run() {
     if (exit_requested_) {
       exit_emitted_ = true;
       if (callbacks_.exit) callbacks_.exit();
-      RunCheckpoint();
       break;
     }
 
@@ -321,7 +330,6 @@ int EventLoop::Run() {
       if (!exit_emitted_) {
         exit_emitted_ = true;
         if (callbacks_.exit) callbacks_.exit();
-        RunCheckpoint();
       }
       break;
     }

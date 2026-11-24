@@ -11,10 +11,17 @@
 #include <openssl/crypto.h>  // OPENSSL_VERSION_STR for process.versions.openssl
 
 #include <JavaScriptCore/CallFrame.h>
+#include <JavaScriptCore/CodeBlock.h>
+#include <JavaScriptCore/JSDateMath.h>
 #include <JavaScriptCore/JSGlobalObject.h>
 #include <JavaScriptCore/JSGlobalObjectInlines.h>
 #include <JavaScriptCore/JSObject.h>
+#include <JavaScriptCore/ScriptExecutable.h>
+#include <JavaScriptCore/SourceCode.h>
+#include <JavaScriptCore/SourceProvider.h>
+#include <JavaScriptCore/StackVisitor.h>
 #include <JavaScriptCore/VM.h>
+#include <wtf/TimeZone.h>
 
 #include <ctime>
 #include <pwd.h>
@@ -132,11 +139,21 @@ EncodedJSValue js_setEnv(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string key = ToUtf8(global, frame->argument(0));
   std::string value = ToUtf8(global, frame->argument(1));
   setenv(key.c_str(), value.c_str(), 1);
+  if (key == "TZ") {
+    tzset();
+    WTF::timeZoneDidChange();
+    global->vm().dateCache.clearForTimeZoneChange();
+  }
   return JSValue::encode(jsUndefined());
 }
 EncodedJSValue js_deleteEnv(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string key = ToUtf8(global, frame->argument(0));
   unsetenv(key.c_str());
+  if (key == "TZ") {
+    tzset();
+    WTF::timeZoneDidChange();
+    global->vm().dateCache.clearForTimeZoneChange();
+  }
   return JSValue::encode(jsUndefined());
 }
 EncodedJSValue js_cwd(JSGlobalObject* global, JSC::CallFrame*) {
@@ -145,9 +162,24 @@ EncodedJSValue js_cwd(JSGlobalObject* global, JSC::CallFrame*) {
   return JSValue::encode(NewString(global->vm(), buf));
 }
 EncodedJSValue js_chdir(JSGlobalObject* global, JSC::CallFrame* frame) {
+  char old_buf[4096];
+  std::string old_cwd = getcwd(old_buf, sizeof(old_buf)) ? old_buf : "";
   std::string dir = ToUtf8(global, frame->argument(0));
   if (chdir(dir.c_str()) != 0) {
-    Throw(global, NewSystemError(global, -ENOENT, "chdir", dir));
+    int err_no = uv_translate_sys_error(errno);
+    VM& vm = global->vm();
+    const char* code = uv_err_name(err_no);
+    std::string msg = std::string(code) + ": " + uv_strerror(err_no) +
+                      ", chdir '" + old_cwd + "' -> '" + dir + "'";
+    JSC::JSObject* e = JSC::createError(
+        global,
+        WTF::String::fromUTF8(std::span<const char>(msg.data(), msg.size())));
+    SetProperty(global, e, "code", NewString(vm, code));
+    SetProperty(global, e, "errno", NewNumber(vm, err_no));
+    SetProperty(global, e, "syscall", NewString(vm, "chdir"));
+    SetProperty(global, e, "path", NewString(vm, old_cwd));
+    SetProperty(global, e, "dest", NewString(vm, dir));
+    Throw(global, e);
   }
   return JSValue::encode(jsUndefined());
 }
@@ -175,6 +207,7 @@ EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
   JSC::VM& vm = global->vm();
   JSC::JSValue process =
       global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+  int final_code = code;
   if (JSC::JSObject* proc = dynamicDowncast<JSC::JSObject>(process)) {
     JSC::JSValue emit =
         proc->get(global, JSC::Identifier::fromString(vm, "emit"_s));
@@ -185,14 +218,20 @@ EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
       argv.append(NewString(vm, "exit"));
       argv.append(JSC::jsNumber(code));
       JSC::call(global, emit, cd, process, JSC::ArgList(argv));
-      if (scope.exception()) scope.tryClearException();
+      if (scope.exception()) (void)scope.tryClearException();
+    }
+    auto scope2 = DECLARE_THROW_SCOPE(vm);
+    JSC::JSValue ec = proc->get(
+        global, JSC::Identifier::fromString(vm, "exitCode"_s));
+    JSC::JSValue expl = proc->get(
+        global, JSC::Identifier::fromString(vm, "_exitCodeExplicit"_s));
+    if (scope2.exception()) (void)scope2.tryClearException();
+    if (expl.toBoolean(global) && ec.isNumber()) {
+      final_code = static_cast<int>(ec.toNumber(global));
     }
   }
 
-  // Flush stdout/stderr before terminating. Cork's stdout/stderr are
-  // synchronous write(2) (no uv stream handles), so JS writes are already
-  // flushed at the syscall level; nothing to do here.
-  std::exit(code);
+  std::exit(final_code);
   return JSValue::encode(jsUndefined());  // unreachable
 }
 EncodedJSValue js_abort(JSGlobalObject* global, JSC::CallFrame*) {
@@ -293,6 +332,7 @@ EncodedJSValue js_uvErrName(JSGlobalObject* global, JSC::CallFrame* frame) {
 // the loop exits first.)
 void StdWrite(JSGlobalObject* global, JSC::CallFrame* frame, int fd) {
   std::string text = ToUtf8(global, frame->argument(0));
+  if (TryWriteWorkerStdio(fd, text.data(), text.size())) return;
   const char* p = text.data();
   size_t remaining = text.size();
   while (remaining > 0) {
@@ -754,6 +794,43 @@ EncodedJSValue js_requestTick(JSGlobalObject* global, JSC::CallFrame*) {
   return JSValue::encode(jsUndefined());
 }
 
+EncodedJSValue js_getErrorSourcePosition(JSGlobalObject* global,
+                                         JSC::CallFrame* frame) {
+  VM& vm = global->vm();
+  std::string out_source;
+  unsigned out_line = 0;
+  unsigned out_col = 0;
+  std::string out_url;
+  bool found = false;
+  JSC::StackVisitor::visit(
+      frame, vm, [&](JSC::StackVisitor& visitor) -> WTF::IterationStatus {
+        JSC::CodeBlock* cb = visitor->codeBlock();
+        if (!cb) return WTF::IterationStatus::Continue;
+        auto utf8_url = visitor->sourceURL().utf8();
+        std::string url(utf8_url.span().data(), utf8_url.span().size());
+        if (url == "<bootstrap>" || url.rfind("node:", 0) == 0) {
+          return WTF::IterationStatus::Continue;
+        }
+        JSC::LineColumn lc = visitor->computeLineAndColumn();
+        if (lc.line == 0) return WTF::IterationStatus::Continue;
+        WTF::StringView sv = cb->source().provider()->source();
+        auto src_utf8 = sv.utf8();
+        out_source.assign(src_utf8.span().data(), src_utf8.span().size());
+        out_line = lc.line;
+        out_col = lc.column;
+        out_url = std::move(url);
+        found = true;
+        return WTF::IterationStatus::Done;
+      });
+  if (!found) return JSValue::encode(jsUndefined());
+  JSObject* obj = dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
+  SetProperty(global, obj, "source", NewString(vm, out_source));
+  SetProperty(global, obj, "line", NewNumber(vm, static_cast<double>(out_line)));
+  SetProperty(global, obj, "column", NewNumber(vm, static_cast<double>(out_col)));
+  SetProperty(global, obj, "url", NewString(vm, out_url));
+  return JSValue::encode(obj);
+}
+
 EncodedJSValue ProvideProcess(JSC::JSGlobalObject* global, const std::string& name) {
   (void)name;
   VM& vm = global->vm();
@@ -819,6 +896,7 @@ EncodedJSValue ProvideProcess(JSC::JSGlobalObject* global, const std::string& na
   add("getLoadAverage", js_getLoadAverage);
   add("registerActiveResource", js_registerActiveResource);
   add("unregisterActiveResource", js_unregisterActiveResource);
+  add("getErrorSourcePosition", js_getErrorSourcePosition);
 
   // versions object (spread into process.versions by lib/process.js)
   JSObject* versions = dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
@@ -843,6 +921,7 @@ const BindingRegistrar kProcessRegistrar("process", ProvideProcess);
 // Synchronous write(2) to fd 2: fatal-exception printing; safe post-loop.
 void StderrWrite(const std::string& text) {
   if (text.empty()) return;
+  if (TryWriteWorkerStdio(2, text.data(), text.size())) return;
   const char* p = text.data();
   size_t remaining = text.size();
   while (remaining > 0) {

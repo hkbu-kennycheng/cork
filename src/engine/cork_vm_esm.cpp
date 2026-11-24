@@ -43,7 +43,9 @@ bool CorkVM::EsmFetch(const std::string& url, std::string* source,
   try {
     loader::ResolveResult result;
     result.url = url;
-    result.format = res->detect_format_for_url(url);
+    result.format = (url.rfind("node:", 0) == 0)
+                        ? loader::ModuleFormat::kBuiltins
+                        : res->detect_format_for_url(url);
     loader::EsmSource fetched = esm->core().Fetch(result);
     *source = std::move(fetched.source);
     return true;

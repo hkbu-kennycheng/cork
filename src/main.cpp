@@ -17,6 +17,7 @@
 // the real cork binary even when invoked through a symlink.
 
 #include <cerrno>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -24,6 +25,7 @@
 #include <vector>
 
 #include <unistd.h>
+#include <uv.h>
 
 #include "loop/event_loop.hpp"
 
@@ -57,6 +59,8 @@ void PrintUsage(const char* argv0) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::signal(SIGPIPE, SIG_IGN);
+  argv = uv_setup_args(argc, argv);
   (void)PrintUsage;  // referenced below when CORK_ENABLE_JSC is on
 #if !CORK_ENABLE_JSC
   // Phase 2 without JSC: print a banner and exit successfully so the binary
@@ -74,11 +78,13 @@ int main(int argc, char** argv) {
 
   bool expose_gc = false;
   bool eval_mode = false;
+  bool print_eval = false;
+  std::string input_type;
   std::string eval_code;
   std::vector<std::string> preload_modules;
   std::string script;
   std::vector<std::string> script_args;
-  // Network-flag tokens forwarded verbatim to process.execArgv.
+  // Runtime flags forwarded verbatim to process.execArgv.
   std::vector<std::string> net_flags;
 
   int i = 1;
@@ -88,13 +94,46 @@ int main(int argc, char** argv) {
       ++i;
       break;
     }
-    if (arg == "-e" || arg == "--eval") {
+    if (arg == "-e" || arg == "--eval" || arg == "-p" || arg == "--print" ||
+        arg == "-pe" || arg == "-ep") {
       if (i + 1 >= argc) {
-        std::fprintf(stderr, "error: %s requires an argument\n", arg.c_str());
-        return 1;
+        std::fprintf(stderr, "%s: %s requires an argument\n", argv[0], arg.c_str());
+        return 9;
       }
       eval_mode = true;
+      if (arg == "-p" || arg == "--print" || arg == "-pe" || arg == "-ep") {
+        print_eval = true;
+      }
+      if ((arg == "-e" || arg == "--eval") && std::string(argv[i + 1]) == "-p") {
+        std::fprintf(stderr, "%s: %s requires an argument\n", argv[0], arg.c_str());
+        return 9;
+      }
       eval_code = argv[++i];
+      continue;
+    }
+    if (arg.rfind("--eval=", 0) == 0) {
+      eval_mode = true;
+      eval_code = arg.substr(7);
+      continue;
+    }
+    if (arg == "--input-type" || arg.rfind("--input-type=", 0) == 0) {
+      std::string val;
+      if (arg == "--input-type") {
+        if (i + 1 >= argc) {
+          std::fprintf(stderr, "error: --input-type requires an argument\n");
+          return 9;
+        }
+        val = argv[++i];
+      } else {
+        val = arg.substr(13);
+      }
+      if (val != "commonjs" && val != "module") {
+        std::fprintf(stderr, "--input-type must be \"commonjs\" or \"module\" (got %s)\n",
+                     val.c_str());
+        return 1;
+      }
+      input_type = val;
+      net_flags.emplace_back("--input-type=" + val);
       continue;
     }
     if (arg == "--expose-gc") {
@@ -111,13 +150,17 @@ int main(int argc, char** argv) {
     }
     // Node's network family-autoselection flags (consumed here, surfaced to
     // JS through process.execArgv; lib/net.js reads them at module load).
-    if (arg == "--no-network-family-autoselection") {
-      net_flags.emplace_back(arg);
-      continue;
-    }
-    // Node's --no-warnings suppresses warning printing; lib/process.js reads
-    // it from process.execArgv (the 'warning' event still fires).
-    if (arg == "--no-warnings" || arg == "--no-deprecation") {
+    if (arg == "--no-network-family-autoselection" ||
+        arg == "--no-warnings" || arg == "--no-deprecation" ||
+        arg == "--pending-deprecation" || arg == "--throw-deprecation" ||
+        arg == "--trace-warnings" || arg == "--trace-deprecation" ||
+        arg == "--enable-source-maps" || arg == "--use-strict" ||
+        arg == "--abort-on-uncaught-exception" ||
+        arg.rfind("--redirect-warnings=", 0) == 0 ||
+        arg.rfind("--title=", 0) == 0) {
+      if (arg.rfind("--title=", 0) == 0) {
+        uv_set_process_title(arg.substr(8).c_str());
+      }
       net_flags.emplace_back(arg);
       continue;
     }
@@ -161,7 +204,7 @@ int main(int argc, char** argv) {
   // Node reports argv[1] as '-e' (verified against Node v24).
   std::vector<std::string> proc_argv;
   proc_argv.push_back(exec);
-  proc_argv.push_back(eval_mode ? std::string("-e") : script);
+  proc_argv.push_back(eval_mode ? std::string(print_eval ? "-p" : "-e") : script);
   for (const auto& a : script_args) proc_argv.push_back(a);
 
   std::vector<std::string> exec_argv;
@@ -186,12 +229,22 @@ int main(int argc, char** argv) {
     return vm.RequestedExitCode() >= 0 ? vm.RequestedExitCode() : 1;
   }
 
+  bool ok = true;
   if (eval_mode) {
-    // Node's `node -e` runs the source as a CommonJS module (require,
-    // module, __filename, __dirname bound).
-    vm.EvalModule(eval_code, "[eval]");
+    if (input_type == "module") {
+      ok = vm.EvalEsm(eval_code, "[eval]");
+    } else if (print_eval) {
+      ok = vm.EvalPrint(eval_code, "[eval]");
+    } else {
+      // Node's `node -e` runs the source as a CommonJS module.
+      ok = vm.EvalModule(eval_code, "[eval]");
+    }
   } else {
-    vm.RunMain(script);
+    ok = vm.RunMain(script);
+  }
+  if (!ok) {
+    const int code = vm.RequestedExitCode();
+    return code > 0 ? code : 1;
   }
 
   return vm.Run();

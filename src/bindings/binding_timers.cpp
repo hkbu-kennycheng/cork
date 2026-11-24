@@ -51,6 +51,7 @@ struct Timer {
   bool active = true;
   int64_t id = 0;
   bool due = false;  // set by the uv callback; cleared by DrainTimers
+  bool refreshed_in_cb = false;
   uint64_t deadline_ms = 0;  // uv_now() ms when the timer was started + delay
 };
 
@@ -152,19 +153,9 @@ void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
       argv.append(t->callback_and_args[i].get());
     JSC::JSValue callback = t->callback_and_args[0].get();
 
-    if (!t->repeat) {
-      // One-shot: disarm and schedule uv_close BEFORE invoking the JS callback
-      // so a re-entrant clearTimeout(id) inside the callback is a no-op.
-      t->due = false;
-      t->active = false;
-      uv_close(reinterpret_cast<uv_handle_t*>(&t->handle), [](uv_handle_t* h) {
-        delete static_cast<Timer*>(h->data);
-      });
-      g_timers.erase(it);
-    } else {
-      // Repeating: clear due so the next uv interval tick fires it again.
-      t->due = false;
-    }
+    const int64_t tid = t->id;
+    t->due = false;
+    t->refreshed_in_cb = false;
 
     JSC::ThrowScope scope = JSC::ThrowScope(vm);
     JSC::CallData call_data = JSC::getCallData(callback);
@@ -172,7 +163,18 @@ void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
       JSC::ArgList args(argv);
       JSC::call(global, callback, call_data, JSC::jsUndefined(), args);
     }
-    if (scope.exception()) scope.tryClearException();
+    if (scope.exception()) (void)scope.tryClearException();
+
+    auto it2 = g_timers.find(tid);
+    if (it2 != g_timers.end()) {
+      Timer* cur = it2->second;
+      if (!cur->repeat && !cur->refreshed_in_cb && cur->active) {
+        cur->active = false;
+        uv_close(reinterpret_cast<uv_handle_t*>(&cur->handle),
+                 [](uv_handle_t* h) { delete static_cast<Timer*>(h->data); });
+        g_timers.erase(it2);
+      }
+    }
   }
 }
 
@@ -350,7 +352,19 @@ EncodedJSValue js_unrefTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
 EncodedJSValue js_refreshTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
   double id_q = frame->argument(0).toNumber(global);
   auto it = g_timers.find(static_cast<int64_t>(id_q));
-  if (it != g_timers.end()) uv_timer_again(&it->second->handle);
+  if (it != g_timers.end()) {
+    Timer* t = it->second;
+    double ms = frame->argumentCount() > 1 && frame->argument(1).isNumber()
+                    ? frame->argument(1).toNumber(global)
+                    : 1.0;
+    if (ms < 1) ms = 1;
+    t->due = false;
+    t->active = true;
+    t->refreshed_in_cb = true;
+    t->deadline_ms = uv_now(t->handle.loop) + static_cast<uint64_t>(ms);
+    uv_timer_start(&t->handle, UvTimerCb, static_cast<uint64_t>(ms),
+                   t->repeat ? static_cast<uint64_t>(ms) : 0);
+  }
   return JSValue::encode(jsUndefined());
 }
 
@@ -381,6 +395,16 @@ EncodedJSValue js_queueMicrotask(JSGlobalObject* global,
   return JSValue::encode(jsUndefined());
 }
 
+EncodedJSValue js_deferImmediateCheckpoint(JSGlobalObject* global,
+                                           JSC::CallFrame*) {
+  (void)global;
+  if (EventLoop* loop =
+          static_cast<EventLoop*>(uv_loop_get_data(event_loop()))) {
+    loop->DeferCheckpointOnce();
+  }
+  return JSValue::encode(jsUndefined());
+}
+
 EncodedJSValue ProvideTimers(JSC::JSGlobalObject* global,
                               const std::string& name) {
   (void)name;
@@ -404,6 +428,7 @@ EncodedJSValue ProvideTimers(JSC::JSGlobalObject* global,
   add("refTimer", js_refTimer);
   add("unrefTimer", js_unrefTimer);
   add("refreshTimer", js_refreshTimer);
+  add("deferImmediateCheckpoint", js_deferImmediateCheckpoint);
   add("activeCount", js_activeCount);
   add("queueMicrotask", js_queueMicrotask);
 

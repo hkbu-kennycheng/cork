@@ -68,6 +68,10 @@ void RequestLoopExit(int code);
 bool IsMainThread();
 void SetIsMainThread(bool is_main);
 
+using WorkerStdioSink = bool (*)(void* user, int fd, const char* data, size_t len);
+void SetWorkerStdioSink(WorkerStdioSink sink, void* user);
+bool TryWriteWorkerStdio(int fd, const char* data, size_t len);
+
 // ---------------------------------------------------------------------------
 // JSC helper utilities (JSC-guarded). Modern WebKit signatures:
 // JSC::JSGlobalObject* + JSC::CallFrame* (JSC::ExecState was removed).

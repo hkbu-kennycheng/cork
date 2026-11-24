@@ -854,6 +854,7 @@ class ResolverCore {
   }
 
   ModuleFormat detect_format(const std::string& url, std::string_view referrer) {
+    if (starts_with(to_lower_ascii(url), "node:")) return ModuleFormat::kBuiltins;
     std::string path;
     try {
       path = file_url_to_path(url);

@@ -965,7 +965,7 @@ JSC::JSValue CjsLoader::LoadJson(JSC::JSGlobalObject* global,
                       ToWtfStr(source.filename)),
       JSC::JSValue(), ex);
   if (ex) {
-    JSC::throwException(global, scope, ex->value());
+    scope.throwException(global, ex.get());
     return JSC::jsUndefined();
   }
   return value;
@@ -1011,7 +1011,7 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
   WTF::NakedPtr<JSC::Exception> ex;
   JSC::JSValue fn_value = JSC::evaluate(global, code, JSC::JSValue(), ex);
   if (ex) {
-    JSC::throwException(global, scope, ex->value());
+    scope.throwException(global, ex.get());
     return JSC::jsUndefined();
   }
   JSC::CallData call_data = JSC::getCallData(fn_value);
@@ -1046,7 +1046,7 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
   argv.append(JSC::jsString(vm, ToWtfStr(filename)));
   argv.append(JSC::jsString(vm, ToWtfStr(path_dirname(filename))));
   JSC::ArgList args(argv);
-  JSC::call(global, fn_value, call_data, JSC::jsUndefined(), args);
+  JSC::call(global, fn_value, call_data, exports, args);
   if (scope.exception()) return JSC::jsUndefined();
 
   // Module evaluation is one "turn" of the Node event loop: drain the

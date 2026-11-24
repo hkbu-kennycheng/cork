@@ -62,6 +62,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+extern char** environ;
+
 namespace cork {
 namespace bindings {
 namespace {
@@ -108,9 +110,9 @@ std::vector<std::string> ToStringArray(JSGlobalObject* global, JSValue value) {
   return out;
 }
 
-// Normalized stdio slot: 0=pipe 1=inherit 2=ignore 3=fd:<n>
+// Normalized stdio slot: 0=pipe 1=inherit 2=ignore 3=fd:<n> 4=ipc
 struct StdioSlot {
-  int kind = 0;  // 0 pipe, 1 inherit, 2 ignore, 3 fd
+  int kind = 0;  // 0 pipe, 1 inherit, 2 ignore, 3 fd, 4 ipc
   int fd = -1;
 };
 
@@ -123,6 +125,7 @@ StdioSlot ParseStdioSlot(JSGlobalObject* global, JSValue v) {
     std::string m = ToUtf8(global, v);
     if (m == "inherit") s.kind = 1;
     else if (m == "ignore") s.kind = 2;
+    else if (m == "ipc") s.kind = 4;
     else if (m.rfind("fd:", 0) == 0) { s.kind = 3; s.fd = std::atoi(m.c_str() + 3); }
     else s.kind = 0;
   }
@@ -144,9 +147,26 @@ void ParseStdio(JSGlobalObject* global, JSObject* opts, StdioSlot out[3]) {
   }
 }
 
+void ParseStdioList(JSGlobalObject* global, JSObject* opts,
+                    std::vector<StdioSlot>* out) {
+  out->assign(3, StdioSlot{0, -1});
+  JSValue v = opts->get(global, Identifier::fromString(global->vm(), "stdio"_s));
+  if (v.isString() || v.isNumber()) {
+    StdioSlot s = ParseStdioSlot(global, v);
+    (*out)[0] = (*out)[1] = (*out)[2] = s;
+  } else if (v.isObject()) {
+    JSObject* arr = dynamicDowncast<JSObject>(v);
+    if (arr) {
+      uint32_t len = arr->getArrayLength();
+      if (len > 64) len = 64;
+      if (len > 3) out->resize(len, StdioSlot{2, -1});
+      for (uint32_t i = 0; i < len; ++i)
+        (*out)[i] = ParseStdioSlot(global, arr->getIndex(global, i));
+    }
+  }
+}
+
 std::vector<std::string> ToStringArray(JSGlobalObject* global, JSValue value);
-void env_storage_from(JSGlobalObject* global, JSObject* opts,
-                      std::vector<std::string>& out);
 
 // Returns true when the absolute deadline (uv_hrtime-based) has passed.
 inline bool DeadlinePassed(int64_t deadline_ns) {
@@ -237,9 +257,46 @@ int ReadInto(int fd, std::string& sink, size_t max_buffer, bool& overflow) {
   return -1;
 }
 
+void ExecWithEnvp(const char* file, char* const argv[], char* const envp[],
+                  const std::vector<std::string>& env) {
+  if (!file || file[0] == '\0') {
+    errno = ENOENT;
+    return;
+  }
+  if (std::strchr(file, '/') != nullptr) {
+    execve(file, argv, envp);
+    return;
+  }
+  bool has_path = false;
+  std::string path_val;
+  for (const auto& entry : env) {
+    if (entry.rfind("PATH=", 0) == 0) {
+      has_path = true;
+      path_val = entry.substr(5);
+      break;
+    }
+  }
+  if (!has_path) path_val = "/bin:/usr/bin";
+  int last_err = ENOENT;
+  size_t start = 0;
+  while (start <= path_val.size()) {
+    size_t colon = path_val.find(':', start);
+    if (colon == std::string::npos) colon = path_val.size();
+    std::string dir = path_val.substr(start, colon - start);
+    std::string full = (dir.empty() ? "." : dir) + "/" + file;
+    execve(full.c_str(), argv, envp);
+    if (errno == EACCES) last_err = EACCES;
+    else if (errno != ENOENT && errno != ENOTDIR) return;
+    if (colon == path_val.size()) break;
+    start = colon + 1;
+  }
+  errno = last_err;
+}
+
 SyncResult DoSpawnSync(const std::string& file,
                        const std::vector<std::string>& args,
                        const std::vector<std::string>& env,
+                       bool inherit_env,
                        const std::string& cwd, const std::string& input,
                        const StdioSlot stdio[3], int64_t timeout_ms,
                        size_t max_buffer, int kill_signal, int64_t uid,
@@ -347,7 +404,7 @@ SyncResult DoSpawnSync(const std::string& file,
 
     std::vector<std::string> env_storage;
     std::vector<char*> envp;
-    if (!env.empty()) {
+    if (!inherit_env) {
       env_storage = env;
       envp.reserve(env_storage.size() + 1);
       for (auto& s : env_storage) envp.push_back(const_cast<char*>(s.c_str()));
@@ -355,13 +412,11 @@ SyncResult DoSpawnSync(const std::string& file,
     }
 
     int exec_err = 0;
-    if (!env.empty()) {
-      execv(argv[0], argv.data());
-      exec_err = errno;
-      execve(argv[0], argv.data(), envp.data());
+    if (!inherit_env) {
+      ExecWithEnvp(argv[0], argv.data(), envp.data(), env_storage);
       exec_err = errno;
     } else {
-      execv(argv[0], argv.data());
+      execvp(argv[0], argv.data());
       exec_err = errno;
     }
     write(status_pipe[1], &exec_err, sizeof(exec_err));
@@ -484,6 +539,7 @@ EncodedJSValue js_spawnSync(JSGlobalObject* global, JSC::CallFrame* frame) {
 
   std::string cwd, input;
   std::vector<std::string> env;
+  bool inherit_env = true;
   int64_t timeout_ms = 0;
   int64_t max_buffer = 1024 * 1024;
   int kill_signal = SIGTERM;
@@ -493,7 +549,11 @@ EncodedJSValue js_spawnSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (opts) {
     cwd = OptString(global, opts, "cwd");
     input = OptString(global, opts, "input");
-    env = ToStringArray(global, opts->get(global, Identifier::fromString(vm, "env"_s)));
+    JSValue env_val = opts->get(global, Identifier::fromString(vm, "env"_s));
+    if (!env_val.isUndefined() && !env_val.isNull()) {
+      inherit_env = false;
+      env = ToStringArray(global, env_val);
+    }
     timeout_ms = OptInt(global, opts, "timeout", 0);
     max_buffer = OptInt(global, opts, "maxBuffer", 1024 * 1024);
     kill_signal = SignalNumber(OptString(global, opts, "killSignal"));
@@ -502,7 +562,7 @@ EncodedJSValue js_spawnSync(JSGlobalObject* global, JSC::CallFrame* frame) {
     ParseStdio(global, opts, stdio);
   }
 
-  SyncResult r = DoSpawnSync(file, args, env, cwd, input, stdio, timeout_ms,
+  SyncResult r = DoSpawnSync(file, args, env, inherit_env, cwd, input, stdio, timeout_ms,
                              static_cast<size_t>(max_buffer), kill_signal, uid,
                              gid);
 
@@ -587,10 +647,13 @@ struct AsyncChild {
   uv_pipe_t pipes[3];
   uv_stream_t* io[3] = {nullptr, nullptr, nullptr};
   StreamSlot slots[3];
-  uv_write_t write_req[3];
+  uv_pipe_t ipc_pipe{};
+  uv_shutdown_t shutdown_req;
   std::vector<JSC::Strong<JSC::Unknown>> cb_exit;
   std::vector<JSC::Strong<JSC::Unknown>> cb_data;
+  std::vector<JSC::Strong<JSC::Unknown>> cb_ipc;
   std::string out[3];
+  std::string ipc_in_buf;
   std::vector<std::string> argv_storage;
   std::vector<std::string> env_storage;
   std::vector<char*> argv;
@@ -598,19 +661,72 @@ struct AsyncChild {
   int pid = -1;
   int exit_status = -1;
   int exit_signal = 0;
+  int ipc_idx = -1;
+  bool proc_open = false;
   bool exited = false;
   bool eof[3] = {true, true, true};
-  bool due = false;
+  bool ipc_open = false;
+  bool ipc_eof = true;
+  bool ipc_eof_emitted = false;
+  bool in_drain_list = false;
+  bool cleaned_up = false;
+  bool stdin_ended = false;
 };
 
-std::unordered_map<int, AsyncChild*> g_children;
-std::vector<AsyncChild*> g_drain_list;
+struct ChildWriteReq {
+  uv_write_t req;
+  char* buf;
+};
 
-void CheckDue(AsyncChild* c) {
-  if (c->exited && c->eof[0] && c->eof[1] && c->eof[2] && !c->due) {
-    c->due = true;
+struct ProcessIpcChannel {
+  int fd = -1;
+  uv_pipe_t pipe{};
+  bool open = false;
+  bool eof = false;
+  bool eof_emitted = false;
+  bool in_drain = false;
+  std::string in_buf;
+  JSC::Strong<JSC::Unknown> on_msg;
+  JSC::Strong<JSC::Unknown> on_close;
+};
+
+thread_local std::unordered_map<int, AsyncChild*> g_children;
+thread_local std::vector<AsyncChild*> g_drain_list;
+thread_local std::unordered_map<int, ProcessIpcChannel*> g_proc_ipcs;
+thread_local std::vector<ProcessIpcChannel*> g_proc_ipc_drain;
+
+void ScheduleDrain(AsyncChild* c) {
+  if (!c->in_drain_list) {
+    c->in_drain_list = true;
     g_drain_list.push_back(c);
   }
+}
+
+void ScheduleProcIpcDrain(ProcessIpcChannel* ch) {
+  if (!ch->in_drain) {
+    ch->in_drain = true;
+    g_proc_ipc_drain.push_back(ch);
+  }
+}
+
+void CheckDue(AsyncChild* c) {
+  if (c->exited && c->eof[0] && c->eof[1] && c->eof[2] && c->ipc_eof) {
+    ScheduleDrain(c);
+  }
+}
+
+void MaybeDeleteChild(AsyncChild* c) {
+  if (c->proc_open || c->ipc_open) return;
+  for (int i = 0; i < 3; ++i)
+    if (c->io[i]) return;
+  if (c->pid > 0) g_children.erase(c->pid);
+  delete c;
+}
+
+void MaybeDeleteProcIpc(ProcessIpcChannel* ch) {
+  if (ch->open || ch->in_drain || !ch->eof_emitted) return;
+  g_proc_ipcs.erase(ch->fd);
+  delete ch;
 }
 
 // uv callbacks — no JSC access (no VM/heap work).
@@ -622,12 +738,61 @@ void AllocCb(uv_handle_t* /*handle*/, size_t suggested, uv_buf_t* buf) {
 void OnRead(uv_stream_t* stream, ssize_t nread, const uv_buf_t* buf) {
   auto* slot = static_cast<StreamSlot*>(stream->data);
   AsyncChild* c = slot->child;
-  if (nread > 0) c->out[slot->index].append(buf->base, static_cast<size_t>(nread));
-  if (nread <= 0) {
+  if (nread > 0) {
+    c->out[slot->index].append(buf->base, static_cast<size_t>(nread));
+    ScheduleDrain(c);
+  } else if (nread < 0) {
     uv_read_stop(stream);
     c->eof[slot->index] = true;
     CheckDue(c);
   }
+  if (buf->base) delete[] buf->base;
+}
+
+void OnIpcClose(uv_handle_t* handle) {
+  auto* c = static_cast<AsyncChild*>(handle->data);
+  c->ipc_open = false;
+  MaybeDeleteChild(c);
+}
+
+void OnIpcRead(uv_stream_t* stream, ssize_t nread, const uv_buf_t* buf) {
+  auto* c = static_cast<AsyncChild*>(stream->data);
+  if (nread > 0) {
+    c->ipc_in_buf.append(buf->base, static_cast<size_t>(nread));
+    ScheduleDrain(c);
+  } else if (nread < 0) {
+    uv_read_stop(stream);
+    c->ipc_eof = true;
+    if (c->ipc_open &&
+        !uv_is_closing(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe))) {
+      uv_close(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe), OnIpcClose);
+    }
+    ScheduleDrain(c);
+  }
+  if (buf->base) delete[] buf->base;
+}
+
+void OnProcIpcClose(uv_handle_t* handle) {
+  auto* ch = static_cast<ProcessIpcChannel*>(handle->data);
+  ch->open = false;
+  MaybeDeleteProcIpc(ch);
+}
+
+void OnProcIpcRead(uv_stream_t* stream, ssize_t nread, const uv_buf_t* buf) {
+  auto* ch = static_cast<ProcessIpcChannel*>(stream->data);
+  if (nread > 0) {
+    ch->in_buf.append(buf->base, static_cast<size_t>(nread));
+    ScheduleProcIpcDrain(ch);
+  } else if (nread < 0) {
+    uv_read_stop(stream);
+    ch->eof = true;
+    if (ch->open &&
+        !uv_is_closing(reinterpret_cast<uv_handle_t*>(&ch->pipe))) {
+      uv_close(reinterpret_cast<uv_handle_t*>(&ch->pipe), OnProcIpcClose);
+    }
+    ScheduleProcIpcDrain(ch);
+  }
+  if (buf->base) delete[] buf->base;
 }
 
 void OnExit(uv_process_t* proc, int64_t exit_status, int term_signal) {
@@ -642,26 +807,36 @@ void OnStreamClose(uv_handle_t* handle) {
   auto* slot = static_cast<StreamSlot*>(handle->data);
   AsyncChild* c = slot->child;
   c->io[slot->index] = nullptr;
-  for (int i = 0; i < 3; ++i)
-    if (c->io[i]) return;
-  g_children.erase(c->pid);
-  delete c;
+  MaybeDeleteChild(c);
+}
+
+void OnProcClose(uv_handle_t* handle) {
+  auto* c = static_cast<AsyncChild*>(handle->data);
+  c->proc_open = false;
+  MaybeDeleteChild(c);
 }
 
 void CleanupAsyncChild(AsyncChild* c) {
-  bool closing = false;
+  if (c->cleaned_up) return;
+  c->cleaned_up = true;
+  if (c->pid > 0) {
+    g_children.erase(c->pid);
+    c->pid = -1;
+  }
   for (int i = 0; i < 3; ++i) {
-    if (c->io[i]) {
+    if (c->io[i] && !uv_is_closing(reinterpret_cast<uv_handle_t*>(c->io[i]))) {
       uv_close(reinterpret_cast<uv_handle_t*>(c->io[i]), OnStreamClose);
-      closing = true;
     }
   }
-  uv_close(reinterpret_cast<uv_handle_t*>(&c->proc),
-           closing ? nullptr : [](uv_handle_t* h) {
-             auto* c = static_cast<AsyncChild*>(h->data);
-             g_children.erase(c->pid);
-             delete c;
-           });
+  if (c->ipc_open &&
+      !uv_is_closing(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe))) {
+    uv_close(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe), OnIpcClose);
+  }
+  if (c->proc_open && !uv_is_closing(reinterpret_cast<uv_handle_t*>(&c->proc))) {
+    uv_close(reinterpret_cast<uv_handle_t*>(&c->proc), OnProcClose);
+  } else {
+    MaybeDeleteChild(c);
+  }
 }
 
 // DrainProcessesImpl: fires JS callbacks for due children. Caller holds the
@@ -671,7 +846,9 @@ void DrainProcessesImpl(JSGlobalObject* global) {
   std::vector<AsyncChild*> due;
   due.swap(g_drain_list);
   for (AsyncChild* c : due) {
-    // Data callbacks first (Node order: stdout/stderr data, then close/exit).
+    c->in_drain_list = false;
+    // Deliver buffered stdout/stderr chunks incrementally so streaming
+    // protocols work before child exit.
     if (!c->cb_data.empty()) {
       JSValue fn = c->cb_data[0].get();
       JSC::CallData cd = JSC::getCallData(fn);
@@ -689,20 +866,82 @@ void DrainProcessesImpl(JSGlobalObject* global) {
         }
       }
     }
-    if (!c->cb_exit.empty()) {
-      JSValue fn = c->cb_exit[0].get();
+    if (!c->cb_ipc.empty()) {
+      JSValue fn = c->cb_ipc[0].get();
       JSC::CallData cd = JSC::getCallData(fn);
       if (cd.type != JSC::CallData::Type::None) {
-        JSC::MarkedArgumentBuffer argv;
-        argv.append(NewNumber(vm, c->exit_status));
-        const char* sn = SignalName(c->exit_signal);
-        argv.append(sn ? NewString(vm, sn) : jsNull());
-        JSC::ThrowScope scope = JSC::ThrowScope(vm);
-        JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
-        if (scope.exception()) scope.tryClearException();
+        size_t pos;
+        while ((pos = c->ipc_in_buf.find('\n')) != std::string::npos) {
+          std::string line = c->ipc_in_buf.substr(0, pos);
+          c->ipc_in_buf.erase(0, pos + 1);
+          JSC::MarkedArgumentBuffer argv;
+          argv.append(NewString(vm, line));
+          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
+          if (scope.exception()) scope.tryClearException();
+        }
+        if (c->ipc_eof && !c->ipc_eof_emitted) {
+          c->ipc_eof_emitted = true;
+          JSC::MarkedArgumentBuffer argv;
+          argv.append(jsNull());
+          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
+          if (scope.exception()) scope.tryClearException();
+        }
       }
     }
-    CleanupAsyncChild(c);
+    if (c->exited && c->eof[0] && c->eof[1] && c->eof[2] && c->ipc_eof) {
+      if (!c->cb_exit.empty()) {
+        JSValue fn = c->cb_exit[0].get();
+        JSC::CallData cd = JSC::getCallData(fn);
+        if (cd.type != JSC::CallData::Type::None) {
+          JSC::MarkedArgumentBuffer argv;
+          argv.append(NewNumber(vm, c->exit_status));
+          const char* sn = SignalName(c->exit_signal);
+          argv.append(sn ? NewString(vm, sn) : jsNull());
+          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
+          if (scope.exception()) scope.tryClearException();
+        }
+      }
+      CleanupAsyncChild(c);
+    }
+  }
+
+  std::vector<ProcessIpcChannel*> ipc_due;
+  ipc_due.swap(g_proc_ipc_drain);
+  for (ProcessIpcChannel* ch : ipc_due) {
+    ch->in_drain = false;
+    if (ch->on_msg) {
+      JSValue fn = ch->on_msg.get();
+      JSC::CallData cd = JSC::getCallData(fn);
+      if (cd.type != JSC::CallData::Type::None) {
+        size_t pos;
+        while ((pos = ch->in_buf.find('\n')) != std::string::npos) {
+          std::string line = ch->in_buf.substr(0, pos);
+          ch->in_buf.erase(0, pos + 1);
+          JSC::MarkedArgumentBuffer argv;
+          argv.append(NewString(vm, line));
+          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
+          if (scope.exception()) scope.tryClearException();
+        }
+      }
+    }
+    if (ch->eof && !ch->eof_emitted) {
+      ch->eof_emitted = true;
+      if (ch->on_close) {
+        JSValue fn = ch->on_close.get();
+        JSC::CallData cd = JSC::getCallData(fn);
+        if (cd.type != JSC::CallData::Type::None) {
+          JSC::MarkedArgumentBuffer argv;
+          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
+          if (scope.exception()) scope.tryClearException();
+        }
+      }
+    }
+    MaybeDeleteProcIpc(ch);
   }
 }
 
@@ -713,6 +952,7 @@ EncodedJSValue js_spawn(JSGlobalObject* global, JSC::CallFrame* frame) {
   JSObject* opts = dynamicDowncast<JSObject>(frame->argument(2));
   JSValue cb_exit = frame->argument(3);
   JSValue cb_data = frame->argument(4);
+  JSValue cb_ipc = frame->argument(5);
 
   auto* c = new AsyncChild;
   c->proc.data = c;
@@ -722,6 +962,7 @@ EncodedJSValue js_spawn(JSGlobalObject* global, JSC::CallFrame* frame) {
   }
   if (cb_exit.isCallable()) c->cb_exit.emplace_back(vm, cb_exit);
   if (cb_data.isCallable()) c->cb_data.emplace_back(vm, cb_data);
+  if (cb_ipc.isCallable()) c->cb_ipc.emplace_back(vm, cb_ipc);
 
   c->argv_storage.push_back(file);
   for (auto& a : args) c->argv_storage.push_back(a);
@@ -730,33 +971,87 @@ EncodedJSValue js_spawn(JSGlobalObject* global, JSC::CallFrame* frame) {
 
   std::string cwd;
   bool detached = false;
-  StdioSlot stdio[3];
-  for (int i = 0; i < 3; ++i) stdio[i] = ParseStdioSlot(global, JSValue());
+  bool inherit_env = true;
+  std::vector<StdioSlot> stdio(3, StdioSlot{0, -1});
   if (opts) {
     cwd = OptString(global, opts, "cwd");
     detached = OptInt(global, opts, "detached", 0) != 0;
-    env_storage_from(global, opts, c->env_storage);
-    ParseStdio(global, opts, stdio);
+    JSValue env_val = opts->get(global, Identifier::fromString(vm, "env"_s));
+    if (!env_val.isUndefined() && !env_val.isNull()) {
+      inherit_env = false;
+      c->env_storage = ToStringArray(global, env_val);
+    }
+    ParseStdioList(global, opts, &stdio);
   }
-  for (auto& s : c->env_storage) c->envp.push_back(const_cast<char*>(s.c_str()));
-  c->envp.push_back(nullptr);
+  for (size_t i = 0; i < stdio.size(); ++i) {
+    if (stdio[i].kind == 4) {
+      c->ipc_idx = static_cast<int>(i);
+      break;
+    }
+  }
+  if (c->ipc_idx >= 0) {
+    if (inherit_env && environ) {
+      for (char** p = environ; *p; ++p) {
+        c->env_storage.emplace_back(*p);
+      }
+      inherit_env = false;
+    }
+    std::vector<std::string> filtered;
+    filtered.reserve(c->env_storage.size() + 2);
+    for (const auto& kv : c->env_storage) {
+      if (kv.rfind("NODE_CHANNEL_FD=", 0) == 0 ||
+          kv.rfind("NODE_CHANNEL_SERIALIZATION_MODE=", 0) == 0) {
+        continue;
+      }
+      filtered.push_back(kv);
+    }
+    filtered.push_back("NODE_CHANNEL_FD=" + std::to_string(c->ipc_idx));
+    filtered.push_back("NODE_CHANNEL_SERIALIZATION_MODE=json");
+    c->env_storage.swap(filtered);
+  }
+  if (!inherit_env) {
+    for (auto& s : c->env_storage) c->envp.push_back(const_cast<char*>(s.c_str()));
+    c->envp.push_back(nullptr);
+  }
 
   uv_process_options_t po{};
   po.exit_cb = OnExit;
   po.file = c->argv_storage[0].c_str();
   po.args = c->argv.data();
-  po.env = c->envp.empty() ? nullptr : c->envp.data();
+  po.env = inherit_env ? nullptr : c->envp.data();
   po.cwd = cwd.empty() ? nullptr : cwd.c_str();
   po.flags = detached ? UV_PROCESS_DETACHED : 0;
 
-  uv_stdio_container_t stdio_containers[3];
+  std::vector<uv_stdio_container_t> stdio_containers(stdio.size());
   int devnull = -1;
-  for (int i = 0; i < 3; ++i) {
+  for (size_t i = 0; i < stdio.size(); ++i) {
     uv_stdio_container_t& slot = stdio_containers[i];
+    if (static_cast<int>(i) == c->ipc_idx) {
+      uv_pipe_init(event_loop(), &c->ipc_pipe, 1);
+      c->ipc_pipe.data = c;
+      c->ipc_open = true;
+      c->ipc_eof = false;
+      slot.flags = static_cast<uv_stdio_flags>(
+          UV_CREATE_PIPE | UV_READABLE_PIPE | UV_WRITABLE_PIPE);
+      slot.data.stream = reinterpret_cast<uv_stream_t*>(&c->ipc_pipe);
+      continue;
+    }
+    if (i >= 3) {
+      if (stdio[i].kind == 1) {
+        slot.flags = UV_INHERIT_FD;
+        slot.data.fd = static_cast<int>(i);
+      } else if (stdio[i].kind == 3) {
+        slot.flags = UV_INHERIT_FD;
+        slot.data.fd = stdio[i].fd;
+      } else {
+        slot.flags = UV_IGNORE;
+      }
+      continue;
+    }
     switch (stdio[i].kind) {
       case 1:  // inherit: pass our own fd i
         slot.flags = UV_INHERIT_FD;
-        slot.data.fd = i;
+        slot.data.fd = static_cast<int>(i);
         break;
       case 2: {  // ignore: /dev/null
         if (devnull < 0) devnull = open("/dev/null", O_RDWR);
@@ -768,25 +1063,24 @@ EncodedJSValue js_spawn(JSGlobalObject* global, JSC::CallFrame* frame) {
         slot.flags = UV_INHERIT_FD;
         slot.data.fd = stdio[i].fd;
         break;
-      default: {  // pipe: parent-write for stdin, parent-read for stdout/stderr
+      default: {  // pipe: child-read for stdin, child-write for stdout/stderr
         uv_pipe_init(event_loop(), &c->pipes[i], 0);
         c->io[i] = reinterpret_cast<uv_stream_t*>(&c->pipes[i]);
         slot.flags = static_cast<uv_stdio_flags>(
-            UV_CREATE_PIPE | (i == 0 ? UV_WRITABLE_PIPE : UV_READABLE_PIPE));
+            UV_CREATE_PIPE | (i == 0 ? UV_READABLE_PIPE : UV_WRITABLE_PIPE));
         slot.data.stream = c->io[i];
         break;
       }
     }
   }
-  po.stdio_count = 3;
-  po.stdio = stdio_containers;
+  po.stdio_count = static_cast<int>(stdio_containers.size());
+  po.stdio = stdio_containers.data();
 
   int rc = uv_spawn(event_loop(), &c->proc, &po);
+  c->proc_open = true;
   if (devnull >= 0) close(devnull);
   if (rc < 0) {
-    for (int i = 0; i < 3; ++i)
-      if (c->io[i]) uv_close(reinterpret_cast<uv_handle_t*>(c->io[i]), nullptr);
-    delete c;
+    CleanupAsyncChild(c);
     return JSValue::encode(NewNumber(vm, rc));
   }
   c->pid = c->proc.pid;
@@ -794,34 +1088,63 @@ EncodedJSValue js_spawn(JSGlobalObject* global, JSC::CallFrame* frame) {
   for (int i = 1; i < 3; ++i) {
     if (c->io[i]) {
       c->eof[i] = false;
-      uv_read_start(c->io[i], AllocCb, OnRead);
+      if (uv_read_start(c->io[i], AllocCb, OnRead) != 0) c->eof[i] = true;
+    }
+  }
+  if (c->ipc_open) {
+    if (uv_read_start(reinterpret_cast<uv_stream_t*>(&c->ipc_pipe), AllocCb, OnIpcRead) != 0) {
+      c->ipc_eof = true;
     }
   }
   return JSValue::encode(NewNumber(vm, c->pid));
 }
 
-// env: array of "KEY=VALUE" strings stored on the AsyncChild (must outlive
-// uv_spawn: the child string data is referenced via envp).
-void env_storage_from(JSGlobalObject* global, JSObject* opts,
-                      std::vector<std::string>& out) {
-  JSValue v = opts->get(global, Identifier::fromString(global->vm(), "env"_s));
-  out = ToStringArray(global, v);
-}
-
 EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
   auto it = g_children.find(pid);
-  if (it == g_children.end() || !it->second->io[0])
+  if (it == g_children.end() || !it->second->io[0] ||
+      uv_is_closing(reinterpret_cast<uv_handle_t*>(it->second->io[0])))
     return JSValue::encode(NewNumber(global->vm(), -1));
   AsyncChild* c = it->second;
   std::string data = ToUtf8(global, frame->argument(1));
   char* buf = new char[data.size()];
-  memcpy(buf, data.data(), data.size());
+  if (!data.empty()) memcpy(buf, data.data(), data.size());
+  auto* wr = new ChildWriteReq;
+  wr->buf = buf;
+  wr->req.data = wr;
   uv_buf_t vb = uv_buf_init(buf, static_cast<unsigned int>(data.size()));
-  c->write_req[0].data = buf;
-  int rc = uv_write(&c->write_req[0], c->io[0], &vb, 1,
-                    [](uv_write_t* req, int) { delete[] static_cast<char*>(req->data); });
+  int rc = uv_write(&wr->req, c->io[0], &vb, 1, [](uv_write_t* req, int) {
+    auto* w = static_cast<ChildWriteReq*>(req->data);
+    delete[] w->buf;
+    delete w;
+  });
+  if (rc < 0) {
+    delete[] buf;
+    delete wr;
+  }
   return JSValue::encode(NewNumber(global->vm(), rc < 0 ? rc : 1));
+}
+
+EncodedJSValue js_endStdin(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
+  auto it = g_children.find(pid);
+  if (it == g_children.end()) return JSValue::encode(jsUndefined());
+  AsyncChild* c = it->second;
+  if (c->stdin_ended || !c->io[0] ||
+      uv_is_closing(reinterpret_cast<uv_handle_t*>(c->io[0])))
+    return JSValue::encode(jsUndefined());
+  c->stdin_ended = true;
+  c->shutdown_req.data = c;
+  int rc = uv_shutdown(&c->shutdown_req, c->io[0], [](uv_shutdown_t* req, int) {
+    auto* ch = static_cast<AsyncChild*>(req->data);
+    if (ch->io[0] && !uv_is_closing(reinterpret_cast<uv_handle_t*>(ch->io[0]))) {
+      uv_close(reinterpret_cast<uv_handle_t*>(ch->io[0]), OnStreamClose);
+    }
+  });
+  if (rc != 0 && !uv_is_closing(reinterpret_cast<uv_handle_t*>(c->io[0]))) {
+    uv_close(reinterpret_cast<uv_handle_t*>(c->io[0]), OnStreamClose);
+  }
+  return JSValue::encode(jsUndefined());
 }
 
 EncodedJSValue js_kill(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -853,6 +1176,146 @@ EncodedJSValue js_unref(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 
+EncodedJSValue js_closeStdio(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
+  int fd = static_cast<int>(frame->argument(1).toNumber(global));
+  auto it = g_children.find(pid);
+  if (it == g_children.end() || fd < 0 || fd >= 3) {
+    return JSValue::encode(jsUndefined());
+  }
+  AsyncChild* c = it->second;
+  if (c->io[fd]) {
+    if (!uv_is_closing(reinterpret_cast<uv_handle_t*>(c->io[fd]))) {
+      uv_read_stop(c->io[fd]);
+      uv_close(reinterpret_cast<uv_handle_t*>(c->io[fd]), OnStreamClose);
+    }
+    c->eof[fd] = true;
+    CheckDue(c);
+  }
+  return JSValue::encode(jsUndefined());
+}
+
+int WritePipeLine(uv_stream_t* stream, const std::string& data) {
+  if (!stream || uv_is_closing(reinterpret_cast<uv_handle_t*>(stream))) {
+    return -EPIPE;
+  }
+  char* buf = new char[data.size()];
+  if (!data.empty()) std::memcpy(buf, data.data(), data.size());
+  auto* wr = new ChildWriteReq;
+  wr->buf = buf;
+  wr->req.data = wr;
+  uv_buf_t vb = uv_buf_init(buf, static_cast<unsigned int>(data.size()));
+  int rc = uv_write(&wr->req, stream, &vb, 1, [](uv_write_t* req, int) {
+    auto* w = static_cast<ChildWriteReq*>(req->data);
+    delete[] w->buf;
+    delete w;
+  });
+  if (rc < 0) {
+    delete[] buf;
+    delete wr;
+  }
+  return rc;
+}
+
+EncodedJSValue js_ipcSend(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
+  std::string data = ToUtf8(global, frame->argument(1));
+  auto it = g_children.find(pid);
+  if (it == g_children.end() || !it->second->ipc_open) {
+    return JSValue::encode(NewNumber(global->vm(), -EPIPE));
+  }
+  int rc = WritePipeLine(reinterpret_cast<uv_stream_t*>(&it->second->ipc_pipe), data);
+  return JSValue::encode(NewNumber(global->vm(), rc < 0 ? rc : 1));
+}
+
+EncodedJSValue js_ipcClose(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
+  auto it = g_children.find(pid);
+  if (it == g_children.end()) return JSValue::encode(jsUndefined());
+  AsyncChild* c = it->second;
+  if (c->ipc_open && !uv_is_closing(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe))) {
+    uv_read_stop(reinterpret_cast<uv_stream_t*>(&c->ipc_pipe));
+    uv_close(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe), OnIpcClose);
+    c->ipc_eof = true;
+    CheckDue(c);
+  }
+  return JSValue::encode(jsUndefined());
+}
+
+EncodedJSValue js_ipcRef(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
+  bool refed = frame->argument(1).toBoolean(global);
+  auto it = g_children.find(pid);
+  if (it != g_children.end() && it->second->ipc_open) {
+    auto* h = reinterpret_cast<uv_handle_t*>(&it->second->ipc_pipe);
+    if (refed) uv_ref(h);
+    else uv_unref(h);
+  }
+  return JSValue::encode(jsUndefined());
+}
+
+EncodedJSValue js_openProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame) {
+  VM& vm = global->vm();
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
+  JSValue on_msg = frame->argument(1);
+  JSValue on_close = frame->argument(2);
+  if (!IsMainThread() || fd < 0 || g_proc_ipcs.count(fd)) {
+    return JSValue::encode(JSC::jsBoolean(false));
+  }
+  auto* ch = new ProcessIpcChannel;
+  ch->fd = fd;
+  uv_pipe_init(event_loop(), &ch->pipe, 1);
+  ch->pipe.data = ch;
+  int rc = uv_pipe_open(&ch->pipe, fd);
+  if (rc != 0) {
+    delete ch;
+    return JSValue::encode(JSC::jsBoolean(false));
+  }
+  ch->open = true;
+  if (on_msg.isCallable()) ch->on_msg.set(vm, on_msg);
+  if (on_close.isCallable()) ch->on_close.set(vm, on_close);
+  g_proc_ipcs[fd] = ch;
+  uv_read_start(reinterpret_cast<uv_stream_t*>(&ch->pipe), AllocCb, OnProcIpcRead);
+  return JSValue::encode(JSC::jsBoolean(true));
+}
+
+EncodedJSValue js_sendProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
+  std::string data = ToUtf8(global, frame->argument(1));
+  auto it = g_proc_ipcs.find(fd);
+  if (it == g_proc_ipcs.end() || !it->second->open) {
+    return JSValue::encode(NewNumber(global->vm(), -EPIPE));
+  }
+  int rc = WritePipeLine(reinterpret_cast<uv_stream_t*>(&it->second->pipe), data);
+  return JSValue::encode(NewNumber(global->vm(), rc < 0 ? rc : 1));
+}
+
+EncodedJSValue js_closeProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
+  auto it = g_proc_ipcs.find(fd);
+  if (it == g_proc_ipcs.end()) return JSValue::encode(jsUndefined());
+  ProcessIpcChannel* ch = it->second;
+  ch->eof = true;
+  ch->eof_emitted = true;
+  if (ch->open && !uv_is_closing(reinterpret_cast<uv_handle_t*>(&ch->pipe))) {
+    uv_read_stop(reinterpret_cast<uv_stream_t*>(&ch->pipe));
+    uv_close(reinterpret_cast<uv_handle_t*>(&ch->pipe), OnProcIpcClose);
+  }
+  return JSValue::encode(jsUndefined());
+}
+
+EncodedJSValue js_refProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int fd = static_cast<int>(frame->argument(0).toNumber(global));
+  bool refed = frame->argument(1).toBoolean(global);
+  auto it = g_proc_ipcs.find(fd);
+  if (it != g_proc_ipcs.end() && it->second->open) {
+    auto* h = reinterpret_cast<uv_handle_t*>(&it->second->pipe);
+    if (refed) uv_ref(h);
+    else uv_unref(h);
+  }
+  return JSValue::encode(jsUndefined());
+}
+
 EncodedJSValue js_errnoName(JSGlobalObject* global, JSC::CallFrame* frame) {
   int code = static_cast<int>(frame->argument(0).toNumber(global));
   return JSValue::encode(NewString(global->vm(), uv_err_name(code)));
@@ -870,6 +1333,15 @@ EncodedJSValue ProvideChildProcess(JSGlobalObject* global, const std::string& /*
   add("spawn", js_spawn);
   add("spawnSync", js_spawnSync);
   add("write", js_write);
+  add("endStdin", js_endStdin);
+  add("closeStdio", js_closeStdio);
+  add("ipcSend", js_ipcSend);
+  add("ipcClose", js_ipcClose);
+  add("ipcRef", js_ipcRef);
+  add("openProcessIpc", js_openProcessIpc);
+  add("sendProcessIpc", js_sendProcessIpc);
+  add("closeProcessIpc", js_closeProcessIpc);
+  add("refProcessIpc", js_refProcessIpc);
   add("kill", js_kill);
   add("killSync", js_killSync);
   add("ref", js_ref);

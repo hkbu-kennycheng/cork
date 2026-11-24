@@ -74,6 +74,7 @@ class EventLoop {
   // Returns an opaque id for clearImmediate.
   uint64_t SetImmediate(Callback cb);
   void ClearImmediate(uint64_t id);
+  void DeferCheckpointOnce() { defer_checkpoint_once_ = true; }
 
   // Run the loop. Returns the process exit code (set via SetExitCode).
   int Run();
@@ -147,12 +148,16 @@ class EventLoop {
   uv_timer_t kick_timer_;
   bool check_armed_ = false;
 
+  void DrainImmediateTurn();
+
   struct ImmediateEntry {
     uint64_t id;
     Callback cb;
   };
   std::vector<ImmediateEntry> immediates_;
+  std::vector<ImmediateEntry> current_turn_;
   uint64_t next_immediate_id_ = 1;
+  bool defer_checkpoint_once_ = false;
 
   MicrotaskDrainHook drain_hook_ = nullptr;
   void* drain_ctx_ = nullptr;

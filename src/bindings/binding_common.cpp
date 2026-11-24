@@ -55,6 +55,8 @@ thread_local JSC::Strong<JSC::Unknown> g_tick_callback;
 thread_local int g_requested_exit_code = -1;
 thread_local uv_async_s* g_tick_kick = nullptr;
 thread_local bool g_is_main_thread = true;
+thread_local WorkerStdioSink g_worker_stdio_sink = nullptr;
+thread_local void* g_worker_stdio_user = nullptr;
 }  // namespace
 
 ProcessArgs& process_args() { return g_process_args; }
@@ -77,6 +79,16 @@ int RequestedExitCode() { return g_requested_exit_code; }
 
 bool IsMainThread() { return g_is_main_thread; }
 void SetIsMainThread(bool is_main) { g_is_main_thread = is_main; }
+
+void SetWorkerStdioSink(WorkerStdioSink sink, void* user) {
+  g_worker_stdio_sink = sink;
+  g_worker_stdio_user = user;
+}
+
+bool TryWriteWorkerStdio(int fd, const char* data, size_t len) {
+  if (!g_worker_stdio_sink) return false;
+  return g_worker_stdio_sink(g_worker_stdio_user, fd, data, len);
+}
 
 void RequestLoopExit(int code) {
   SetRequestedExitCode(code);

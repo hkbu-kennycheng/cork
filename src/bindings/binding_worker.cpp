@@ -70,6 +70,8 @@ struct WorkerState {
   std::string exec_path;
   std::vector<std::string> argv;
   std::vector<std::string> exec_argv;
+  bool capture_stdout = false;
+  bool capture_stderr = false;
   SerializedMsg worker_data;
   std::string env_data_payload;
   int32_t worker_port_id = 0;
@@ -80,16 +82,36 @@ struct WorkerState {
   std::atomic<JSC::VM*> worker_jsc_vm{nullptr};
   std::atomic<uv_async_t*> worker_term_async{nullptr};
 
+  struct StdioChunk {
+    int fd;
+    std::string data;
+  };
   std::mutex event_mu;
   bool online_pending = false;
   bool exit_pending = false;
   int32_t exit_code = 0;
   std::string error_message;
+  std::deque<StdioChunk> stdio_chunks;
   uv_async_t* parent_wake = nullptr;
   JSC::JSGlobalObject* parent_global = nullptr;
   JSC::Strong<JSC::Unknown> parent_on_event;
   bool joined = false;
 };
+
+bool WorkerStdioCallback(void* user, int fd, const char* data, size_t len) {
+  auto* st = static_cast<WorkerState*>(user);
+  if (!st) return false;
+  if ((fd == 1 && !st->capture_stdout) || (fd == 2 && !st->capture_stderr)) {
+    return false;
+  }
+  if (len > 0) {
+    std::lock_guard<std::mutex> lk(st->event_mu);
+    st->stdio_chunks.push_back(
+        WorkerState::StdioChunk{fd, std::string(data, len)});
+    if (st->parent_wake) uv_async_send(st->parent_wake);
+  }
+  return true;
+}
 
 std::mutex g_registry_mu;
 int32_t g_next_port_id = 1;
@@ -475,6 +497,9 @@ void WorkerEntry(void* arg) {
       if (st->parent_wake) uv_async_send(st->parent_wake);
       return;
     }
+    if (st->capture_stdout || st->capture_stderr) {
+      SetWorkerStdioSink(WorkerStdioCallback, st);
+    }
     vm.InstallProcessObject(st->exec_path, st->argv, st->exec_argv);
 
     auto* term_async = new uv_async_t{};
@@ -512,8 +537,20 @@ void WorkerEntry(void* arg) {
     }
 
     if (!st->terminate_requested.load()) {
-      bool ok = st->is_eval ? vm.EvalModule(st->eval_code, st->filename)
-                            : vm.RunMain(st->filename);
+      std::vector<std::string> preload_modules;
+      for (size_t i = 0; i < st->exec_argv.size(); ++i) {
+        const std::string& f = st->exec_argv[i];
+        if ((f == "--require" || f == "-r") && i + 1 < st->exec_argv.size()) {
+          preload_modules.push_back(st->exec_argv[++i]);
+        } else if (f.rfind("--require=", 0) == 0) {
+          preload_modules.push_back(f.substr(10));
+        }
+      }
+      bool ok = preload_modules.empty() ? true : vm.Preload(preload_modules);
+      if (ok) {
+        ok = st->is_eval ? vm.EvalModule(st->eval_code, st->filename)
+                         : vm.RunMain(st->filename);
+      }
       if (!ok) {
         code = vm.RequestedExitCode();
         if (code < 0) code = 1;
@@ -534,6 +571,7 @@ void WorkerEntry(void* arg) {
     CloseAsyncHandle(term_async);
     uv_run(vm.loop().uv(), UV_RUN_NOWAIT);
   }
+  SetWorkerStdioSink(nullptr, nullptr);
 
   // Close the worker's parentPort side if still open so the parent loop can drain.
   if (auto p = LookupPort(st->worker_port_id)) {
@@ -558,6 +596,7 @@ void DrainWorkerEventsOnParent(WorkerState* st) {
   bool exited = false;
   int32_t exit_code = 0;
   std::string err_msg;
+  std::deque<WorkerState::StdioChunk> chunks;
   JSC::JSGlobalObject* global = nullptr;
   JSC::JSValue cb_val;
   {
@@ -569,6 +608,7 @@ void DrainWorkerEventsOnParent(WorkerState* st) {
     exit_code = st->exit_code;
     err_msg = std::move(st->error_message);
     st->error_message.clear();
+    chunks.swap(st->stdio_chunks);
     global = st->parent_global;
     if (st->parent_on_event) cb_val = st->parent_on_event.get();
   }
@@ -584,6 +624,15 @@ void DrainWorkerEventsOnParent(WorkerState* st) {
       JSC::MarkedArgumentBuffer args;
       args.append(NewString(vm, "online"));
       args.append(JSC::jsUndefined());
+      JSC::call(global, fn, call_data, JSC::jsUndefined(), args);
+      if (scope.exception()) (void)scope.tryClearException();
+    }
+    for (const auto& c : chunks) {
+      if (c.data.empty()) continue;
+      JSC::MarkedArgumentBuffer args;
+      args.append(NewString(vm, c.fd == 2 ? "stderr" : "stdout"));
+      args.append(NewUint8ArrayFrom(
+          global, reinterpret_cast<const uint8_t*>(c.data.data()), c.data.size()));
       JSC::call(global, fn, call_data, JSC::jsUndefined(), args);
       if (scope.exception()) (void)scope.tryClearException();
     }
@@ -657,9 +706,23 @@ JSC::EncodedJSValue JsSpawnWorker(JSC::JSGlobalObject* global,
   st->filename = get_str("filename");
   st->is_eval = opts->get(global, JSC::Identifier::fromString(vm, "eval"_s)).toBoolean(global);
   if (st->is_eval) st->eval_code = get_str("evalCode");
+  st->capture_stdout = opts->get(global, JSC::Identifier::fromString(vm, "stdout"_s)).toBoolean(global);
+  st->capture_stderr = opts->get(global, JSC::Identifier::fromString(vm, "stderr"_s)).toBoolean(global);
   st->exec_path = process_args().exec_path;
   st->argv = {st->exec_path, st->filename};
-  st->exec_argv = process_args().execArgv;
+  JSC::JSValue ea_val = GetProperty(global, opts, "execArgv");
+  if (ea_val.isObject()) {
+    JSC::JSObject* ea_obj = ea_val.getObject();
+    JSC::JSValue len_v = GetProperty(global, ea_obj, "length");
+    uint32_t len = len_v.isNumber() ? static_cast<uint32_t>(len_v.asNumber()) : 0;
+    for (uint32_t i = 0; i < len; ++i) {
+      std::string flag = ToUtf8(global, ea_obj->getIndex(global, i));
+      if (flag == "--") break;
+      st->exec_argv.push_back(std::move(flag));
+    }
+  } else {
+    st->exec_argv = process_args().execArgv;
+  }
   st->env_data_payload = get_str("envDataPayload");
 
   JSC::JSValue wd_payload =

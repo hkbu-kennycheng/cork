@@ -38,6 +38,7 @@
 #include <JavaScriptCore/SourceOrigin.h>
 #include <JavaScriptCore/SourceTaintedOrigin.h>
 #include <JavaScriptCore/StructureInlines.h>
+#include <JavaScriptCore/ErrorInstance.h>
 #include <JavaScriptCore/ThrowScope.h>
 #include <JavaScriptCore/CatchScope.h>
 #include <JavaScriptCore/VM.h>
@@ -45,7 +46,10 @@
 #include <wtf/text/WTFString.h>
 
 #include <cstdio>
+#include <fstream>
 #include <string>
+#include <unistd.h>
+#include <vector>
 
 #include "bindings/binding_common.hpp"
 #include "engine/cork_vm.hpp"
@@ -81,36 +85,161 @@ constexpr const char* kRootParent = "/";
 // they can silently yield an empty string. So this helper clears any pending
 // exception first, stringifies on a guarded scope, and always falls back to
 // "Error"/"<value>" so the fatal printout is never blank.
-std::string ExceptionString(JSC::JSGlobalObject* global,
-                            JSC::JSValue exception) {
+std::string SafeGetStringProp(JSC::JSGlobalObject* global, JSC::JSObject* obj,
+                              WTF::ASCIILiteral key) {
   JSC::VM& vm = global->vm();
   auto guard = DECLARE_THROW_SCOPE(vm);
-  // A pending exception left by the failing evaluate() must be cleared before
-  // getters can run, otherwise every property lookup returns undefined.
+  JSC::JSValue v = obj->get(global, JSC::Identifier::fromString(vm, key));
+  if (guard.exception()) { guard.tryClearException(); return {}; }
+  if (v.isUndefined() || v.isNull()) return {};
+  WTF::String ws = v.toWTFString(global);
+  if (guard.exception()) { guard.tryClearException(); return {}; }
+  return FromWtf(ws);
+}
+
+std::string InspectValue(JSC::JSGlobalObject* global, JSC::JSValue value) {
+  JSC::VM& vm = global->vm();
+  auto guard = DECLARE_THROW_SCOPE(vm);
   guard.tryClearException();
-  if (exception.isObject()) {
-    JSC::JSObject* obj = dynamicDowncast<JSC::JSObject>(exception);
-    if (obj) {
-      JSC::JSValue message =
-          obj->get(global, JSC::Identifier::fromString(vm, "message"_s));
-      JSC::JSValue stack =
-          obj->get(global, JSC::Identifier::fromString(vm, "stack"_s));
-      if (guard.exception()) guard.tryClearException();
-      std::string msg = message.isString() ? FromWtf(message.toWTFString(global)) : "";
-      if (guard.exception()) { guard.tryClearException(); msg.clear(); }
-      std::string out = stack.isString() ? FromWtf(stack.toWTFString(global)) : "";
-      if (guard.exception()) { guard.tryClearException(); out.clear(); }
-      if (!msg.empty() && !out.empty()) return msg + "\n" + out;
-      if (!msg.empty()) return msg;
-      if (!out.empty()) return out;
-      return "Error";
+  JSC::JSValue req = global->getDirect(
+      vm, JSC::Identifier::fromString(vm, "__corkRequire"_s));
+  if (req.isCallable()) {
+    JSC::MarkedArgumentBuffer req_args;
+    req_args.append(JSC::jsString(vm, WTF::String("util"_s)));
+    JSC::JSValue util_v = JSC::call(
+        global, req, JSC::getCallData(req), JSC::jsUndefined(),
+        JSC::ArgList(req_args));
+    if (guard.exception()) { (void)guard.tryClearException(); util_v = JSC::jsUndefined(); }
+    if (JSC::JSObject* util_obj = dynamicDowncast<JSC::JSObject>(util_v)) {
+      JSC::JSValue inspect_fn = util_obj->get(
+          global, JSC::Identifier::fromString(vm, "inspect"_s));
+      if (guard.exception()) { guard.tryClearException(); inspect_fn = JSC::jsUndefined(); }
+      if (inspect_fn.isCallable()) {
+        JSC::MarkedArgumentBuffer iargs;
+        iargs.append(value);
+        JSC::JSValue res = JSC::call(
+            global, inspect_fn, JSC::getCallData(inspect_fn),
+            util_v, JSC::ArgList(iargs));
+        if (!guard.exception() && res.isString()) {
+          WTF::String ws = res.toWTFString(global);
+          if (!guard.exception()) return FromWtf(ws);
+        }
+        if (guard.exception()) guard.tryClearException();
+      }
     }
   }
-  JSC::JSString* s = exception.toString(global);
+  if (value.isObject()) return "[Object]";
+  JSC::JSString* s = value.toString(global);
   std::string result = (s && !guard.exception()) ? FromWtf(s->value(global)) : "";
   if (guard.exception()) guard.tryClearException();
-  if (result.empty()) result = "Uncaught exception";
-  return result;
+  return result.empty() ? std::string("Uncaught exception") : result;
+}
+
+std::string LoadSourceContent(JSC::JSGlobalObject* global,
+                              const std::string& file) {
+  if (file == "[eval]" || (file.size() >= 7 && file.rfind("/[eval]") == file.size() - 7)) {
+    if (JSC::JSValue ev = global->getDirect(
+            global->vm(), JSC::Identifier::fromString(global->vm(), "__corkEvalSource"_s));
+        ev.isString()) {
+      return FromWtf(ev.toWTFString(global));
+    }
+    return {};
+  }
+  std::string path = file;
+  if (path.rfind("file://", 0) == 0) path = path.substr(7);
+  std::ifstream ifs(path);
+  if (!ifs) return {};
+  return std::string(std::istreambuf_iterator<char>(ifs),
+                     std::istreambuf_iterator<char>());
+}
+
+std::string ReadSourceLine(JSC::JSGlobalObject* global,
+                           const std::string& file, unsigned line_1based,
+                           unsigned* out_line_1based = nullptr) {
+  if (out_line_1based) *out_line_1based = line_1based;
+  if (line_1based == 0) return {};
+  std::string content = LoadSourceContent(global, file);
+  if (content.empty()) return {};
+  std::vector<std::string> lines;
+  size_t pos = 0;
+  for (unsigned cur = 1; cur <= line_1based; ++cur) {
+    size_t nl = content.find('\n', pos);
+    std::string l = (nl == std::string::npos) ? content.substr(pos)
+                                              : content.substr(pos, nl - pos);
+    if (!l.empty() && l.back() == '\r') l.pop_back();
+    lines.push_back(std::move(l));
+    if (nl == std::string::npos) break;
+    pos = nl + 1;
+  }
+  if (lines.size() < line_1based) return {};
+  auto starts_with_throw = [](const std::string& s) {
+    size_t p = 0;
+    while (p < s.size() && (s[p] == ' ' || s[p] == '\t')) ++p;
+    if (s.compare(p, 5, "throw") != 0) return false;
+    if (p + 5 == s.size()) return true;
+    char next = s[p + 5];
+    return next == ' ' || next == '\t' || next == '{' || next == '[' || next == '(';
+  };
+  if (!starts_with_throw(lines[line_1based - 1])) {
+    int balance = 0;
+    for (size_t idx = line_1based; idx-- > 0;) {
+      const std::string& ln = lines[idx];
+      for (size_t k = ln.size(); k-- > 0;) {
+        char ch = ln[k];
+        if (ch == '}' || ch == ']' || ch == ')') ++balance;
+        else if (ch == '{' || ch == '[' || ch == '(') --balance;
+      }
+      if (balance == 0 && starts_with_throw(ln)) {
+        if (out_line_1based) *out_line_1based = static_cast<unsigned>(idx + 1);
+        return ln;
+      }
+      if (balance < 0) break;
+    }
+  }
+  return lines[line_1based - 1];
+}
+
+std::string FormatFatalException(JSC::JSGlobalObject* global,
+                                 JSC::Exception* exc_ptr,
+                                 JSC::JSValue thrown) {
+  JSC::VM& vm = global->vm();
+  auto guard = DECLARE_THROW_SCOPE(vm);
+  guard.tryClearException();
+  if (JSC::JSObject* obj = dynamicDowncast<JSC::JSObject>(thrown)) {
+    std::string nm = SafeGetStringProp(global, obj, "name"_s);
+    std::string msg = SafeGetStringProp(global, obj, "message"_s);
+    std::string stack = SafeGetStringProp(global, obj, "stack"_s);
+    const bool is_err =
+        obj->inherits<JSC::ErrorInstance>() || !nm.empty() || !msg.empty() ||
+        !stack.empty();
+    if (is_err) {
+      const std::string label = nm.empty() ? std::string("Error") : nm;
+      if (!stack.empty()) {
+        if (stack.rfind(label + ":", 0) == 0 || stack.rfind(label + " [", 0) == 0)
+          return stack;
+        return label + (msg.empty() ? std::string() : ": " + msg) + "\n" + stack;
+      }
+      return label + (msg.empty() ? std::string() : ": " + msg);
+    }
+  }
+  std::string inspected = InspectValue(global, thrown);
+  if (exc_ptr && !exc_ptr->stack().isEmpty()) {
+    for (const JSC::StackFrame& frame : exc_ptr->stack()) {
+      if (!frame.hasLineAndColumnInfo()) continue;
+      std::string url = FromWtf(frame.sourceURL(vm));
+      if (url.empty() || url.rfind("node:", 0) == 0 || url == "<bootstrap>") continue;
+      JSC::LineColumn lc = frame.computeLineAndColumn();
+      std::string path = (url.rfind("file://", 0) == 0) ? url.substr(7) : url;
+      unsigned report_line = lc.line;
+      std::string src_line = ReadSourceLine(global, path, lc.line, &report_line);
+      if (!src_line.empty()) {
+        return path + ":" + std::to_string(report_line) + "\n" + src_line +
+               "\n^\n" + inspected + "\n\nNode.js v22.11.0";
+      }
+      break;
+    }
+  }
+  return inspected;
 }
 
 }  // namespace
@@ -174,7 +303,7 @@ const JSC::GlobalObjectMethodTable* CorkGlobalObject::globalObjectMethodTable() 
       &shouldInterruptScript,
       &javaScriptRuntimeFlags,
       &shouldInterruptScriptBeforeTimeout,
-      nullptr,  // moduleLoaderImportModule (default importModule is used)
+      &moduleLoaderImportModule,
       &moduleLoaderResolve,
       &moduleLoaderFetch,
       &moduleLoaderCreateImportMetaProperties,
@@ -196,6 +325,23 @@ const JSC::GlobalObjectMethodTable* CorkGlobalObject::globalObjectMethodTable() 
 }
 
 // ESM module loader hooks ----------------------------------------------------
+
+JSC::JSPromise* CorkGlobalObject::moduleLoaderImportModule(
+    JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*,
+    JSC::JSString* moduleNameValue,
+    WTF::RefPtr<JSC::ScriptFetchParameters> parameters,
+    const JSC::SourceOrigin& sourceOrigin, bool deferred) {
+  JSC::VM& vm = globalObject->vm();
+  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  WTF::String specifier = moduleNameValue->value(globalObject);
+  RETURN_IF_EXCEPTION(scope, nullptr);
+  WTF::String referrer_str =
+      sourceOrigin.isNull() ? WTF::String() : sourceOrigin.string();
+  return JSC::importModule(
+      globalObject, JSC::Identifier::fromString(vm, specifier),
+      JSC::Identifier::fromString(vm, referrer_str), WTF::move(parameters),
+      sourceOrigin.fetcher(), deferred);
+}
 
 JSC::Identifier CorkGlobalObject::moduleLoaderResolve(
     JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*, JSC::JSValue name,
@@ -439,10 +585,20 @@ void CorkGlobalObject::installGc() {
   putDirect(vm(), JSC::Identifier::fromString(vm(), "gc"_s), fn);
 }
 
+void CorkGlobalObject::setEvalSourceInfo(const std::string& source,
+                                         bool is_cjs) {
+  JSC::VM& vm = this->vm();
+  putDirect(vm, JSC::Identifier::fromString(vm, "__corkEvalSource"_s),
+            JSC::jsString(vm, ToWtf(source)));
+  putDirect(vm, JSC::Identifier::fromString(vm, "__corkEvalIsCjs"_s),
+            JSC::jsBoolean(is_cjs));
+}
+
 bool CorkGlobalObject::evaluateSource(const std::string& source,
                                       const std::string& filename) {
   JSC::VM& vm = this->vm();
   JSC::JSLockHolder lock(vm);
+  setEvalSourceInfo(source, true);
 
   JSC::SourceOrigin origin{WTF::URL(ToWtf(filename))};
   JSC::SourceCode code = JSC::makeSource(
@@ -451,9 +607,75 @@ bool CorkGlobalObject::evaluateSource(const std::string& source,
   WTF::NakedPtr<JSC::Exception> exception;
   JSC::evaluate(this, code, JSC::JSValue(), exception);
   if (exception) {
-    handleFatalException(exception->value());
-    return false;
+    return handleFatalException(exception.get());
   }
+  return true;
+}
+
+bool CorkGlobalObject::evaluateEsm(const std::string& source,
+                                   const std::string& filename) {
+  JSC::VM& vm = this->vm();
+  JSC::JSLockHolder lock(vm);
+  setEvalSourceInfo(source, false);
+
+  char cwd_buf[4096];
+  std::string cwd;
+  if (::getcwd(cwd_buf, sizeof(cwd_buf))) cwd = cwd_buf;
+  std::string origin_url = (filename.rfind("file://", 0) == 0)
+                               ? filename
+                               : ("file://" + cwd + "/" + filename);
+  JSC::SourceOrigin origin{WTF::URL(ToWtf(origin_url))};
+  JSC::SourceCode code = JSC::makeSource(
+      ToWtf(source), origin, JSC::SourceTaintedOrigin::Untainted,
+      ToWtf(filename), WTF::TextPosition(),
+      JSC::SourceProviderSourceType::Module);
+  JSC::JSPromise* promise = nullptr;
+  {
+    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    promise = JSC::loadAndEvaluateModule(this, std::move(code), nullptr);
+    if (scope.exception()) {
+      JSC::JSValue ex = scope.exception();
+      scope.tryClearException();
+      if (!handleFatalException(ex)) return false;
+    }
+  }
+  cork_->DrainMicrotasks();
+  if (promise && promise->status() == JSC::JSPromise::Status::Rejected) {
+    JSC::JSValue reason = promise->settlementValue();
+    if (!handleFatalException(reason)) return false;
+  }
+  return true;
+}
+
+bool CorkGlobalObject::evaluatePrint(const std::string& source,
+                                     const std::string& filename) {
+  JSC::VM& vm = this->vm();
+  JSC::JSLockHolder lock(vm);
+  setEvalSourceInfo(source, true);
+  std::string esc;
+  esc.reserve(source.size() + 16);
+  for (char ch : source) {
+    switch (ch) {
+      case '\\': esc += "\\\\"; break;
+      case '"': esc += "\\\""; break;
+      case '\n': esc += "\\n"; break;
+      case '\r': esc += "\\r"; break;
+      case '\t': esc += "\\t"; break;
+      default: esc += ch; break;
+    }
+  }
+  std::string wrapper =
+      "const __corkPrintVal = eval(\"" + esc + "\");\n"
+      "if (typeof __corkPrintVal === 'string') console.log(__corkPrintVal);\n"
+      "else console.log(require('util').inspect(__corkPrintVal));\n";
+  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  cork_->cjs_loader()->EvalModule(this, wrapper, filename);
+  if (scope.exception()) {
+    JSC::JSValue ex = scope.exception();
+    scope.tryClearException();
+    if (!handleFatalException(ex)) return false;
+  }
+  cork_->DrainMicrotasks();
   return true;
 }
 
@@ -466,12 +688,12 @@ bool CorkGlobalObject::runMain(const std::string& path) {
     if (scope.exception()) {
       JSC::JSValue ex = scope.exception();
       scope.tryClearException();
-      handleFatalException(ex);
-      return false;
+      return handleFatalException(ex);
     }
     return true;
   } catch (const loader::ResolverError& err) {
     std::fprintf(stderr, "Error: %s\n", err.what());
+    bindings::SetRequestedExitCode(1);
     return false;
   }
 }
@@ -485,12 +707,12 @@ bool CorkGlobalObject::preload(const std::string& request) {
     if (scope.exception()) {
       JSC::JSValue ex = scope.exception();
       scope.tryClearException();
-      handleFatalException(ex);
-      return false;
+      return handleFatalException(ex);
     }
     return true;
   } catch (const loader::ResolverError&) {
     std::fprintf(stderr, "Error: Cannot find module '%s'\n", request.c_str());
+    bindings::SetRequestedExitCode(1);
     return false;
   }
 }
@@ -508,39 +730,82 @@ bool CorkGlobalObject::runBeforeExit() {
     auto catchScope = DECLARE_CATCH_SCOPE(vm);
     if (!fn.isCallable()) return false;
   }
+  JSC::ThrowScope scope = JSC::ThrowScope(vm);
   JSC::CallData call_data = JSC::getCallData(fn);
   JSC::MarkedArgumentBuffer argv;
   JSC::ArgList args(argv);
   JSC::call(this, fn, call_data, process, args);
-  {
-    auto catchScope = DECLARE_CATCH_SCOPE(vm);
+  if (scope.exception()) {
+    JSC::JSValue ex = scope.exception();
+    (void)scope.tryClearException();
+    return handleFatalException(ex);
   }
   return true;
 }
 
-void CorkGlobalObject::handleFatalException(JSC::JSValue exception) {
+bool CorkGlobalObject::handleFatalException(JSC::JSValue exception) {
   JSC::VM& vm = this->vm();
   JSC::JSLockHolder lock(vm);
-  // An uncaught JS throw reaches the embedder as a JSC Exception wrapper
-  // (isObject() is false — its type is CellType). Unwrap the thrown value for
-  // reporting: a boxed Error is a JSObject; anything else falls back to the
-  // raw value's toString (matches Node's "throw 42" -> "Uncaught 42").
+  JSC::Exception* exc_ptr = nullptr;
   JSC::JSValue thrown = exception;
   if (exception.isCell() && !exception.isObject()) {
     if (auto* cell = exception.asCell();
         cell->classInfo() != nullptr &&
         cell->classInfo()->className == "Exception"_s) {
-      thrown = static_cast<JSC::Exception*>(cell)->value();
+      exc_ptr = static_cast<JSC::Exception*>(cell);
+      thrown = exc_ptr->value();
     }
   }
-  std::string message = ExceptionString(this, thrown);
+  // Consult JS process._fatalException when user handlers or
+  // uncaughtExceptionMonitor / capture callback / abort flag are registered.
+  {
+    auto guard = DECLARE_THROW_SCOPE(vm);
+    guard.tryClearException();
+    JSC::JSValue pv = get(this, JSC::Identifier::fromString(vm, "process"_s));
+    if (JSC::JSObject* proc = dynamicDowncast<JSC::JSObject>(pv)) {
+      auto getBoolMethod = [&](WTF::ASCIILiteral m, WTF::ASCIILiteral arg) -> bool {
+        JSC::JSValue fn = proc->get(this, JSC::Identifier::fromString(vm, m));
+        if (!fn.isCallable()) return false;
+        JSC::MarkedArgumentBuffer a;
+        if (!arg.isEmpty()) a.append(JSC::jsString(vm, WTF::String(arg)));
+        JSC::JSValue r = JSC::call(
+            this, fn, JSC::getCallData(fn), pv, JSC::ArgList(a));
+        if (guard.exception()) { guard.tryClearException(); return false; }
+        return r.isNumber() ? (r.toNumber(this) > 0) : r.toBoolean(this);
+      };
+      const bool has_uncaught = getBoolMethod("listenerCount"_s, "uncaughtException"_s);
+      const bool has_monitor = getBoolMethod("listenerCount"_s, "uncaughtExceptionMonitor"_s);
+      const bool has_capture = getBoolMethod("hasUncaughtExceptionCaptureCallback"_s, ""_s);
+      JSC::JSValue abort_v = proc->get(
+          this, JSC::Identifier::fromString(vm, "_abortOnUncaughtException"_s));
+      if (guard.exception()) guard.tryClearException();
+      const bool abort_on_uncaught = abort_v.toBoolean(this);
+      if (has_uncaught || has_monitor || has_capture || abort_on_uncaught) {
+        JSC::JSValue fatal_fn = proc->get(
+            this, JSC::Identifier::fromString(vm, "_fatalException"_s));
+        if (fatal_fn.isCallable()) {
+          JSC::MarkedArgumentBuffer fargs;
+          fargs.append(thrown);
+          JSC::call(this, fatal_fn, JSC::getCallData(fatal_fn), pv,
+                    JSC::ArgList(fargs));
+          if (guard.exception()) {
+            JSC::JSValue inner = guard.exception();
+            guard.tryClearException();
+            return handleFatalException(inner);
+          }
+          return bindings::RequestedExitCode() < 0;
+        }
+      }
+    }
+    if (guard.exception()) guard.tryClearException();
+  }
+  std::string message = FormatFatalException(this, exc_ptr, thrown);
   std::string out = message.empty() ? std::string("Uncaught exception") : message;
   out += "\n";
-  // Route through the process binding's stderr writer so output interleaves
-  // correctly with JS-originated console output.
   bindings::StderrWrite(out);
   bindings::SetRequestedExitCode(1);
   cork_->loop().SetExitCode(1);
+  return false;
 }
 
 int CorkGlobalObject::exitCode() {

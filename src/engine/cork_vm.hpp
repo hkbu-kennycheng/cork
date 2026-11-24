@@ -79,6 +79,12 @@ class CorkVM {
   // semantics: require/module/__filename/__dirname bound).
   bool EvalModule(const std::string& source, const std::string& filename);
 
+  // Evaluate a source string as an ES module (`--input-type=module --eval`).
+  bool EvalEsm(const std::string& source, const std::string& filename);
+
+  // Evaluate a source string as CJS and print util.inspect of completion value (-p).
+  bool EvalPrint(const std::string& source, const std::string& filename);
+
   // Preload CommonJS modules (-r / --require).
   bool Preload(const std::vector<std::string>& modules);
 

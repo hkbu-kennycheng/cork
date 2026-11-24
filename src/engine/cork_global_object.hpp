@@ -69,6 +69,15 @@ class CorkGlobalObject final : public JSC::JSGlobalObject {
   // (not throw) syntax/runtime failures through the process exception path.
   bool evaluateSource(const std::string& source, const std::string& filename);
 
+  // Evaluate a JS source string as an ES module (`--input-type=module`).
+  bool evaluateEsm(const std::string& source, const std::string& filename);
+
+  // Evaluate CJS expression/statements and print util.inspect of completion (-p).
+  bool evaluatePrint(const std::string& source, const std::string& filename);
+
+  // Record the current --eval source string and module mode for error formatting.
+  void setEvalSourceInfo(const std::string& source, bool is_cjs);
+
   // Load `path` as the CommonJS main module (Module._load(path, null, true)).
   bool runMain(const std::string& path);
 
@@ -80,8 +89,9 @@ class CorkGlobalObject final : public JSC::JSGlobalObject {
   bool runBeforeExit();
 
   // process._fatalException(value) — print + set exit code 1 when no
-  // 'uncaughtException' listener is registered.
-  void handleFatalException(JSC::JSValue exception);
+  // 'uncaughtException' listener is registered. Returns true if caught/handled
+  // by JS user handler so execution should continue; false if fatal.
+  bool handleFatalException(JSC::JSValue exception);
 
   // Current process.exitCode.
   int exitCode();
@@ -92,6 +102,9 @@ class CorkGlobalObject final : public JSC::JSGlobalObject {
   static const JSC::GlobalObjectMethodTable* globalObjectMethodTable();
 
   // ESM module loader hooks (delegate to CorkVM's EsmLoader).
+  static JSC::JSPromise* moduleLoaderImportModule(
+      JSC::JSGlobalObject*, JSC::JSModuleLoader*, JSC::JSString*,
+      WTF::RefPtr<JSC::ScriptFetchParameters>, const JSC::SourceOrigin&, bool);
   static JSC::Identifier moduleLoaderResolve(
       JSC::JSGlobalObject*, JSC::JSModuleLoader*, JSC::JSValue keyValue,
       JSC::JSValue referrerValue, WTF::RefPtr<JSC::ScriptFetcher>,

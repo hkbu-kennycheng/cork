@@ -75,6 +75,7 @@ bool CorkVM::Initialise() {
     WTF::initialize();
     JSC::Options::initialize([]() {
       JSC::Options::useSharedArrayBuffer() = true;
+      JSC::Options::useTailCalls() = false;
     });
     JSC::initialize();
   });
@@ -188,16 +189,26 @@ bool CorkVM::EvalModule(const std::string& source, const std::string& filename) 
   if (!initialised_) return false;
   JSC::VM& vm = this->vm();
   JSC::JSLockHolder lock(vm);
+  impl_->global->setEvalSourceInfo(source, true);
   JSC::ThrowScope scope = JSC::ThrowScope(vm);
   impl_->cjs->EvalModule(impl_->global, source, filename);
   if (scope.exception()) {
     JSC::JSValue ex = scope.exception();
     scope.tryClearException();
-    impl_->global->handleFatalException(ex);
-    return false;
+    if (!impl_->global->handleFatalException(ex)) return false;
   }
   DrainMicrotasks();
   return true;
+}
+
+bool CorkVM::EvalEsm(const std::string& source, const std::string& filename) {
+  if (!initialised_) return false;
+  return impl_->global->evaluateEsm(source, filename);
+}
+
+bool CorkVM::EvalPrint(const std::string& source, const std::string& filename) {
+  if (!initialised_) return false;
+  return impl_->global->evaluatePrint(source, filename);
 }
 
 bool CorkVM::Preload(const std::vector<std::string>& modules) {
@@ -281,7 +292,7 @@ int CorkVM::Run() {
   // more work (a nextTick/microtask/timer/immediate), detected by the
   // checkpoint running inside runBeforeExit + the drain below.
   loop_.callbacks().before_exit = [this]() -> bool {
-    impl_->global->runBeforeExit();
+    if (!impl_->global->runBeforeExit()) return false;
     DrainMicrotasks();
     // Any nextTick/microtask scheduled from beforeExit handlers leaves the
     // JS-side tick queue non-empty or the promise queue busy; the loop's
@@ -317,6 +328,8 @@ void CorkVM::emitExit() {
       impl_->global->get(impl_->global, JSC::Identifier::fromString(vm, "process"_s));
   if (!process.isObject()) return;
   JSC::JSObject* proc = dynamicDowncast<JSC::JSObject>(process);
+  proc->putDirect(vm, JSC::Identifier::fromString(vm, "_exiting"_s),
+                  JSC::jsBoolean(true));
   JSC::JSValue code =
       proc->get(impl_->global, JSC::Identifier::fromString(vm, "exitCode"_s));
   int exit_code = code.isNumber() ? static_cast<int>(code.toNumber(impl_->global)) : 0;
@@ -324,16 +337,26 @@ void CorkVM::emitExit() {
       proc->get(impl_->global, JSC::Identifier::fromString(vm, "emit"_s));
   {
     auto catchScope = DECLARE_CATCH_SCOPE(vm);
-    if (catchScope.exception()) catchScope.tryClearException();
+    if (catchScope.exception()) (void)catchScope.tryClearException();
   }
   JSC::CallData cd = JSC::getCallData(emit);
-  if (cd.type == JSC::CallData::Type::None) return;
-  JSC::MarkedArgumentBuffer argv;
-  argv.append(JSC::jsString(vm, WTF::String::fromUTF8("exit")));
-  argv.append(JSC::jsNumber(exit_code));
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
-  JSC::call(impl_->global, emit, cd, process, JSC::ArgList(argv));
-  if (scope.exception()) scope.tryClearException();
+  if (cd.type != JSC::CallData::Type::None) {
+    JSC::MarkedArgumentBuffer argv;
+    argv.append(JSC::jsString(vm, WTF::String::fromUTF8("exit")));
+    argv.append(JSC::jsNumber(exit_code));
+    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::call(impl_->global, emit, cd, process, JSC::ArgList(argv));
+    if (scope.exception()) (void)scope.tryClearException();
+  }
+  auto catch2 = DECLARE_CATCH_SCOPE(vm);
+  JSC::JSValue new_code =
+      proc->get(impl_->global, JSC::Identifier::fromString(vm, "exitCode"_s));
+  JSC::JSValue expl =
+      proc->get(impl_->global, JSC::Identifier::fromString(vm, "_exitCodeExplicit"_s));
+  if (catch2.exception()) (void)catch2.tryClearException();
+  if (expl.toBoolean(impl_->global) && new_code.isNumber()) {
+    bindings::SetRequestedExitCode(static_cast<int>(new_code.toNumber(impl_->global)));
+  }
 }
 
 }  // namespace cork
