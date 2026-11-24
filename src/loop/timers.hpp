@@ -54,6 +54,10 @@ class TimerWheel {
   // Separate from the ctor so the EventLoop can initialise its loop first.
   void Init();
 
+  // Cancel pending timers and close the underlying uv_timer_t handle.
+  // Idempotent; called by EventLoop::~EventLoop before uv_loop_close().
+  void Close();
+
   // setTimeout(cb, delay) -> TimerId. delay is clamped to [0, 2^31-1] to match
   // Node's setTimeout clamping (anything larger becomes 1).
   TimerId SetTimeout(Callback cb, uint64_t delay_ms);

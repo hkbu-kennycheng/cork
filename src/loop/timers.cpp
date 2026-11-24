@@ -30,12 +30,18 @@ void TimerWheel::Init() {
 }
 
 TimerWheel::~TimerWheel() {
+  Close();
+}
+
+void TimerWheel::Close() {
   ClearAll();
   if (initialised_ && !uv_is_closing(reinterpret_cast<uv_handle_t*>(&uv_timer_))) {
     uv_close(reinterpret_cast<uv_handle_t*>(&uv_timer_), nullptr);
     // Run a uv_run(UV_RUN_NOWAIT) so the close callback fires before we leave.
     if (loop_) uv_run(loop_, UV_RUN_NOWAIT);
   }
+  initialised_ = false;
+  loop_ = nullptr;
 }
 
 TimerId TimerWheel::SetTimeout(Callback cb, uint64_t delay_ms) {

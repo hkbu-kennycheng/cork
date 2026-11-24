@@ -30,8 +30,11 @@ EventLoop::EventLoop() : timers_(&loop_) {
 }
 
 EventLoop::~EventLoop() {
-  // Close all uv handles we own. The TimerWheel destructor closes its timer.
-  // The check handle may or may not be active.
+  // Close TimerWheel before closing the loop: member destructors run after
+  // ~EventLoop() finishes, so relying on ~TimerWheel() alone leaves uv_timer_
+  // open and makes uv_loop_close(&loop_) fail with UV_EBUSY (leaking
+  // loop->watchers and signal watchers under ASan/LSan).
+  timers_.Close();
   if (!uv_is_closing(reinterpret_cast<uv_handle_t*>(&check_handle_))) {
     uv_close(reinterpret_cast<uv_handle_t*>(&check_handle_), nullptr);
   }
@@ -46,7 +49,15 @@ EventLoop::~EventLoop() {
   }
   // Drain close callbacks so uv_loop_close succeeds.
   uv_run(&loop_, UV_RUN_NOWAIT);
-  uv_loop_close(&loop_);
+  if (uv_loop_close(&loop_) == UV_EBUSY) {
+    uv_walk(&loop_, [](uv_handle_t* h, void*) {
+      if (!uv_is_closing(h)) uv_close(h, nullptr);
+    }, nullptr);
+    for (int i = 0; i < 4; ++i) {
+      uv_run(&loop_, UV_RUN_NOWAIT);
+      if (uv_loop_close(&loop_) != UV_EBUSY) break;
+    }
+  }
 }
 
 void EventLoop::OnTickKick(uv_async_t* /*handle*/) {
