@@ -417,12 +417,10 @@ void ReadPrevCpuUsage(JSGlobalObject* global, JSValue prev, int64_t* user,
   VM& vm = global->vm();
   (void)vm;
   JSObject* obj = dynamicDowncast<JSC::JSObject>(prev);
-  *user = static_cast<int64_t>(
-      obj->getDirect(vm, JSC::Identifier::fromString(vm, "user"_s))
-          .toNumber(global));
-  *system = static_cast<int64_t>(
-      obj->getDirect(vm, JSC::Identifier::fromString(vm, "system"_s))
-          .toNumber(global));
+  JSValue uv = obj->getDirect(vm, JSC::Identifier::fromString(vm, "user"_s));
+  JSValue sv = obj->getDirect(vm, JSC::Identifier::fromString(vm, "system"_s));
+  *user = uv ? static_cast<int64_t>(uv.toNumber(global)) : 0;
+  *system = sv ? static_cast<int64_t>(sv.toNumber(global)) : 0;
 }
 }  // namespace
 
@@ -648,6 +646,7 @@ EncodedJSValue js_setgroups(JSGlobalObject* global, JSC::CallFrame* frame) {
   ids.reserve(n);
   for (uint32_t i = 0; i < n; ++i) {
     JSValue item = arr->getDirectIndex(global, i);
+    if (!item) item = jsUndefined();
     gid_t g = 0;
     if (item.isNumber()) {
       g = static_cast<gid_t>(static_cast<uint32_t>(item.toNumber(global)));
@@ -720,7 +719,8 @@ EncodedJSValue js_execve(JSGlobalObject* global, JSC::CallFrame* frame) {
     JSObject* arr = dynamicDowncast<JSC::JSObject>(args);
     uint32_t n = arr->getArrayLength();
     for (uint32_t i = 0; i < n; ++i) {
-      argv_storage.push_back(ToUtf8(global, arr->getDirectIndex(global, i)));
+      JSValue item = arr->getDirectIndex(global, i);
+      argv_storage.push_back(ToUtf8(global, item ? item : jsUndefined()));
     }
   }
   for (std::string& s : argv_storage) argv.push_back(s.data());
@@ -735,7 +735,8 @@ EncodedJSValue js_execve(JSGlobalObject* global, JSC::CallFrame* frame) {
     if (arr) {
       uint32_t n = arr->getArrayLength();
       for (uint32_t i = 0; i < n; ++i) {
-        env_storage.push_back(ToUtf8(global, arr->getDirectIndex(global, i)));
+        JSValue item = arr->getDirectIndex(global, i);
+        env_storage.push_back(ToUtf8(global, item ? item : jsUndefined()));
       }
     }
   }

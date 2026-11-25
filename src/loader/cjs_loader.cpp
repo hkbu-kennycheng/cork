@@ -1039,7 +1039,7 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
             if (JSC::JSObject* parent_mod = eval_stack_.back().get()) {
               JSC::JSValue pchildren = parent_mod->getDirect(
                   vm, JSC::Identifier::fromString(vm, "children"_s));
-              if (auto* arr = dynamicDowncast<JSC::JSArray>(pchildren)) {
+              if (auto* arr = pchildren ? dynamicDowncast<JSC::JSArray>(pchildren) : nullptr) {
                 bool has_child = false;
                 const uint32_t len = arr->length();
                 for (uint32_t i = 0; i < len; ++i) {
@@ -1310,7 +1310,7 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
   const bool is_builtin_mod = (id.rfind("node:", 0) == 0);
   if (parent_mod && !is_builtin_mod) {
     JSC::JSValue pchildren = parent_mod->getDirect(vm, JSC::Identifier::fromString(vm, "children"_s));
-    if (auto* arr = dynamicDowncast<JSC::JSArray>(pchildren)) {
+    if (auto* arr = pchildren ? dynamicDowncast<JSC::JSArray>(pchildren) : nullptr) {
       arr->push(global, module);
       if (scope.exception()) (void)scope.tryClearException();
     }
@@ -1360,20 +1360,21 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
   JSC::JSValue make_req = global->getDirect(
       vm, JSC::Identifier::fromString(vm, "__corkMakeRequire"_s));
   JSC::JSValue require = JSC::jsUndefined();
-  if (make_req.isCallable()) {
+  if (make_req && make_req.isCallable()) {
     JSC::MarkedArgumentBuffer mk_args;
     mk_args.append(JSC::jsString(vm, ToWtfStr(filename)));
     JSC::CallData make_call = JSC::getCallData(make_req);
     require = JSC::call(global, make_req, make_call, JSC::jsUndefined(),
                         JSC::ArgList(mk_args));
-    if (scope.exception()) {
-      scope.tryClearException();
+    if (scope.exception() || !require) {
+      if (scope.exception()) scope.tryClearException();
       require = JSC::jsUndefined();
     }
   }
-  if (!require.isCallable()) {
+  if (!require || !require.isCallable()) {
     require = global->getDirect(
         vm, JSC::Identifier::fromString(vm, "__corkRequire"_s));
+    if (!require) require = JSC::jsUndefined();
   }
 
   JSC::MarkedArgumentBuffer argv;

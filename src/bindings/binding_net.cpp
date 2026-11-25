@@ -674,14 +674,14 @@ void DrainAll(JSC::JSGlobalObject* global,
   // wave4 timeout class: assert throws inside 'connection'/'close' handlers
   // vanished silently).
   JSValue process_v = GetProperty(global, global, "process");
-  JSValue fatal = JSValue();
+  JSValue fatal = JSC::jsUndefined();
   if (process_v.isObject()) {
     JSObject* process_obj = dynamicDowncast<JSObject>(process_v);
     if (process_obj) fatal = GetProperty(global, process_obj, "_fatalException");
   }
   for (auto& [s, events] : batch) {
     JSValue js = s->js.get();
-    if (!js.isObject()) { events.clear(); continue; }
+    if (!js || !js.isObject()) { events.clear(); continue; }
     JSObject* js_obj = dynamicDowncast<JSObject>(js);
     JSValue fn = GetProperty(global, js_obj, "_onNetEvent");
     JSC::CallData call_data = JSC::getCallData(fn);

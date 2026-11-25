@@ -103,7 +103,7 @@ std::string InspectValue(JSC::JSGlobalObject* global, JSC::JSValue value) {
   guard.tryClearException();
   JSC::JSValue req = global->getDirect(
       vm, JSC::Identifier::fromString(vm, "__corkRequire"_s));
-  if (req.isCallable()) {
+  if (req && req.isCallable()) {
     JSC::MarkedArgumentBuffer req_args;
     req_args.append(JSC::jsString(vm, WTF::String("util"_s)));
     JSC::JSValue util_v = JSC::call(
@@ -140,7 +140,7 @@ std::string LoadSourceContent(JSC::JSGlobalObject* global,
   if (file == "[eval]" || (file.size() >= 7 && file.rfind("/[eval]") == file.size() - 7)) {
     if (JSC::JSValue ev = global->getDirect(
             global->vm(), JSC::Identifier::fromString(global->vm(), "__corkEvalSource"_s));
-        ev.isString()) {
+        ev && ev.isString()) {
       return FromWtf(ev.toWTFString(global));
     }
     return {};

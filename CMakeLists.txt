@@ -196,8 +196,10 @@ if(CORK_ENABLE_JSC)
   target_include_directories(cork_engine PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/napi>"
-    ${_jsc_incs}
   )
+  # Mark external WebKit/JSC include trees as SYSTEM so third-party headers
+  # do not flood build logs with -Wconversion/-Wexpansion-to-defined warnings.
+  target_include_directories(cork_engine SYSTEM PUBLIC ${_jsc_incs})
   target_compile_options(cork_engine PRIVATE
     -std=c++2b
     -fno-rtti
@@ -213,6 +215,32 @@ if(CORK_ENABLE_JSC)
     icui18n icuuc icudata z m pthread dl rt ssl crypto
   )
   target_compile_definitions(cork_engine PUBLIC CORK_ENABLE_JSC=1)
+  if(EXISTS "${CORK_JSC_BUILD_DIR}/cmakeconfig.h")
+    target_compile_options(cork_engine PUBLIC
+      "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include \"${CORK_JSC_BUILD_DIR}/cmakeconfig.h\">"
+    )
+  endif()
+  # Prebuilt Release JSC disables EXCEPTION_SCOPE_VERIFICATION and
+  # SECURITY_ASSERTIONS, which change JSC::VM / RefCountDebugger / ThrowScope
+  # layouts; keep ASan host builds aligned unless JSC itself used assertions
+  # or ASan.
+  if(CORK_ENABLE_ASAN)
+    set(_jsc_has_exc_verif FALSE)
+    if(EXISTS "${CORK_JSC_BUILD_DIR}/CMakeCache.txt")
+      file(READ "${CORK_JSC_BUILD_DIR}/CMakeCache.txt" _jsc_cache)
+      if(_jsc_cache MATCHES "ENABLE_ASSERTS:[^=]*=ON" OR _jsc_cache MATCHES "sanitize=address")
+        set(_jsc_has_exc_verif TRUE)
+      endif()
+    endif()
+    if(NOT _jsc_has_exc_verif)
+      target_compile_options(cork_engine PUBLIC -U__SANITIZE_ADDRESS__)
+      target_compile_definitions(cork_engine PUBLIC
+        CORK_JSC_DISABLE_ASAN_MACROS=1
+        ENABLE_EXCEPTION_SCOPE_VERIFICATION=0
+        ENABLE_SECURITY_ASSERTIONS=0
+      )
+    endif()
+  endif()
   message(STATUS "Cork: JSC engine enabled (${_jsc_lib})")
 else()
   add_library(cork_engine INTERFACE)

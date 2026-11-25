@@ -38,6 +38,7 @@
 #include <netinet/in.h>
 #include <string>
 #include <sys/socket.h>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -515,6 +516,16 @@ EncodedJSValue js_getPeerName(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(JSC::jsNumber(0));
 }
 
+// Convert libuv's platform-dependent uv_os_fd_t (int on POSIX, HANDLE on Win).
+template <typename T>
+int OsFdToInt(T os_fd) {
+  if constexpr (std::is_pointer_v<T>) {
+    return static_cast<int>(reinterpret_cast<intptr_t>(os_fd));
+  } else {
+    return static_cast<int>(os_fd);
+  }
+}
+
 // bufferSize(id, size, is_recv, out) -> effective buffer size (Node's
 // UDP_HANDLE::BufferSize returns the getsockopt value), negative uv status on
 // failure. Mirrors Node: setsockopt when size > 0, then getsockopt the
@@ -528,7 +539,7 @@ EncodedJSValue js_bufferSize(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_os_fd_t os_fd;
   if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &os_fd) != 0)
     return JSValue::encode(JSC::jsNumber(UV_ENOTSOCK));
-  int fd = static_cast<int>(reinterpret_cast<intptr_t>(os_fd));
+  int fd = OsFdToInt(os_fd);
   if (size != 0) {
     int val = size;
     if (setsockopt(fd, SOL_SOCKET, optname, &val, sizeof(val)) != 0)

@@ -118,6 +118,7 @@ struct StdioSlot {
 
 StdioSlot ParseStdioSlot(JSGlobalObject* global, JSValue v) {
   StdioSlot s;
+  if (!v) return s;
   if (v.isNumber()) {
     s.kind = 3;
     s.fd = static_cast<int>(v.toNumber(global));
@@ -545,7 +546,7 @@ EncodedJSValue js_spawnSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int kill_signal = SIGTERM;
   int64_t uid = -1, gid = -1;
   StdioSlot stdio[3];
-  for (int i = 0; i < 3; ++i) stdio[i] = ParseStdioSlot(global, JSValue());  // pipe
+  for (int i = 0; i < 3; ++i) stdio[i] = ParseStdioSlot(global, JSC::jsUndefined());  // pipe
   if (opts) {
     cwd = OptString(global, opts, "cwd");
     input = OptString(global, opts, "input");

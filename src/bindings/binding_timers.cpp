@@ -211,8 +211,8 @@ int64_t AddTimer(JSGlobalObject* global, JSC::CallFrame* frame, bool repeat) {
     JSObject* arr = JSC::asObject(args);
     uint32_t n = arr->getArrayLength();
     for (uint32_t i = 0; i < n; ++i) {
-      t->callback_and_args.emplace_back(global->vm(),
-                                        arr->getDirectIndex(global, i));
+      JSValue v = arr->getDirectIndex(global, i);
+      t->callback_and_args.emplace_back(global->vm(), v ? v : jsUndefined());
     }
   }
   g_timers.emplace(id, t);
@@ -299,8 +299,10 @@ EncodedJSValue js_setImmediate(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (args_array.isObject()) {
     JSObject* arr = JSC::asObject(args_array);
     const uint32_t n = arr->getArrayLength();
-    for (uint32_t i = 0; i < n; ++i)
-      args->captured.emplace_back(vm, arr->getDirectIndex(global, i));
+    for (uint32_t i = 0; i < n; ++i) {
+      JSValue v = arr->getDirectIndex(global, i);
+      args->captured.emplace_back(vm, v ? v : jsUndefined());
+    }
   }
   args->global = JSC::Strong<JSC::JSGlobalObject>(vm, global);
 
