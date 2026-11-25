@@ -200,8 +200,8 @@ if(CORK_ENABLE_JSC)
   # Mark external WebKit/JSC include trees as SYSTEM so third-party headers
   # do not flood build logs with -Wconversion/-Wexpansion-to-defined warnings.
   target_include_directories(cork_engine SYSTEM PUBLIC ${_jsc_incs})
+  set_target_properties(cork_engine PROPERTIES CXX_STANDARD 23)
   target_compile_options(cork_engine PRIVATE
-    -std=c++2b
     -fno-rtti
     -DNDEBUG
     -DRELEASE_WITHOUT_OPTIMIZATIONS
@@ -270,7 +270,8 @@ else()
 endif()
 # JSC archives are built without RTTI; keep the executable consistent.
 if(CORK_ENABLE_JSC)
-  target_compile_options(cork PRIVATE -std=c++2b -fno-rtti)
+  set_target_properties(cork PROPERTIES CXX_STANDARD 23)
+  target_compile_options(cork PRIVATE -fno-rtti)
 endif()
 
 # ---------------------------------------------------------------------------

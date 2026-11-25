@@ -1722,16 +1722,22 @@ int32_t ck_key_export_raw(ck_key_id id, int32_t form, uint8_t* out,
   } else {
     /* raw-seed: ML-DSA/ML-KEM/SLH-DSA "seed" (EC/DSA seed not exposed). */
     switch (base) {
+#ifdef EVP_PKEY_ML_DSA_44
       case EVP_PKEY_ML_DSA_44:
       case EVP_PKEY_ML_DSA_65:
       case EVP_PKEY_ML_DSA_87:
+#endif
+#ifdef NID_ML_KEM_512
       case NID_ML_KEM_512:
       case NID_ML_KEM_768:
       case NID_ML_KEM_1024:
+#endif
+#ifdef EVP_PKEY_SLH_DSA_SHA2_128S
       case EVP_PKEY_SLH_DSA_SHA2_128S:
       case EVP_PKEY_SLH_DSA_SHA2_128F:
       case EVP_PKEY_SLH_DSA_SHAKE_128S:
       case EVP_PKEY_SLH_DSA_SHAKE_128F:
+#endif
         name = "seed";
         break;
       default:
