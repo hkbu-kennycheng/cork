@@ -265,6 +265,10 @@ JSValue DirentToJs(JSGlobalObject* global, const std::string& name,
 
 void DrainWatchers(JSGlobalObject* global);
 JSValue StatsToJs(JSGlobalObject* global, const uv_stat_t* st, bool bigint);
+JSValue MakeDirent(JSGlobalObject* global, const std::string& name,
+                   const std::string& parent_path, int32_t type,
+                   const std::string& encoding = {});
+
 
 // ---------------------------------------------------------------------------
 // DrainFs — invoked by the engine loop tick hook with the JSC lock held.
@@ -324,7 +328,7 @@ void DrainFsImpl(JSC::JSGlobalObject* global) {
           for (auto& [name, type] : r->entries) {
             JSValue v;
             if (r->with_file_types) {
-              v = DirentToJs(global, name, r->path, type);
+              v = MakeDirent(global, name, r->path, type, r->encoding);
             } else if (r->encoding.empty() || r->encoding == "utf8" || r->encoding == "utf-8") {
               v = NewString(global->vm(), name);
             } else {
@@ -583,8 +587,17 @@ EncodedJSValue js_appendFileSync(JSGlobalObject* global, JSC::CallFrame* frame) 
   return WriteFileSyncImpl(global, frame, true);
 }
 
+std::string PathFromJs(JSGlobalObject* global, JSValue v) {
+  uint8_t* data = nullptr;
+  size_t len = 0;
+  if (GetBackingStore(v, &data, &len)) {
+    return std::string(reinterpret_cast<const char*>(data), len);
+  }
+  return ToUtf8(global, v);
+}
+
 EncodedJSValue js_openSync(JSGlobalObject* global, JSC::CallFrame* frame) {
-  std::string path = ToUtf8(global, frame->argument(0));
+  std::string path = PathFromJs(global, frame->argument(0));
   int flags = IntArg(global, frame->argument(1));
   int mode = IntArg(global, frame->argument(2));
   uv_fs_t req;
@@ -1277,7 +1290,7 @@ JSValue LastFunction(JSC::CallFrame* frame) {
 }
 
 EncodedJSValue js_open(JSGlobalObject* global, JSC::CallFrame* frame) {
-  std::string p = ToUtf8(global, frame->argument(0));
+  std::string p = PathFromJs(global, frame->argument(0));
   int flags = IntArg(global, frame->argument(1));
   int mode = IntArg(global, frame->argument(2));
   auto r = std::make_unique<FsRequest>();
@@ -1748,7 +1761,7 @@ std::string DecodeDirentName(JSGlobalObject* global, const std::string& name,
 
 JSValue MakeDirent(JSGlobalObject* global, const std::string& name,
                    const std::string& parent_path, int32_t type,
-                   const std::string& encoding = {}) {
+                   const std::string& encoding) {
   auto it = g_dirent_ctor.find(global);
   if (it == g_dirent_ctor.end() || !it->second)
     return DirentToJs(global, name, parent_path, type);  // plain-object fallback
