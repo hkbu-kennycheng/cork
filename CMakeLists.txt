@@ -117,6 +117,17 @@ else()
   endif()
 endif()
 
+# Regenerate embedded JS stdlib table from lib/**/*.js before building targets
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/bundle_stdlib.py"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  RESULT_VARIABLE _cork_bundle_rc
+)
+if(NOT _cork_bundle_rc EQUAL 0)
+  message(FATAL_ERROR "scripts/bundle_stdlib.py failed with exit code ${_cork_bundle_rc}")
+endif()
+
 # ---------------------------------------------------------------------------
 # Engine layer (gated on CORK_ENABLE_JSC)
 # ---------------------------------------------------------------------------
@@ -311,7 +322,6 @@ add_test(NAME module_matrix COMMAND test_module_matrix
 # Tests
 # ---------------------------------------------------------------------------
 enable_testing()
-find_package(Python3 COMPONENTS Interpreter)
 
 # ABI test: builds on both native and x32.
 add_executable(test_x32_abi tests/abi/test_x32_abi.cpp)
