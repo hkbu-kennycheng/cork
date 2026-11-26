@@ -1970,11 +1970,12 @@ EncodedJSValue js_watchFile(JSGlobalObject* global, JSC::CallFrame* frame) {
     if (pv.isBoolean()) persistent = pv.asBoolean();
   }
   // Node merges listeners for the same path into one watcher.
-  for (auto& slotp : g_watchers) {
+  for (size_t i = 0; i < g_watchers.size(); i++) {
+    auto& slotp = g_watchers[i];
     if (slotp && slotp->is_poll && slotp->filename == filename) {
       if (listener.isCallable())
         slotp->listeners.emplace_back(global->vm(), listener);
-      return JSValue::encode(NewNumber(global->vm(), static_cast<double>(-1)));
+      return JSValue::encode(NewNumber(global->vm(), static_cast<double>(i)));
     }
   }
   auto slot = std::make_unique<WatchSlot>();

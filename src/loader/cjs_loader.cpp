@@ -536,8 +536,9 @@ std::string BuildCjsEsmWrapper(const std::string& cjs_id,
                                 const std::vector<std::string>& named_exports) {
   std::string out;
   out.reserve(64 + named_exports.size() * 32);
+  std::string req_id = (cjs_id.rfind("file://", 0) == 0) ? file_url_to_path(cjs_id) : cjs_id;
   out += "const __cork_m = __corkRequire(\"";
-  out += EscapeJsString(cjs_id);
+  out += EscapeJsString(req_id);
   out += "\");\n";
   out += "export const __esModule = true;\n";
   for (const std::string& name : named_exports) {

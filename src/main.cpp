@@ -162,6 +162,18 @@ int main(int argc, char** argv) {
       preload_esm.emplace_back(arg.substr(9));
       continue;
     }
+    if (arg == "--env-file" || arg == "--env-file-if-exists") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: %s requires an argument\n", arg.c_str());
+        return 9;
+      }
+      net_flags.emplace_back(arg + "=" + argv[++i]);
+      continue;
+    }
+    if (arg.rfind("--env-file=", 0) == 0 || arg.rfind("--env-file-if-exists=", 0) == 0) {
+      net_flags.emplace_back(arg);
+      continue;
+    }
     if (arg == "--experimental-require-module") {
       allow_require_esm = true;
       net_flags.emplace_back(arg);

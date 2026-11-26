@@ -318,7 +318,7 @@ std::set<std::string>& builtin_set() {
       "events", "module", "os", "path", "path/posix", "path/win32",
       "process", "string_decoder", "timers", "url", "util", "util/types",
       // Tier 2
-      "fs", "fs/promises", "stream", "stream/promises", "stream/web",
+      "fs", "fs/promises", "stream", "stream/iter", "stream/promises", "stream/web",
       "diagnostics_channel", "querystring", "v8",
       // internal/* (hidden from user code; registered with the prefix)
       "internal/errors", "internal/buffer", "internal/process",
