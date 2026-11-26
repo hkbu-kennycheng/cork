@@ -83,7 +83,9 @@ jobs:
             fi
           done
           HOST_JSC="${CORK_HOST_JSC_DIR:-}"
-          if [ -z "${HOST_JSC}" ] && [ -n "${SHARED}" ] && [ -r "${SHARED}/build/jsc-host/lib/libJavaScriptCore.a" ]; then
+          if [ -z "${HOST_JSC}" ] && [ -n "${SHARED}" ] && [ -r "${SHARED}/build/jsc-host-asan/lib/libJavaScriptCore.a" ]; then
+            HOST_JSC="${SHARED}/build/jsc-host-asan"
+          elif [ -z "${HOST_JSC}" ] && [ -n "${SHARED}" ] && [ -r "${SHARED}/build/jsc-host/lib/libJavaScriptCore.a" ]; then
             HOST_JSC="${SHARED}/build/jsc-host"
           fi
           HOST_LIBUV=""

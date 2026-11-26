@@ -1,0 +1,63 @@
+{
+  "suite": "sequential",
+  "wave": "wave2-core-loop",
+  "archMode": "x86_64",
+  "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
+  "upstreamVersion": "v24.22.3",
+  "timeoutMs": 40000.0,
+  "elapsedSeconds": 0.32,
+  "summary": {
+    "total": 4,
+    "executed": 2,
+    "pass": 2,
+    "fail": 0,
+    "skip": 2,
+    "timeout": 0,
+    "error": 0,
+    "passRate": 100.0
+  },
+  "regressions": [],
+  "xpasses": [],
+  "results": [
+    {
+      "test": "test/sequential/test-process-title.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 134,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/sequential/test-process-warnings.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 189,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/sequential/test-timers-block-eventloop.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/sequential/test-timers-set-interval-excludes-callback-duration.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals"
+      ],
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

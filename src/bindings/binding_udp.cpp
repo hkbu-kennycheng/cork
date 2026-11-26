@@ -725,7 +725,7 @@ static void ThrowOrFatal(JSC::JSGlobalObject* global, JSC::ThrowScope& scope,
   JSC::CallData fatal_data = JSC::getCallData(fatal);
   if (fatal_data.type == JSC::CallData::Type::None) return;
   JSC::VM& vm = global->vm();
-  JSC::ThrowScope fscope = JSC::ThrowScope(vm);
+  JSC::ThrowScope fscope = DECLARE_THROW_SCOPE(vm);
   JSC::MarkedArgumentBuffer fargv;
   fargv.append(exception);
   JSC::call(global, fatal, fatal_data, jsUndefined(), JSC::ArgList(fargv));
@@ -775,7 +775,7 @@ void DrainUdpQueue(JSC::JSGlobalObject* global) {
             argv.append(ev.code == 0 ? JSValue(jsNull())
                                      : JSC::jsNumber(ev.code));
             argv.append(JSC::jsNumber(ev.bytes));
-            JSC::ThrowScope scope = JSC::ThrowScope(vm);
+            JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
             JSC::call(global, oncomplete, oc_data, req, JSC::ArgList(argv));
             ThrowOrFatal(global, scope, fatal);
           }
@@ -799,7 +799,7 @@ void DrainUdpQueue(JSC::JSGlobalObject* global) {
         argv.append(JSC::jsNumber(ev.extra));
         argv.append(jsNull());
       }
-      JSC::ThrowScope scope = JSC::ThrowScope(vm);
+      JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
       JSC::call(global, fn, call_data, js, JSC::ArgList(argv));
       ThrowOrFatal(global, scope, fatal);
     }

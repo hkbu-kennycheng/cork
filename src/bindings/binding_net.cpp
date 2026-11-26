@@ -693,7 +693,7 @@ void DrainAll(JSC::JSGlobalObject* global,
       else argv.append(NewUint8ArrayFrom(global, ev.data.data(), ev.data.size()));
       argv.append(JSC::jsNumber(ev.code));
       argv.append(JSC::jsNumber(ev.extra));
-      JSC::ThrowScope scope = JSC::ThrowScope(vm);
+      JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
       JSC::call(global, fn, call_data, js, JSC::ArgList(argv));
       if (JSValue exception = scope.exception()) {
         scope.tryClearException();
@@ -709,7 +709,7 @@ void DrainAll(JSC::JSGlobalObject* global,
         }
         JSC::CallData fatal_data = JSC::getCallData(fatal);
         if (fatal_data.type != JSC::CallData::Type::None) {
-          JSC::ThrowScope fscope = JSC::ThrowScope(vm);
+          JSC::ThrowScope fscope = DECLARE_THROW_SCOPE(vm);
           JSC::MarkedArgumentBuffer fargv;
           fargv.append(exception);
           JSC::call(global, fatal, fatal_data, js, JSC::ArgList(fargv));

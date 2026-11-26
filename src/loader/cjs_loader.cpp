@@ -744,7 +744,7 @@ JSC::JSObject* ThrowNodeCodeError(JSC::JSGlobalObject* global,
 JSC_DEFINE_HOST_FUNCTION(HostRequire, (JSC::JSGlobalObject* global,
                                        JSC::CallFrame* frame)) {
   JSC::VM& vm = global->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   CjsLoader* self = ActiveLoader(vm);
   if (!self) {
     JSC::throwTypeError(global, scope, "require() is not installed"_s);
@@ -774,7 +774,7 @@ JSC_DEFINE_HOST_FUNCTION(HostRequire, (JSC::JSGlobalObject* global,
 JSC_DEFINE_HOST_FUNCTION(HostResolveFilename, (JSC::JSGlobalObject* global,
                                                JSC::CallFrame* frame)) {
   JSC::VM& vm = global->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   CjsLoader* self = ActiveLoader(vm);
   if (!self) return JSC::encodedJSUndefined();
   std::string request = FromWtfStr(frame->argument(0).toWTFString(global));
@@ -832,7 +832,7 @@ JSC_DEFINE_HOST_FUNCTION(HostSetModuleHooks, (JSC::JSGlobalObject* global,
 JSC_DEFINE_HOST_FUNCTION(HostRunMain, (JSC::JSGlobalObject* global,
                                        JSC::CallFrame* frame)) {
   JSC::VM& vm = global->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   CjsLoader* self = ActiveLoader(vm);
   if (!self) return JSC::encodedJSUndefined();
   std::string main_path;
@@ -915,7 +915,7 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
                                     bool is_main) {
   JSC::VM& vm = global->vm();
   JSC::JSLockHolder lock(vm);
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
 
   if (!is_main && !allow_require_esm_) {
     std::string disp = (file_url.compare(0, 7, "file://") == 0)
@@ -1285,7 +1285,7 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
                                          bool is_main) {
   JSC::VM& vm = global->vm();
   JSC::JSLockHolder lock(vm);
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
 
   JSC::JSObject* parent_mod =
       eval_stack_.empty() ? nullptr : eval_stack_.back().get();

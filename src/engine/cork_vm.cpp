@@ -190,7 +190,7 @@ bool CorkVM::EvalModule(const std::string& source, const std::string& filename) 
   JSC::VM& vm = this->vm();
   JSC::JSLockHolder lock(vm);
   impl_->global->setEvalSourceInfo(source, true);
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   impl_->cjs->EvalModule(impl_->global, source, filename);
   if (scope.exception()) {
     JSC::JSValue ex = scope.exception();
@@ -359,7 +359,7 @@ void CorkVM::emitExit() {
     JSC::MarkedArgumentBuffer argv;
     argv.append(JSC::jsString(vm, WTF::String::fromUTF8("exit")));
     argv.append(JSC::jsNumber(exit_code));
-    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
     JSC::call(impl_->global, emit, cd, process, JSC::ArgList(argv));
     if (scope.exception()) (void)scope.tryClearException();
   }

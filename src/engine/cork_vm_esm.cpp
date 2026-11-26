@@ -56,7 +56,7 @@ bool CorkVM::EsmFetch(const std::string& url, std::string* source,
     if (result.format == loader::ModuleFormat::kBuiltins && cjs_loader() && global()) {
       JSC::JSGlobalObject* g = global();
       JSC::VM& v = g->vm();
-      JSC::CatchScope scope = JSC::CatchScope(v);
+      JSC::CatchScope scope = DECLARE_CATCH_SCOPE(v);
       JSC::JSValue exports = cjs_loader()->Require(g, url, "");
       if (scope.exception()) {
         (void)scope.tryClearException();

@@ -299,7 +299,7 @@ void UnpinBuffer(void* pin) {
 void InvokeCallback(JSC::JSGlobalObject* global, JSC::JSValue callback,
                     std::initializer_list<JSValue> args) {
   JSC::VM& vm = global->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   JSC::CallData call_data = JSC::getCallData(callback);
   if (call_data.type == JSC::CallData::Type::None) return;
   JSC::MarkedArgumentBuffer argv;
@@ -352,7 +352,7 @@ bool DrainTicks(JSC::JSGlobalObject* global) {
   // as a pass runs nothing; this is what makes re-entrant nextTicks (a
   // callback enqueuing another) run within a single drain.
   for (int it = 0; it < 10000; ++it) {
-    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
     JSC::CallData call_data = JSC::getCallData(g_tick_callback.get());
     if (call_data.type == JSC::CallData::Type::None) return ran_any;
     JSC::MarkedArgumentBuffer argv;

@@ -276,7 +276,7 @@ void DrainCaresQueue(JSC::JSGlobalObject* global) {
           }
           argv.append(arr_obj);
         }
-        JSC::ThrowScope scope = JSC::ThrowScope(vm);
+        JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
         JSC::call(global, oncomplete, call_data, req_v, JSC::ArgList(argv));
         if (scope.exception()) scope.tryClearException();
       }

@@ -1,0 +1,41 @@
+{
+  "suite": "sequential",
+  "wave": "wave3-modules-fs",
+  "archMode": "x86_64",
+  "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
+  "upstreamVersion": "v24.22.3",
+  "timeoutMs": 120000,
+  "elapsedSeconds": 0.15,
+  "summary": {
+    "total": 2,
+    "executed": 2,
+    "pass": 1,
+    "fail": 1,
+    "skip": 0,
+    "timeout": 0,
+    "error": 0,
+    "passRate": 50.0
+  },
+  "regressions": [],
+  "xpasses": [],
+  "results": [
+    {
+      "test": "test/sequential/test-module-loading.js",
+      "status": "FAIL",
+      "reason": "",
+      "duration_ms": 73,
+      "flags": [],
+      "stdout": "",
+      "stderr": "load test-module-loading.js\nload fixtures/b/d.js\nload package/index.js\nload fixtures/b/c.js\nload fixtures/a.js\ntest index.js modules ids and relative loading\ntest index.js in a folder with a trailing slash\nAssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  Comparison {\n    code: 'MODULE_NOT_FOUND',\n+   message: \"Cannot find module '../fixtures/packages/missing-main-no-index'\"\n-   message: /packages[/\\\\]missing-main-no-index[/\\\\]doesnotexist\\.js'\\. Please.+package\\.json.+valid \"main\"/,\n-   path: /fixtures[/\\\\]packages[/\\\\]missing-main-no-index[/\\\\]package\\.json/,\n-   requestPath: /^\\.\\.[/\\\\]fixtures[/\\\\]packages[/\\\\]missing-main-no-index$/\n  }\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/sequential/test-module-loading.js:119:14\n__corkRunMain@[native code]\nrunMain@node:module:289:34\n@node:module:303:29\n"
+    },
+    {
+      "test": "test/sequential/test-require-cache-without-stat.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 71,
+      "flags": [],
+      "stdout": "counterBefore = 0\ncounterAfter = 0\nb/c.js exit\n",
+      "stderr": "load fixtures/b/d.js\nload package/index.js\nload fixtures/b/c.js\nload fixtures/a.js\n"
+    }
+  ]
+}

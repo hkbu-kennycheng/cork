@@ -248,7 +248,7 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
 JSC_DEFINE_HOST_FUNCTION(InternalBindingTrampoline, (JSC::JSGlobalObject* global,
                                                     JSC::CallFrame* frame)) {
   JSC::VM& vm = global->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   WTF::String name = frame->argument(0).toWTFString(global);
   RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
   JSC::EncodedJSValue value = loader::BuiltinRegistry::instance().InternalBinding(
@@ -332,7 +332,7 @@ JSC::JSPromise* CorkGlobalObject::moduleLoaderImportModule(
     WTF::RefPtr<JSC::ScriptFetchParameters> parameters,
     const JSC::SourceOrigin& sourceOrigin, bool deferred) {
   JSC::VM& vm = globalObject->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   WTF::String specifier = moduleNameValue->value(globalObject);
   RETURN_IF_EXCEPTION(scope, nullptr);
   WTF::String referrer_str =
@@ -347,7 +347,7 @@ JSC::Identifier CorkGlobalObject::moduleLoaderResolve(
     JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*, JSC::JSValue name,
     JSC::JSValue referrer, WTF::RefPtr<JSC::ScriptFetcher>, bool) {
   JSC::VM& vm = globalObject->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
 
   std::string specifier = FromWtf(name.toWTFString(globalObject));
   RETURN_IF_EXCEPTION(scope, {});
@@ -372,7 +372,7 @@ JSC::JSPromise* CorkGlobalObject::moduleLoaderFetch(
     JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*, JSC::JSValue key,
     WTF::RefPtr<JSC::ScriptFetchParameters>, WTF::RefPtr<JSC::ScriptFetcher>) {
   JSC::VM& vm = globalObject->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
 
   std::string url = FromWtf(key.toWTFString(globalObject));
   RETURN_IF_EXCEPTION(scope, nullptr);
@@ -408,7 +408,7 @@ JSC::JSObject* CorkGlobalObject::moduleLoaderCreateImportMetaProperties(
     JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*, JSC::JSValue key,
     JSC::JSModuleRecord*, WTF::RefPtr<JSC::ScriptFetcher>) {
   JSC::VM& vm = globalObject->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
 
   JSC::JSObject* meta =
       JSC::JSFinalObject::create(vm, globalObject->nullPrototypeObjectStructure());
@@ -708,7 +708,7 @@ bool CorkGlobalObject::evaluateEsm(const std::string& source,
       JSC::SourceProviderSourceType::Module);
   JSC::JSPromise* promise = nullptr;
   {
-    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
     promise = JSC::loadAndEvaluateModule(this, std::move(code), nullptr);
     if (scope.exception()) {
       JSC::JSValue ex = scope.exception();
@@ -745,7 +745,7 @@ bool CorkGlobalObject::evaluatePrint(const std::string& source,
       "const __corkPrintVal = eval(\"" + esc + "\");\n"
       "if (typeof __corkPrintVal === 'string') console.log(__corkPrintVal);\n"
       "else console.log(require('util').inspect(__corkPrintVal));\n";
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   cork_->cjs_loader()->EvalModule(this, wrapper, filename);
   if (scope.exception()) {
     JSC::JSValue ex = scope.exception();
@@ -759,7 +759,7 @@ bool CorkGlobalObject::evaluatePrint(const std::string& source,
 bool CorkGlobalObject::runMain(const std::string& path) {
   JSC::VM& vm = this->vm();
   JSC::JSLockHolder lock(vm);
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   try {
     if (JSC::JSObject* run_fn = cork_->cjs_loader()->run_main_fn(); run_fn && JSC::JSValue(run_fn).isCallable()) {
       JSC::MarkedArgumentBuffer args;
@@ -797,7 +797,7 @@ bool CorkGlobalObject::preloadEsm(const std::string& request) {
   JSC::JSLockHolder lock(vm);
   JSC::JSPromise* promise = nullptr;
   {
-    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
     promise = JSC::importModule(
         this, JSC::Identifier::fromString(vm, ToWtf(url)),
         JSC::Identifier::fromString(vm, ToWtf(ref)), nullptr, nullptr);
@@ -817,7 +817,7 @@ bool CorkGlobalObject::preloadEsm(const std::string& request) {
 bool CorkGlobalObject::preload(const std::string& request) {
   JSC::VM& vm = this->vm();
   JSC::JSLockHolder lock(vm);
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   try {
     cork_->cjs_loader()->Require(this, request, "");
     if (scope.exception()) {
@@ -846,7 +846,7 @@ bool CorkGlobalObject::runBeforeExit() {
     auto catchScope = DECLARE_CATCH_SCOPE(vm);
     if (!fn.isCallable()) return false;
   }
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   JSC::CallData call_data = JSC::getCallData(fn);
   JSC::MarkedArgumentBuffer argv;
   JSC::ArgList args(argv);
