@@ -368,7 +368,7 @@ void DrainFsImpl(JSC::JSGlobalObject* global) {
       }
     }
     // DrainWatchers is invoked once after the batch loop (see below).
-    JSC::ThrowScope scope(global->vm());
+    auto scope = DECLARE_THROW_SCOPE(global->vm());
     JSC::call(global, cb, cd, jsUndefined(), JSC::ArgList(argv));
     if (JSValue ex = scope.exception()) {
       scope.tryClearException();
@@ -388,7 +388,7 @@ void DrainFsImpl(JSC::JSGlobalObject* global) {
         if (fcd.type != JSC::CallData::Type::None) {
           JSC::MarkedArgumentBuffer fargv;
           fargv.append(ex);
-          JSC::ThrowScope fscope(global->vm());
+          auto fscope = DECLARE_THROW_SCOPE(global->vm());
           JSC::call(global, fatal, fcd, jsUndefined(), JSC::ArgList(fargv));
           if (fscope.exception()) fscope.tryClearException();
         }
@@ -1776,7 +1776,7 @@ JSValue MakeDirent(JSGlobalObject* global, const std::string& name,
   argv.append(NewString(global->vm(), DecodeDirentName(global, name, encoding)));
   argv.append(NewString(global->vm(), parent_path));
   argv.append(NewNumber(global->vm(), type));
-  JSC::ThrowScope scope(global->vm());
+  auto scope = DECLARE_THROW_SCOPE(global->vm());
   JSValue d = JSC::construct(global, ctor, cd, argv);
   if (scope.exception()) scope.tryClearException();
   return d;
@@ -2151,7 +2151,7 @@ void DrainWatchers(JSGlobalObject* global) {
         JSC::MarkedArgumentBuffer argv;
         argv.append(curr);
         argv.append(prev);
-        JSC::ThrowScope scope(global->vm());
+        auto scope = DECLARE_THROW_SCOPE(global->vm());
         JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
         if (JSValue ex = scope.exception()) {
           scope.tryClearException();
@@ -2163,7 +2163,7 @@ void DrainWatchers(JSGlobalObject* global) {
             if (fcd.type != JSC::CallData::Type::None) {
               JSC::MarkedArgumentBuffer fargv;
               fargv.append(ex);
-              JSC::ThrowScope fscope(global->vm());
+              auto fscope = DECLARE_THROW_SCOPE(global->vm());
               JSC::call(global, fatal, fcd, jsUndefined(), JSC::ArgList(fargv));
               if (fscope.exception()) fscope.tryClearException();
             }
