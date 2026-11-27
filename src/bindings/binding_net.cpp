@@ -332,6 +332,22 @@ EncodedJSValue js_connectPipe(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
   if (!s) { Throw(global, NewError(global, "net: invalid socket handle")); return JSValue::encode(jsUndefined()); }
   std::string path = ToUtf8(global, frame->argument(1));
+  uv_os_fd_t old_fd = -1;
+  if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &old_fd) == 0 && old_fd >= 0) {
+    int dup_fd = dup(static_cast<int>(old_fd));
+    if (dup_fd >= 0) {
+      uv_stream_t* old_handle = s->handle;
+      old_handle->data = nullptr;
+      uv_close(reinterpret_cast<uv_handle_t*>(old_handle), [](uv_handle_t* h) {
+        delete reinterpret_cast<uv_pipe_t*>(h);
+      });
+      auto* new_pipe = new uv_pipe_t;
+      uv_pipe_init(event_loop(), new_pipe, 0);
+      new_pipe->data = s;
+      s->handle = reinterpret_cast<uv_stream_t*>(new_pipe);
+      uv_pipe_open(new_pipe, dup_fd);
+    }
+  }
   s->connect_req.data = s;
 #if UV_VERSION_HEX >= 0x012e00
   int crc = uv_pipe_connect2(&s->connect_req, reinterpret_cast<uv_pipe_t*>(s->handle),
