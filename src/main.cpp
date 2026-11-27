@@ -225,6 +225,28 @@ int main(int argc, char** argv) {
       net_flags.emplace_back(arg);
       continue;
     }
+    if (arg == "--max-http-header-size" || arg.rfind("--max-http-header-size=", 0) == 0) {
+      std::string value;
+      if (arg == "--max-http-header-size") {
+        if (i + 1 >= argc) {
+          std::fprintf(stderr, "error: --max-http-header-size requires an argument\n");
+          return 9;
+        }
+        value = argv[++i];
+      } else {
+        value = arg.substr(23);
+      }
+      bool valid = !value.empty();
+      for (char c : value) {
+        if (c < '0' || c > '9') { valid = false; break; }
+      }
+      if (!valid) {
+        std::fprintf(stderr, "Error: --max-http-header-size must be a positive integer. Received %s\n", value.c_str());
+        return 9;
+      }
+      net_flags.emplace_back("--max-http-header-size=" + value);
+      continue;
+    }
     if (arg.rfind("--network-family-autoselection-attempt-timeout=", 0) == 0) {
       // Node validates a positive integer and exits 9 on garbage.
       const size_t eq = arg.find('=');
