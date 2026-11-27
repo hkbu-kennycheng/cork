@@ -854,6 +854,17 @@ EncodedJSValue js_bindClient(JSGlobalObject* global, JSC::CallFrame* frame) {
 }
 
 // isPipe(id): 1 when the socket is a pipe handle.
+EncodedJSValue js_pipeChmod(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  if (!s || !s->handle || !s->is_pipe) return JSValue::encode(JSC::jsNumber(UV_EINVAL));
+  int readable = static_cast<int>(frame->argument(1).toInt32(global));
+  int writable = static_cast<int>(frame->argument(2).toInt32(global));
+  int flags = (readable ? UV_READABLE : 0) | (writable ? UV_WRITABLE : 0);
+  if (flags == 0) return JSValue::encode(JSC::jsNumber(0));
+  int rc = uv_pipe_chmod(reinterpret_cast<uv_pipe_t*>(s->handle), flags);
+  return JSValue::encode(JSC::jsNumber(rc));
+}
+
 EncodedJSValue js_isPipe(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
   return JSValue::encode(JSC::jsNumber(s && s->is_pipe ? 1 : 0));
@@ -1058,6 +1069,7 @@ EncodedJSValue ProvideNet(JSC::JSGlobalObject* global, const std::string& name) 
   add("setReusePort", js_setReusePort);
   add("adoptHandle", js_adoptHandle);
   add("bindClient", js_bindClient);
+  add("pipeChmod", js_pipeChmod);
   add("isPipe", js_isPipe);
   add("setNoDelay", js_setNoDelay);
   add("setKeepAlive", js_setKeepAlive);
