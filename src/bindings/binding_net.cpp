@@ -515,8 +515,8 @@ EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
   int rc = uv_write(&w->req, s->handle, &iov, 1, OnWrite);
   if (rc != 0) {
     delete w;
-    Throw(global, NewSystemError(global, rc, "write", ""));
-    return JSValue::encode(JSC::jsNumber(-1));
+    EnqueueEvent(s, 6, rc, token);
+    return JSValue::encode(JSC::jsNumber(token));
   }
   return JSValue::encode(JSC::jsNumber(token));
 }
