@@ -319,7 +319,7 @@ std::set<std::string>& builtin_set() {
       "process", "string_decoder", "timers", "url", "util", "util/types",
       // Tier 2
       "fs", "fs/promises", "stream", "stream/iter", "stream/promises", "stream/web",
-      "diagnostics_channel", "querystring", "v8",
+      "diagnostics_channel", "querystring", "v8", "zlib", "zlib/iter",
       // internal/* (hidden from user code; registered with the prefix)
       "internal/errors", "internal/buffer", "internal/process",
       "internal/validators", "internal/util", "internal/modules/cjs/loader",
