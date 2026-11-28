@@ -1653,6 +1653,13 @@ class ResolverCore {
     std::string first_not_found;
     while (true) {
       std::string pkg_dir = path_join(dir, "node_modules") + "/" + name;
+      if (subpath == ".") {
+        if (file_exists(pkg_dir)) return pkg_dir;
+        for (const char* ext : {".js", ".json", ".node"}) {
+          std::string candidate = pkg_dir + ext;
+          if (file_exists(candidate)) return candidate;
+        }
+      }
       if (dir_exists(pkg_dir) || file_exists(pkg_dir)) {
         try {
           ResolveResult r = resolve_from_package(
