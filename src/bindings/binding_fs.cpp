@@ -1120,7 +1120,7 @@ EncodedJSValue js_readFile(JSGlobalObject* global, JSC::CallFrame* frame) {
     if (size > 0x3FFFFFFF) size = 0x3FFFFFFF;
     if (size > 0) self->owned_data.reserve(static_cast<size_t>(size));
     uint8_t chunk[8192];
-    int64_t offset = 0;
+    int64_t offset = -1;
     while (true) {
       uv_buf_t buf = uv_buf_init(reinterpret_cast<char*>(chunk), sizeof(chunk));
       uv_fs_t rreq;

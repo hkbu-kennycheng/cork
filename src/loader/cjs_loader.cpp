@@ -1371,6 +1371,7 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
   if (make_req && make_req.isCallable()) {
     JSC::MarkedArgumentBuffer mk_args;
     mk_args.append(JSC::jsString(vm, ToWtfStr(filename)));
+    mk_args.append(module);
     JSC::CallData make_call = JSC::getCallData(make_req);
     require = JSC::call(global, make_req, make_call, JSC::jsUndefined(),
                         JSC::ArgList(mk_args));

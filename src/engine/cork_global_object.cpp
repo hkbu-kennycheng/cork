@@ -542,7 +542,12 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
   const char* globals_expr =
       "(function() {"
       "  const __require = globalThis.__corkRequire;"
-      "  globalThis.__corkMakeRequire = function(parent) {"
+      "  globalThis.__corkMakeRequire = function(parent, mod) {"
+      "    if (mod && globalThis.process && globalThis.process.pendingDeprecation) {"
+      "      let _p = mod.parent; let _warned = false;"
+      "      const _w = () => { if (!_warned) { _warned = true; globalThis.process.emitWarning('module.parent is deprecated due to accuracy issues. Please use require.main to find program entry point instead.', 'DeprecationWarning', 'DEP0144'); } };"
+      "      Object.defineProperty(mod, 'parent', { configurable: true, enumerable: true, get() { _w(); return _p; }, set(v) { _w(); _p = v; } });"
+      "    }"
       "    const req = function require(id) {"
       "      if (typeof id !== 'string') { const e = new TypeError('The \"id\" argument must be of type string. Received ' + id); e.code = 'ERR_INVALID_ARG_TYPE'; throw e; }"
       "      if (id === '') { const e = new TypeError(\`The argument 'id' must be a non-empty string. Received ''\`); e.code = 'ERR_INVALID_ARG_VALUE'; throw e; }"
