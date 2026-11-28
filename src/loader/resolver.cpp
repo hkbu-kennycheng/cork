@@ -504,7 +504,10 @@ bool path_is_absolute(std::string_view path) {
 
 std::string path_normalize(std::string_view path) {
   bool absolute = path_is_absolute(path);
-  bool trailing = !path.empty() && path.back() == '/';
+  bool trailing = !path.empty() &&
+      (path.back() == '/' || path == "." || path == ".." ||
+       (path.size() >= 2 && path.compare(path.size() - 2, 2, "/.") == 0) ||
+       (path.size() >= 3 && path.compare(path.size() - 3, 3, "/..") == 0));
   std::vector<std::string> stack;
   size_t i = 0;
   while (i < path.size()) {

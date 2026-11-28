@@ -1448,7 +1448,7 @@ EncodedJSValue js_truncate(JSGlobalObject* global, JSC::CallFrame* frame) {
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), LastFunction(frame));
   r->path = p;
   r->kind = 0;
-  r->syscall = "truncate";
+  r->syscall = "open";
   r->fd = len;  // stash target size for the ftruncate step
   FsRequest* raw = TrackRequest(std::move(r));
   uv_fs_open(event_loop(), &raw->req, p.c_str(), UV_FS_O_WRONLY, 0666,
@@ -1481,7 +1481,7 @@ EncodedJSValue js_truncateSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   uv_fs_t creq;
   uv_fs_close(event_loop(), &creq, fd, nullptr);
   uv_fs_req_cleanup(&creq);
-  if (rc < 0) Throw(global, NewSystemError(global, rc, "truncate", p));
+  if (rc < 0) Throw(global, NewSystemError(global, rc, "open", p));
   return JSValue::encode(jsUndefined());
 }
 

@@ -214,12 +214,14 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
         !stack.empty();
     if (is_err) {
       const std::string label = nm.empty() ? std::string("Error") : nm;
+      std::string code = SafeGetStringProp(global, obj, "code"_s);
+      std::string suffix = code.empty() ? std::string() : ("\n{\n  code: '" + code + "'\n}");
       if (!stack.empty()) {
         if (stack.rfind(label + ":", 0) == 0 || stack.rfind(label + " [", 0) == 0)
-          return stack;
-        return label + (msg.empty() ? std::string() : ": " + msg) + "\n" + stack;
+          return stack + suffix;
+        return label + (msg.empty() ? std::string() : ": " + msg) + "\n" + stack + suffix;
       }
-      return label + (msg.empty() ? std::string() : ": " + msg);
+      return label + (msg.empty() ? std::string() : ": " + msg) + suffix;
     }
   }
   std::string inspected = InspectValue(global, thrown);
