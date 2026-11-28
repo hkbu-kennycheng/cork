@@ -923,7 +923,7 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
                            : file_url;
     JSC::throwVMError(global, scope,
                       ThrowNodeCodeError(global, "ERR_REQUIRE_ESM",
-                                         "Must use import to load ES Module: " + disp));
+                                         "require() of ES Module " + disp + " not supported.\nInstead change the require of " + disp + " to a dynamic import() which is available in all CommonJS modules."));
     return JSC::jsUndefined();
   }
 
@@ -989,6 +989,13 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
   JSC::VM& vm = global->vm();
   JSC::JSLockHolder lock(vm);
 
+  if (!is_main && req.rfind("node:", 0) == 0 && !is_builtin_module(req)) {
+    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
+    JSC::throwVMError(global, scope,
+                      ThrowNodeCodeError(global, "ERR_UNKNOWN_BUILTIN_MODULE",
+                                         "No such built-in module: " + req));
+    return JSC::jsUndefined();
+  }
   if (!is_main && is_builtin_module(req)) {
     if (req.rfind("node:", 0) != 0) {
       if (JSC::JSObject* mc = module_cache_obj_.get()) {
