@@ -1034,9 +1034,32 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
         ? std::vector<std::string>{"node", "module-sync", "require", "default"}
         : std::vector<std::string>{"node", "require", "default"};
     id = resolver_.require_resolve(req, parent_dir, opts);
-    char rp_buf[PATH_MAX];
-    if (::realpath(id.c_str(), rp_buf) != nullptr) {
-      id = rp_buf;
+    bool preserve_symlinks = false;
+    {
+      auto cs = DECLARE_CATCH_SCOPE(vm);
+      JSC::JSValue procVal = global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+      if (!cs.exception() && procVal.isObject()) {
+        JSC::JSValue argvVal = procVal.get(global, JSC::Identifier::fromString(vm, "execArgv"_s));
+        if (!cs.exception() && argvVal.isObject()) {
+          if (auto* arr = dynamicDowncast<JSC::JSArray>(argvVal)) {
+            for (uint32_t i = 0; i < arr->length(); ++i) {
+              JSC::JSValue v = arr->getIndex(global, i);
+              if (cs.exception()) break;
+              if (v.isString()) {
+                std::string arg = FromWtfStr(v.toWTFString(global));
+                if (arg == "--preserve-symlinks") { preserve_symlinks = true; break; }
+              }
+            }
+          }
+        }
+      }
+      if (cs.exception()) (void)cs.tryClearException();
+    }
+    if (!preserve_symlinks) {
+      char rp_buf[PATH_MAX];
+      if (::realpath(id.c_str(), rp_buf) != nullptr) {
+        id = rp_buf;
+      }
     }
   }
   if (is_builtin_module(id))
@@ -1135,6 +1158,17 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
   JSC::JSValue exports;
   if (source->format == ModuleFormat::kJson) {
     exports = LoadJson(global, *source);
+  } else {
+    exports = LoadFile(global, *source, is_main);
+  }
+  if (auto throwScope = DECLARE_THROW_SCOPE(vm); throwScope.exception()) {
+    cache_.erase(id);
+    if (JSC::JSObject* mc = module_cache_obj_.get()) {
+      mc->deleteProperty(global, JSC::Identifier::fromString(vm, ToWtfStr(id)));
+    }
+    return JSC::jsUndefined();
+  }
+  if (source->format == ModuleFormat::kJson) {
     if (JSC::JSObject* mc = module_cache_obj_.get()) {
       auto cs = DECLARE_CATCH_SCOPE(vm);
       JSC::JSObject* mod_obj = JSC::constructEmptyObject(global, global->objectPrototype());
@@ -1145,15 +1179,6 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
       mc->putDirect(vm, JSC::Identifier::fromString(vm, ToWtfStr(id)), mod_obj);
       if (cs.exception()) (void)cs.tryClearException();
     }
-  } else {
-    exports = LoadFile(global, *source, is_main);
-  }
-  if (auto throwScope = DECLARE_THROW_SCOPE(vm); throwScope.exception()) {
-    cache_.erase(id);
-    if (JSC::JSObject* mc = module_cache_obj_.get()) {
-      mc->deleteProperty(global, JSC::Identifier::fromString(vm, ToWtfStr(id)));
-    }
-    return JSC::jsUndefined();
   }
   cache_[id] = JSC::Strong<JSC::Unknown>(vm, exports);
   return exports;
