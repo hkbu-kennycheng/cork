@@ -307,6 +307,18 @@ std::optional<std::string> read_file(const std::string& path) {
   return ss.str();
 }
 
+std::optional<std::string> read_package_json_or_throw(const std::string& path) {
+  if (!file_exists(path)) return std::nullopt;
+  std::ifstream in(path, std::ios::binary);
+  if (!in) {
+    throw ResolverError("ERR_INVALID_PACKAGE_CONFIG",
+                        "Cannot read package config " + path);
+  }
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
 // ---------------------------------------------------------------------------
 // Built-in module registry
 // ---------------------------------------------------------------------------
@@ -622,7 +634,7 @@ struct Resolver::Impl {
     auto it = dir_pkg_cache.find(dir);
     if (it != dir_pkg_cache.end()) return it->second;
     std::string pj = dir + "/package.json";
-    auto text = read_file(pj);
+    auto text = read_package_json_or_throw(pj);
     std::shared_ptr<const PackageJsonConfig> config;
     if (text) {
       config = parse_package_json(path_to_file_url(pj), *text);
@@ -992,7 +1004,7 @@ class ResolverCore {
     while (true) {
       std::string pkg_dir = path_join(dir, "node_modules") + "/" + name;
       std::string pj_path = pkg_dir + "/package.json";
-      auto text = read_file(pj_path);
+      auto text = read_package_json_or_throw(pj_path);
       // Node's PACKAGE_RESOLVE: the FIRST package directory found wins. Any
       // resolution failure inside it propagates (it does not fall through to
       // outer node_modules directories).
@@ -1029,7 +1041,7 @@ class ResolverCore {
 
   static std::string package_name_for_dir(const std::string& pkg_dir) {
     std::string pj = pkg_dir + "/package.json";
-    auto text = read_file(pj);
+    auto text = read_package_json_or_throw(pj);
     if (!text) return {};
     // Lightweight: parse and read "name".
     try {
@@ -1597,7 +1609,7 @@ class ResolverCore {
                                 : dir;
     std::string dir_prefix = (clean_dir == "/") ? std::string() : clean_dir;
     std::string pj = dir_prefix + "/package.json";
-    auto text = read_file(pj);
+    auto text = read_package_json_or_throw(pj);
     if (text) {
       auto config = parse_package_json(path_to_file_url(pj), *text);
       if (config->has_exports) {
@@ -1690,7 +1702,7 @@ class ResolverCore {
   static std::shared_ptr<const PackageJsonConfig> make_minimal_config(
       const std::string& pkg_dir) {
     std::string pj = pkg_dir + "/package.json";
-    auto text = read_file(pj);
+    auto text = read_package_json_or_throw(pj);
     if (!text) {
       auto config = std::make_shared<PackageJsonConfig>();
       config->id = path_to_file_url(pj);
