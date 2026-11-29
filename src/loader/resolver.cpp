@@ -649,6 +649,10 @@ struct Resolver::Impl {
       const std::string& path) {
     std::string dir = path_dirname(path);
     while (true) {
+      if (dir == "node_modules" ||
+          (dir.size() >= 13 && dir.compare(dir.size() - 13, 13, "/node_modules") == 0)) {
+        break;
+      }
       auto config = package_json_for_dir(dir);
       if (config) return config;
       std::string parent = path_dirname(dir);
@@ -756,7 +760,7 @@ std::string interpolate_pattern(std::string_view target, std::string_view sub) {
   return out;
 }
 
-static const char* kCjsExtensions[] = {".js", ".json", ".node", ".cjs", ".mjs"};
+static const char* kCjsExtensions[] = {".js", ".json", ".node"};
 
 class ResolverCore {
  public:

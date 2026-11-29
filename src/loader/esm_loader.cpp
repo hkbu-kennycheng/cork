@@ -370,6 +370,79 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
       // CJS target imported from ESM: synthetic interop wrapper with static
       // named exports (the lightweight cjs-module-lexer equivalent).
       std::vector<std::string> names = LexCjsNamedExports(loaded->source);
+      // Also follow simple CJS re-exports: `module.exports = require('...')`
+      // and Babel/TS `__exportStar` (`Object.keys(x).forEach(...)` over `require('...')`).
+      {
+        std::string_view src_sv = loaded->source;
+        std::vector<std::string> reexport_specs;
+        // Find `module.exports = require('...')`
+        for (size_t pos = 0; (pos = src_sv.find("module.exports", pos)) != std::string_view::npos; pos += 14) {
+          size_t q = pos + 14;
+          while (q < src_sv.size() && (src_sv[q] == ' ' || src_sv[q] == '\t')) ++q;
+          if (q < src_sv.size() && src_sv[q] == '=' && (q + 1 >= src_sv.size() || src_sv[q + 1] != '=')) {
+            ++q;
+            while (q < src_sv.size() && (src_sv[q] == ' ' || src_sv[q] == '\t')) ++q;
+            if (src_sv.substr(q, 7) == "require") {
+              q += 7;
+              while (q < src_sv.size() && (src_sv[q] == ' ' || src_sv[q] == '\t')) ++q;
+              if (q < src_sv.size() && src_sv[q] == '(') {
+                ++q;
+                while (q < src_sv.size() && (src_sv[q] == ' ' || src_sv[q] == '\t')) ++q;
+                if (q < src_sv.size() && (src_sv[q] == '\'' || src_sv[q] == '"')) {
+                  char quote = src_sv[q++];
+                  size_t end = src_sv.find(quote, q);
+                  if (end != std::string_view::npos) {
+                    reexport_specs.emplace_back(src_sv.substr(q, end - q));
+                  }
+                }
+              }
+            }
+          }
+        }
+        // Find `Object.keys(<var>).forEach(` and resolve `var <var> = require('...')`
+        if (src_sv.find("Object.keys(") != std::string_view::npos &&
+            src_sv.find(".forEach(") != std::string_view::npos) {
+          for (size_t pos = 0; (pos = src_sv.find("require(", pos)) != std::string_view::npos; pos += 8) {
+            size_t q = pos + 8;
+            while (q < src_sv.size() && (src_sv[q] == ' ' || src_sv[q] == '\t')) ++q;
+            if (q < src_sv.size() && (src_sv[q] == '\'' || src_sv[q] == '"')) {
+              char quote = src_sv[q++];
+              size_t end = src_sv.find(quote, q);
+              if (end != std::string_view::npos) {
+                reexport_specs.emplace_back(src_sv.substr(q, end - q));
+              }
+            }
+          }
+        }
+        if (!reexport_specs.empty()) {
+          std::string parent_dir;
+          try {
+            std::string ppath = file_url_to_path(result.url);
+            size_t sl = ppath.find_last_of('/');
+            if (sl != std::string::npos) parent_dir = ppath.substr(0, sl);
+          } catch (...) {}
+          if (!parent_dir.empty()) {
+            ResolveOptions ropts;
+            ropts.conditions = {"node", "require", "default"};
+            ropts.require_mode = true;
+            for (const auto& spec : reexport_specs) {
+              try {
+                std::string target = resolver_.require_resolve(spec, parent_dir, ropts);
+                if (!target.empty() && target != result.url) {
+                  std::string target_url = (target.rfind("file://", 0) == 0) ? target : path_to_file_url(target);
+                  if (auto sub = LoadCjsSource(target_url, resolver_)) {
+                    for (const auto& n : LexCjsNamedExports(sub->source)) {
+                      if (std::find(names.begin(), names.end(), n) == names.end()) {
+                        names.push_back(n);
+                      }
+                    }
+                  }
+                }
+              } catch (...) {}
+            }
+          }
+        }
+      }
       out.source = BuildCjsEsmWrapper(loaded->url, names);
       out.format = ModuleFormat::kCommonJS;
       out.is_synthetic = true;

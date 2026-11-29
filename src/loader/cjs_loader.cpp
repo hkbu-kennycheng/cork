@@ -48,10 +48,12 @@ bool StartsBom(std::string_view s) {
 
 // Identifiers in CJS named-export lexing must be valid JS identifiers.
 bool IsIdentStart(char c) {
-  return std::isalpha(static_cast<unsigned char>(c)) || c == '_' || c == '$';
+  unsigned char u = static_cast<unsigned char>(c);
+  return std::isalpha(u) || u == '_' || u == '$' || u >= 0x80;
 }
 bool IsIdentChar(char c) {
-  return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$';
+  unsigned char u = static_cast<unsigned char>(c);
+  return std::isalnum(u) || u == '_' || u == '$' || u >= 0x80;
 }
 
 // Skips a JS string literal starting at `s[i]` (the opening quote).
@@ -354,6 +356,13 @@ bool ContainsEsmSyntax(std::string_view src) {
   auto is_ws = [](char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r';
   };
+  auto is_regex_kw = [](std::string_view tok) {
+    return tok == "return" || tok == "throw" || tok == "case" ||
+           tok == "typeof" || tok == "void" || tok == "delete" ||
+           tok == "await" || tok == "yield" || tok == "in" ||
+           tok == "instanceof" || tok == "of" || tok == "else" ||
+           tok == "do" || tok == "new";
+  };
   size_t n = src.size();
   size_t i = 0;
   // Skip shebang
@@ -361,6 +370,24 @@ bool ContainsEsmSyntax(std::string_view src) {
     while (i < n && src[i] != '\n') ++i;
   }
   char prev_non_ws = 0;
+  bool can_start_regex = true;
+  std::vector<int> tmpl_depths;
+  auto skip_template_rest = [&]() {
+    while (i < n) {
+      if (src[i] == '\\') { i += 2; continue; }
+      if (src[i] == '`') { ++i; prev_non_ws = '`'; can_start_regex = false; return; }
+      if (src[i] == '$' && i + 1 < n && src[i + 1] == '{') {
+        i += 2;
+        tmpl_depths.push_back(1);
+        prev_non_ws = '{';
+        can_start_regex = true;
+        return;
+      }
+      ++i;
+    }
+    prev_non_ws = '`';
+    can_start_regex = false;
+  };
   while (i < n) {
     char c = src[i];
     if (is_ws(c)) { ++i; continue; }
@@ -377,8 +404,26 @@ bool ContainsEsmSyntax(std::string_view src) {
       i = (i + 1 < n) ? i + 2 : n;
       continue;
     }
-    // String / template literals
-    if (c == '\'' || c == '"' || c == '`') {
+    // Regex literal
+    if (c == '/' && can_start_regex) {
+      ++i;
+      bool in_class = false;
+      while (i < n) {
+        char rc = src[i];
+        if (rc == '\\') { i += 2; continue; }
+        if (rc == '[') { in_class = true; ++i; continue; }
+        if (rc == ']') { in_class = false; ++i; continue; }
+        if (rc == '/' && !in_class) { ++i; break; }
+        if (rc == '\n' || rc == '\r') break;
+        ++i;
+      }
+      while (i < n && is_ident(src[i])) ++i;
+      prev_non_ws = '/';
+      can_start_regex = false;
+      continue;
+    }
+    // String literals
+    if (c == '\'' || c == '"') {
       char q = c;
       ++i;
       while (i < n) {
@@ -387,6 +432,33 @@ bool ContainsEsmSyntax(std::string_view src) {
         ++i;
       }
       prev_non_ws = q;
+      can_start_regex = false;
+      continue;
+    }
+    // Template literal
+    if (c == '`') {
+      ++i;
+      skip_template_rest();
+      continue;
+    }
+    // Template ${...} brace tracking
+    if (c == '{' && !tmpl_depths.empty()) {
+      ++tmpl_depths.back();
+      prev_non_ws = '{';
+      can_start_regex = true;
+      ++i;
+      continue;
+    }
+    if (c == '}' && !tmpl_depths.empty()) {
+      if (--tmpl_depths.back() == 0) {
+        tmpl_depths.pop_back();
+        ++i;
+        skip_template_rest();
+        continue;
+      }
+      prev_non_ws = '}';
+      can_start_regex = true;
+      ++i;
       continue;
     }
     if (is_ident(c)) {
@@ -407,10 +479,127 @@ bool ContainsEsmSyntax(std::string_view src) {
         }
       }
       prev_non_ws = src[i - 1];
+      can_start_regex = is_regex_kw(tok);
       continue;
     }
     prev_non_ws = c;
+    can_start_regex = (c != ')' && c != ']');
     ++i;
+  }
+  return false;
+}
+
+
+static void AppendUtf8(std::string& out, uint32_t cp) {
+  if (cp <= 0x7F) {
+    out.push_back(static_cast<char>(cp));
+  } else if (cp <= 0x7FF) {
+    out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+  } else if (cp <= 0xFFFF) {
+    out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+    out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+  } else if (cp <= 0x10FFFF) {
+    out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+    out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+    out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+  }
+}
+
+static bool ParseJsStringLiteral(std::string_view s, size_t quote_pos,
+                                 std::string& out_val, size_t& end_pos) {
+  char q = s[quote_pos];
+  size_t i = quote_pos + 1;
+  std::vector<uint32_t> cps;
+  auto hex_val = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+    if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+    return -1;
+  };
+  while (i < s.size()) {
+    char c = s[i];
+    if (c == q) {
+      end_pos = i + 1;
+      out_val.clear();
+      for (size_t k = 0; k < cps.size(); ++k) {
+        uint32_t cp = cps[k];
+        if (cp >= 0xD800 && cp <= 0xDBFF && k + 1 < cps.size() &&
+            cps[k + 1] >= 0xDC00 && cps[k + 1] <= 0xDFFF) {
+          uint32_t hi = cp - 0xD800;
+          uint32_t lo = cps[k + 1] - 0xDC00;
+          AppendUtf8(out_val, 0x10000 + ((hi << 10) | lo));
+          ++k;
+        } else if (cp >= 0xD800 && cp <= 0xDFFF) {
+          return false;  // lone surrogate
+        } else {
+          AppendUtf8(out_val, cp);
+        }
+      }
+      return true;
+    }
+    if (c == '\n' || c == '\r') return false;
+    if (c == '\\') {
+      ++i;
+      if (i >= s.size()) return false;
+      char e = s[i++];
+      if (e == 'u') {
+        if (i < s.size() && s[i] == '{') {
+          ++i;
+          uint32_t v = 0;
+          int digits = 0;
+          while (i < s.size() && s[i] != '}') {
+            int h = hex_val(s[i++]);
+            if (h < 0) return false;
+            v = (v << 4) | h;
+            ++digits;
+          }
+          if (i >= s.size() || s[i] != '}' || digits == 0 || v > 0x10FFFF) return false;
+          ++i;
+          cps.push_back(v);
+        } else {
+          if (i + 4 > s.size()) return false;
+          uint32_t v = 0;
+          for (int k = 0; k < 4; ++k) {
+            int h = hex_val(s[i++]);
+            if (h < 0) return false;
+            v = (v << 4) | h;
+          }
+          cps.push_back(v);
+        }
+      } else if (e == 'x') {
+        if (i + 2 > s.size()) return false;
+        int h1 = hex_val(s[i++]), h2 = hex_val(s[i++]);
+        if (h1 < 0 || h2 < 0) return false;
+        cps.push_back(static_cast<uint32_t>((h1 << 4) | h2));
+      } else if (e == 'n') cps.push_back('\n');
+      else if (e == 'r') cps.push_back('\r');
+      else if (e == 't') cps.push_back('\t');
+      else cps.push_back(static_cast<unsigned char>(e));
+    } else {
+      unsigned char uc = static_cast<unsigned char>(c);
+      if (uc < 0x80) {
+        cps.push_back(uc);
+        ++i;
+      } else {
+        // Already UTF-8 in source: decode or copy raw byte via placeholder?
+        // Decode UTF-8 codepoint
+        uint32_t cp = 0;
+        size_t len = 0;
+        if ((uc & 0xE0) == 0xC0) { cp = uc & 0x1F; len = 2; }
+        else if ((uc & 0xF0) == 0xE0) { cp = uc & 0x0F; len = 3; }
+        else if ((uc & 0xF8) == 0xF0) { cp = uc & 0x07; len = 4; }
+        else return false;
+        if (i + len > s.size()) return false;
+        for (size_t k = 1; k < len; ++k) {
+          cp = (cp << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3F);
+        }
+        i += len;
+        cps.push_back(cp);
+      }
+    }
   }
   return false;
 }
@@ -490,6 +679,25 @@ std::vector<std::string> LexCjsNamedExports(std::string_view source) {
         size_t j2 = j;
         while (j2 < n && std::isspace(static_cast<unsigned char>(source[j2])))
           ++j2;
+        if (j2 < n && source[j2] == '[') {
+          size_t k = j2 + 1;
+          while (k < n && std::isspace(static_cast<unsigned char>(source[k]))) ++k;
+          if (k < n && (source[k] == '\'' || source[k] == '"')) {
+            std::string name;
+            size_t end_str = 0;
+            if (ParseJsStringLiteral(source, k, name, end_str)) {
+              size_t rb = end_str;
+              while (rb < n && std::isspace(static_cast<unsigned char>(source[rb]))) ++rb;
+              if (rb < n && source[rb] == ']') {
+                size_t e = rb + 1;
+                while (e < n && std::isspace(static_cast<unsigned char>(source[e]))) ++e;
+                if (IsAssignOp(source, e) && !name.empty() && name != "default" && name != "prototype") {
+                  AddUnique(out, name);
+                }
+              }
+            }
+          }
+        }
         if (j2 < n && source[j2] == '.') {
           size_t k = j2 + 1;
           while (k < n && std::isspace(static_cast<unsigned char>(source[k])))
@@ -515,6 +723,27 @@ std::vector<std::string> LexCjsNamedExports(std::string_view source) {
       // module.exports = ...
       size_t e = j;
       while (e < n && std::isspace(static_cast<unsigned char>(source[e]))) ++e;
+      if (e < n && source[e] == '[') {
+        size_t k = e + 1;
+        while (k < n && std::isspace(static_cast<unsigned char>(source[k]))) ++k;
+        if (k < n && (source[k] == '\'' || source[k] == '"')) {
+          std::string name;
+          size_t end_str = 0;
+          if (ParseJsStringLiteral(source, k, name, end_str)) {
+            size_t rb = end_str;
+            while (rb < n && std::isspace(static_cast<unsigned char>(source[rb]))) ++rb;
+            if (rb < n && source[rb] == ']') {
+              size_t q = rb + 1;
+              while (q < n && std::isspace(static_cast<unsigned char>(source[q]))) ++q;
+              if (IsAssignOp(source, q) && !name.empty() && name != "default" && name != "prototype") {
+                AddUnique(out, name);
+              }
+            }
+          }
+        }
+        i = e;
+        continue;
+      }
       if (e < n && source[e] == '.' &&
           e + 1 < n) {  // module.exports.<name> =
         size_t k = e + 1;
@@ -582,7 +811,7 @@ std::vector<std::string> LexCjsNamedExports(std::string_view source) {
               if (str_end != npos_) {
                 std::string_view name =
                     source.substr(str_start + 1, str_end - str_start - 2);
-                if (name != "default" && name != "__esModule" &&
+                if (name != "default" &&
                     name != "prototype") {
                   AddUnique(out, name);
                 }
@@ -613,13 +842,53 @@ std::string BuildCjsEsmWrapper(const std::string& cjs_id,
   out += "const __cork_m = __corkRequire(\"";
   out += EscapeJsString(req_id);
   out += "\");\n";
-  out += "export const __esModule = true;\n";
+  out += "export { __cork_m as \"module.exports\" };\n";
+  auto is_reserved = [](std::string_view s) {
+    return s == "await" || s == "break" || s == "case" || s == "catch" ||
+           s == "class" || s == "const" || s == "continue" ||
+           s == "debugger" || s == "default" || s == "delete" || s == "do" ||
+           s == "else" || s == "enum" || s == "export" || s == "extends" ||
+           s == "false" || s == "finally" || s == "for" ||
+           s == "function" || s == "if" || s == "implements" ||
+           s == "import" || s == "in" || s == "instanceof" ||
+           s == "interface" || s == "let" || s == "new" || s == "null" ||
+           s == "package" || s == "private" || s == "protected" ||
+           s == "public" || s == "return" || s == "static" ||
+           s == "super" || s == "switch" || s == "this" || s == "throw" ||
+           s == "true" || s == "try" || s == "typeof" || s == "var" ||
+           s == "void" || s == "while" || s == "with" || s == "yield";
+  };
+  auto is_simple_ident = [&](std::string_view s) {
+    if (s.empty() || is_reserved(s)) return false;
+    unsigned char c0 = static_cast<unsigned char>(s[0]);
+    if (!((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z') || c0 == '_' || c0 == '$')) return false;
+    for (size_t idx = 1; idx < s.size(); ++idx) {
+      unsigned char c = static_cast<unsigned char>(s[idx]);
+      if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$')) return false;
+    }
+    return true;
+  };
+  size_t exp_idx = 0;
   for (const std::string& name : named_exports) {
-    out += "export const ";
-    out += name;  // lexed names are valid identifiers by construction
-    out += " = __cork_m[\"";
-    out += EscapeJsString(name);
-    out += "\"];\n";
+    if (name == "module.exports") continue;
+    if (!is_simple_ident(name)) {
+      std::string var = "__cork_exp_" + std::to_string(exp_idx++);
+      out += "const ";
+      out += var;
+      out += " = __cork_m[\"";
+      out += EscapeJsString(name);
+      out += "\"];\nexport { ";
+      out += var;
+      out += " as \"";
+      out += EscapeJsString(name);
+      out += "\" };\n";
+    } else {
+      out += "export const ";
+      out += name;  // lexed names are valid identifiers by construction
+      out += " = __cork_m[\"";
+      out += EscapeJsString(name);
+      out += "\"];\n";
+    }
   }
   out += "export default __cork_m;\n";
   return out;

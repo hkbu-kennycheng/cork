@@ -129,8 +129,9 @@ void TestLex() {
     auto v = LexCjsNamedExports(
         "Object.defineProperty(exports, 'named', { value: 1, enumerable: true });\n"
         "Object.defineProperty(exports, \"__esModule\", { value: true });\n");
-    CHECK_EQ(v.size(), size_t(1));
-    CHECK_EQ(v[0], std::string("named"));
+    CHECK_EQ(v.size(), size_t(2));
+    CHECK_EQ(v[0], std::string("__esModule"));
+    CHECK_EQ(v[1], std::string("named"));
   }
   // Inside strings / comments — no false positives.
   {

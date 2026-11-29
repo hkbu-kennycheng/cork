@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
       net_flags.emplace_back("--input-type=" + val);
       continue;
     }
-    if (arg == "--expose-gc") {
+    if (arg == "--expose-gc" || arg == "--expose_gc") {
       expose_gc = true;
       continue;
     }
@@ -181,6 +181,11 @@ int main(int argc, char** argv) {
     }
     if (arg == "--no-experimental-require-module") {
       allow_require_esm = false;
+      net_flags.emplace_back(arg);
+      continue;
+    }
+    if (arg == "--trace-require-module" ||
+        arg.rfind("--trace-require-module=", 0) == 0) {
       net_flags.emplace_back(arg);
       continue;
     }
@@ -321,6 +326,12 @@ int main(int argc, char** argv) {
   }
 
   bool ok = true;
+  if (!eval_mode && !script.empty() && !input_type.empty()) {
+    std::fprintf(stderr,
+                 "Error [ERR_INPUT_TYPE_NOT_ALLOWED]: --input-type can only be "
+                 "used with string input via --eval, --print, or STDIN\n");
+    return 1;
+  }
   if (eval_mode) {
     if (input_type == "module") {
       ok = vm.EvalEsm(eval_code, "[eval]");
