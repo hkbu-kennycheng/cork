@@ -362,9 +362,25 @@ JSC::Identifier CorkGlobalObject::moduleLoaderResolve(
   CorkVM* cork = static_cast<CorkGlobalObject*>(globalObject)->cork_vm();
   std::string url;
   std::string error;
+  auto makeCodedError = [&](const std::string& raw) -> JSC::JSObject* {
+    std::string code;
+    std::string msg = raw;
+    if (raw.size() > 3 && raw[0] == '[') {
+      size_t nl = raw.find("]\n");
+      if (nl != std::string::npos) {
+        code = raw.substr(1, nl - 1);
+        msg = raw.substr(nl + 2);
+      }
+    }
+    JSC::JSObject* errObj = JSC::createError(globalObject, ToWtf(msg));
+    if (!code.empty()) {
+      errObj->putDirect(vm, JSC::Identifier::fromString(vm, "code"),
+                        JSC::jsString(vm, ToWtf(code)));
+    }
+    return errObj;
+  };
   if (!cork->EsmResolve(specifier, referrer_url, &url, &error)) {
-    JSC::throwVMError(globalObject, scope,
-                      JSC::createError(globalObject, ToWtf(error)));
+    JSC::throwVMError(globalObject, scope, makeCodedError(error));
     return {};
   }
   return JSC::Identifier::fromString(vm, ToWtf(url));
@@ -392,7 +408,21 @@ JSC::JSPromise* CorkGlobalObject::moduleLoaderFetch(
   std::string source;
   std::string error;
   if (!cork->EsmFetch(url, &source, &error)) {
-    promise->reject(vm, JSC::createError(globalObject, ToWtf(error)));
+    std::string code;
+    std::string msg = error;
+    if (error.size() > 3 && error[0] == '[') {
+      size_t nl = error.find("]\n");
+      if (nl != std::string::npos) {
+        code = error.substr(1, nl - 1);
+        msg = error.substr(nl + 2);
+      }
+    }
+    JSC::JSObject* errObj = JSC::createError(globalObject, ToWtf(msg));
+    if (!code.empty()) {
+      errObj->putDirect(vm, JSC::Identifier::fromString(vm, "code"),
+                        JSC::jsString(vm, ToWtf(code)));
+    }
+    promise->reject(vm, errObj);
     return promise;
   }
 

@@ -33,7 +33,10 @@ bool CorkVM::EsmResolve(const std::string& specifier,
     *url = result.url;
     return true;
   } catch (const loader::ResolverError& err) {
-    if (error) *error = err.what();
+    if (error) {
+      if (!err.code().empty()) *error = "[" + err.code() + "]\n" + err.what();
+      else *error = err.what();
+    }
     return false;
   }
 }
@@ -101,7 +104,10 @@ bool CorkVM::EsmFetch(const std::string& url, std::string* source,
     *source = std::move(fetched.source);
     return true;
   } catch (const loader::ResolverError& err) {
-    if (error) *error = err.what();
+    if (error) {
+      if (!err.code().empty()) *error = "[" + err.code() + "]\n" + err.what();
+      else *error = err.what();
+    }
     return false;
   }
 }

@@ -302,7 +302,7 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
   EsmSource out;
   out.url = result.url;
 
-  if (result.format == ModuleFormat::kRemote && result.url.compare(0, 5, "data:") == 0) {
+  if (result.url.compare(0, 5, "data:") == 0) {
     std::string mime;
     std::string decoded = DecodeDataUrl(result.url, &mime);
     if (mime == "application/json") {
@@ -311,9 +311,15 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
       out.is_synthetic = true;
       return out;
     }
-    out.source = std::move(decoded);
-    out.format = ModuleFormat::kModule;
-    return out;
+    if (mime == "text/javascript" || mime == "application/javascript") {
+      out.source = std::move(decoded);
+      out.format = ModuleFormat::kModule;
+      return out;
+    }
+    ResolverError err("ERR_UNKNOWN_MODULE_FORMAT",
+                      "Unknown module format: " + mime + " for URL " + result.url);
+    err.set_url(result.url);
+    throw err;
   }
 
   if (result.format == ModuleFormat::kBuiltins) {
