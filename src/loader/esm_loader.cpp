@@ -381,6 +381,22 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
       err.set_url(result.url);
       throw err;
     }
+    case ModuleFormat::kUnknown: {
+      size_t slash = result.url.find_last_of('/');
+      std::string_view base = (slash == std::string_view::npos)
+          ? std::string_view(result.url)
+          : std::string_view(result.url).substr(slash + 1);
+      if (base.find('.') == std::string_view::npos && ContainsEsmSyntax(loaded->source)) {
+        out.source = std::move(loaded->source);
+        out.format = ModuleFormat::kModule;
+        return out;
+      }
+      ResolverError err("ERR_UNKNOWN_FILE_EXTENSION",
+                        std::string("Unknown file type ") +
+                            module_format_name(result.format));
+      err.set_url(result.url);
+      throw err;
+    }
     default: {
       ResolverError err("ERR_UNKNOWN_FILE_EXTENSION",
                         std::string("Unknown file type ") +

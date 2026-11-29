@@ -1033,6 +1033,30 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
     if (ns_obj->hasOwnProperty(global, me_ident)) {
       ret = ns_obj->get(global, me_ident);
       RETURN_IF_EXCEPTION(scope, JSC::jsUndefined());
+    } else {
+      JSC::Identifier def_ident = JSC::Identifier::fromString(vm, "default"_s);
+      JSC::Identifier esm_ident = JSC::Identifier::fromString(vm, "__esModule"_s);
+      if (ns_obj->hasOwnProperty(global, def_ident) && !ns_obj->hasOwnProperty(global, esm_ident)) {
+        JSC::JSObject* wrapped = JSC::JSFinalObject::create(
+            vm, global->nullPrototypeObjectStructure());
+        JSC::PropertyNameArrayBuilder names(vm, JSC::PropertyNameMode::Strings,
+                                            JSC::PrivateSymbolMode::Exclude);
+        ns_obj->methodTable()->getOwnPropertyNames(ns_obj, global, names,
+                                    JSC::DontEnumPropertiesMode::Exclude);
+        RETURN_IF_EXCEPTION(scope, JSC::jsUndefined());
+        for (const auto& prop : names) {
+          JSC::JSValue val = ns_obj->get(global, prop);
+          RETURN_IF_EXCEPTION(scope, JSC::jsUndefined());
+          wrapped->putDirect(vm, prop, val);
+        }
+        wrapped->putDirect(vm, esm_ident, JSC::jsBoolean(true),
+                           static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+        wrapped->putDirect(vm, vm.propertyNames->toStringTagSymbol,
+                           JSC::jsString(vm, WTF::String("Module"_s)),
+                           static_cast<unsigned>(JSC::PropertyAttribute::DontEnum |
+                                                 JSC::PropertyAttribute::ReadOnly));
+        ret = wrapped;
+      }
     }
   }
   std::string cache_key = (file_url.compare(0, 7, "file://") == 0)
@@ -1217,8 +1241,14 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
   std::string file_url = path_to_file_url(id);
   ModuleFormat resolved_fmt = resolver_.detect_format_for_url(file_url);
   bool detected_esm = false;
-  if (allow_require_esm_ && resolved_fmt == ModuleFormat::kCommonJS &&
-      id.size() >= 3 && id.compare(id.size() - 3, 3, ".js") == 0) {
+  auto is_js_or_noext = [](const std::string& p) {
+    if (p.size() >= 3 && p.compare(p.size() - 3, 3, ".js") == 0) return true;
+    size_t slash = p.find_last_of('/');
+    std::string_view base = (slash == std::string::npos) ? std::string_view(p) : std::string_view(p).substr(slash + 1);
+    return base.find('.') == std::string_view::npos;
+  };
+  if (allow_require_esm_ && (resolved_fmt == ModuleFormat::kCommonJS || resolved_fmt == ModuleFormat::kUnknown) &&
+      is_js_or_noext(id)) {
     auto pkg = resolver_.get_package_json_config(file_url);
     if (!pkg || pkg->type.empty()) {
       detected_esm = ContainsEsmSyntax(source->source);
