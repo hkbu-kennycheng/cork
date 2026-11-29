@@ -1251,6 +1251,246 @@ JSC::JSValue CjsLoader::RequireMain(JSC::JSGlobalObject* global,
   return RequireInternal(global, path, "", true);
 }
 
+
+namespace {
+struct TlaLoc {
+  std::string url;
+  int line;
+  int column;
+  std::string source_line;
+};
+
+void CollectStaticImports(std::string_view src, std::vector<std::string>& specs) {
+  auto is_ws = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+  size_t n = src.size();
+  size_t i = 0;
+  if (n >= 2 && src[0] == '#' && src[1] == '!') {
+    while (i < n && src[i] != '\n') ++i;
+  }
+  while (i < n) {
+    char c = src[i];
+    if (is_ws(c)) { ++i; continue; }
+    if (c == '/' && i + 1 < n && src[i + 1] == '/') {
+      i += 2; while (i < n && src[i] != '\n') ++i; continue;
+    }
+    if (c == '/' && i + 1 < n && src[i + 1] == '*') {
+      i += 2; while (i + 1 < n && !(src[i] == '*' && src[i + 1] == '/')) ++i;
+      i = (i + 1 < n) ? i + 2 : n; continue;
+    }
+    if (c == '\'' || c == '"' || c == '`') {
+      char q = c; ++i;
+      while (i < n) {
+        if (src[i] == '\\') { i += 2; continue; }
+        if (src[i] == q) { ++i; break; }
+        ++i;
+      }
+      continue;
+    }
+    if ((c == 'i' && src.compare(i, 6, "import") == 0 &&
+         (i == 0 || (!std::isalnum(static_cast<unsigned char>(src[i-1])) && src[i-1] != '_' && src[i-1] != '$')) &&
+         (i + 6 < n && (is_ws(src[i+6]) || src[i+6] == '{' || src[i+6] == '*' || src[i+6] == '\'' || src[i+6] == '"'))) ||
+        (c == 'e' && src.compare(i, 6, "export") == 0 &&
+         (i == 0 || (!std::isalnum(static_cast<unsigned char>(src[i-1])) && src[i-1] != '_' && src[i-1] != '$')) &&
+         (i + 6 < n && (is_ws(src[i+6]) || src[i+6] == '{' || src[i+6] == '*')))) {
+      size_t j = i + 6;
+      bool is_import = (c == 'i');
+      while (j < n && src[j] != ';' && src[j] != '\n') {
+        if (src[j] == '\'' || src[j] == '"') {
+          char q = src[j++];
+          size_t s0 = j;
+          while (j < n && src[j] != q) { if (src[j] == '\\') ++j; ++j; }
+          if (j < n) {
+            if (is_import || (s0 >= 6 && src.substr(s0 - 6, 4) == "from")) {
+              specs.emplace_back(src.substr(s0, j - s0));
+            }
+            ++j;
+            break;
+          }
+        }
+        if (src[j] == '(') break;
+        ++j;
+      }
+      i = j;
+      continue;
+    }
+    ++i;
+  }
+}
+
+void ScanTopLevelAwait(const std::string& url, std::string_view src, std::vector<TlaLoc>& out) {
+  auto is_ident = [](char c) {
+    unsigned char u = static_cast<unsigned char>(c);
+    return std::isalnum(u) || u == '_' || u == '$';
+  };
+  auto is_ws = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+  size_t n = src.size();
+  size_t i = 0;
+  int line = 1;
+  size_t line_start = 0;
+  auto get_line_str = [&](size_t pos) -> std::string {
+    size_t ls = pos;
+    while (ls > 0 && src[ls - 1] != '\n') --ls;
+    size_t le = pos;
+    while (le < n && src[le] != '\n' && src[le] != '\r') ++le;
+    return std::string(src.substr(ls, le - ls));
+  };
+  if (n >= 2 && src[0] == '#' && src[1] == '!') {
+    while (i < n && src[i] != '\n') ++i;
+  }
+  bool can_start_regex = true;
+  int brace_depth = 0;
+  std::vector<int> fn_brace_depths;
+  bool pending_fn = false;
+  std::vector<int> tmpl_depths;
+  auto skip_template_rest = [&]() {
+    while (i < n) {
+      if (src[i] == '\\') { i += 2; continue; }
+      if (src[i] == '\n') { ++line; ++i; line_start = i; continue; }
+      if (src[i] == '`') { ++i; can_start_regex = false; return; }
+      if (src[i] == '$' && i + 1 < n && src[i + 1] == '{') {
+        i += 2; tmpl_depths.push_back(1); can_start_regex = true; return;
+      }
+      ++i;
+    }
+    can_start_regex = false;
+  };
+  std::string prev_tok;
+  char prev_ch = 0;
+  while (i < n) {
+    char c = src[i];
+    if (c == '\n') { ++line; ++i; line_start = i; continue; }
+    if (is_ws(c)) { ++i; continue; }
+    if (c == '/' && i + 1 < n && src[i + 1] == '/') {
+      i += 2; while (i < n && src[i] != '\n') ++i; continue;
+    }
+    if (c == '/' && i + 1 < n && src[i + 1] == '*') {
+      i += 2;
+      while (i + 1 < n && !(src[i] == '*' && src[i + 1] == '/')) {
+        if (src[i] == '\n') { ++line; line_start = i + 1; }
+        ++i;
+      }
+      i = (i + 1 < n) ? i + 2 : n;
+      continue;
+    }
+    if (c == '/' && can_start_regex) {
+      ++i; bool in_class = false;
+      while (i < n) {
+        char rc = src[i];
+        if (rc == '\\') { i += 2; continue; }
+        if (rc == '[') { in_class = true; ++i; continue; }
+        if (rc == ']') { in_class = false; ++i; continue; }
+        if (rc == '/' && !in_class) { ++i; break; }
+        if (rc == '\n' || rc == '\r') break;
+        ++i;
+      }
+      while (i < n && is_ident(src[i])) ++i;
+      can_start_regex = false; prev_ch = '/'; prev_tok.clear(); continue;
+    }
+    if (c == '\'' || c == '"') {
+      char q = c; ++i;
+      while (i < n) {
+        if (src[i] == '\\') { if (i + 1 < n && src[i+1] == '\n') { ++line; line_start = i + 2; } i += 2; continue; }
+        if (src[i] == q) { ++i; break; }
+        if (src[i] == '\n') { ++line; line_start = i + 1; }
+        ++i;
+      }
+      can_start_regex = false; prev_ch = q; prev_tok.clear(); continue;
+    }
+    if (c == '`') { ++i; skip_template_rest(); prev_ch = '`'; prev_tok.clear(); continue; }
+    if (c == '=' && i + 1 < n && src[i + 1] == '>') {
+      pending_fn = true;
+      i += 2; can_start_regex = true; prev_ch = '>'; prev_tok.clear(); continue;
+    }
+    if (c == '{') {
+      if (!tmpl_depths.empty()) {
+        ++tmpl_depths.back();
+      } else {
+        ++brace_depth;
+        if (pending_fn) {
+          fn_brace_depths.push_back(brace_depth);
+          pending_fn = false;
+        }
+      }
+      ++i; can_start_regex = true; prev_ch = '{'; prev_tok.clear(); continue;
+    }
+    if (c == '}') {
+      if (!tmpl_depths.empty()) {
+        if (--tmpl_depths.back() == 0) {
+          tmpl_depths.pop_back(); ++i; skip_template_rest(); prev_ch = '`'; prev_tok.clear(); continue;
+        }
+      } else {
+        if (!fn_brace_depths.empty() && fn_brace_depths.back() == brace_depth) {
+          fn_brace_depths.pop_back();
+        }
+        if (brace_depth > 0) --brace_depth;
+      }
+      ++i; can_start_regex = true; prev_ch = '}'; prev_tok.clear(); continue;
+    }
+    if (is_ident(c)) {
+      size_t start = i;
+      int tok_line = line;
+      int tok_col = static_cast<int>(start - line_start) + 1;
+      while (i < n && is_ident(src[i])) ++i;
+      std::string_view tok = src.substr(start, i - start);
+      if (tok == "function" || tok == "class") {
+        pending_fn = true;
+      } else if (tok == "await" && fn_brace_depths.empty() && prev_ch != '.') {
+        if (prev_tok == "for") {
+          size_t fpos = start;
+          while (fpos > 0 && is_ws(src[fpos - 1])) --fpos;
+          if (fpos >= 3) fpos -= 3;
+          size_t fls = fpos;
+          while (fls > 0 && src[fls - 1] != '\n') --fls;
+          out.push_back({url, tok_line, static_cast<int>(fpos - fls) + 1, get_line_str(start)});
+        } else {
+          out.push_back({url, tok_line, tok_col, get_line_str(start)});
+        }
+      }
+      prev_tok = std::string(tok);
+      prev_ch = src[i - 1];
+      can_start_regex = (tok == "return" || tok == "throw" || tok == "await" || tok == "case" || tok == "typeof" || tok == "void" || tok == "delete");
+      continue;
+    }
+    prev_tok.clear();
+    prev_ch = c;
+    can_start_regex = (c != ')' && c != ']');
+    ++i;
+  }
+}
+
+void FindTopLevelAwaitInGraph(const std::string& file_url, Resolver& resolver,
+                              std::unordered_set<std::string>& visited,
+                              std::vector<TlaLoc>& out) {
+  if (!visited.insert(file_url).second) return;
+  auto src_opt = LoadCjsSource(file_url, resolver);
+  if (!src_opt) return;
+  bool is_esm = false;
+  if (file_url.size() >= 4 && file_url.compare(file_url.size() - 4, 4, ".mjs") == 0) {
+    is_esm = true;
+  } else if (file_url.size() >= 3 && file_url.compare(file_url.size() - 3, 3, ".js") == 0) {
+    auto pkg = resolver.get_package_json_config(file_url);
+    if (pkg && pkg->type == "module") is_esm = true;
+    else if ((!pkg || pkg->type.empty()) && ContainsEsmSyntax(src_opt->source)) is_esm = true;
+  }
+  if (!is_esm) return;
+  ScanTopLevelAwait(file_url, src_opt->source, out);
+  std::vector<std::string> specs;
+  CollectStaticImports(src_opt->source, specs);
+  for (const auto& spec : specs) {
+    if (is_builtin_module(spec)) continue;
+    try {
+      ResolveOptions ropts;
+      ropts.conditions = {"node", "import", "default"};
+      ropts.require_mode = false;
+      auto res = resolver.resolve(spec, file_url, ropts);
+      if (!res.url.empty() && res.url.rfind("file://", 0) == 0) {
+        FindTopLevelAwaitInGraph(res.url, resolver, visited, out);
+      }
+    } catch (...) {}
+  }
+}
+}  // namespace
+
 JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
                                     const std::string& file_url,
                                     const std::string& parent_url,
@@ -1269,6 +1509,88 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
     return JSC::jsUndefined();
   }
 
+  std::string disp = (file_url.compare(0, 7, "file://") == 0)
+                         ? file_url_to_path(file_url)
+                         : file_url;
+  std::string parent_disp = (parent_url.compare(0, 7, "file://") == 0)
+                                ? file_url_to_path(parent_url)
+                                : parent_url;
+
+  if (!is_main && evaluating_esm_.count(file_url)) {
+    JSC::throwVMError(
+        global, scope,
+        ThrowNodeCodeError(
+            global, "ERR_REQUIRE_CYCLE_MODULE",
+            "Cannot require() ES Module " + disp + " in a cycle. (from " + parent_disp + ")"));
+    return JSC::jsUndefined();
+  }
+
+  auto make_tla_error = [&](const std::vector<TlaLoc>& locs) {
+    bool print_tla = false;
+    auto cscope = DECLARE_CATCH_SCOPE(vm);
+    JSC::JSValue proc = global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+    if (!cscope.exception() && proc.isObject()) {
+      JSC::JSValue ea = proc.getObject()->get(global, JSC::Identifier::fromString(vm, "execArgv"_s));
+      if (!cscope.exception() && ea.isObject()) {
+        JSC::JSObject* arr = ea.getObject();
+        uint64_t len = arr->get(global, vm.propertyNames->length).toUInt32(global);
+        for (uint64_t k = 0; k < len; ++k) {
+          JSC::JSValue v = arr->getIndex(global, static_cast<unsigned>(k));
+          if (v.isString() && v.toWTFString(global) == "--experimental-print-required-tla"_s) {
+            print_tla = true;
+            break;
+          }
+        }
+      }
+    }
+    if (cscope.exception()) (void)cscope.tryClearException();
+
+    std::string msg = "require() cannot be used on an ESM graph with top-level await";
+    if (!print_tla) {
+      msg += ". To see where the top-level await comes from, use --experimental-print-required-tla";
+    }
+    JSC::JSObject* err = ThrowNodeCodeError(global, "ERR_REQUIRE_ASYNC_MODULE", msg);
+
+    JSC::JSArray* rstack = JSC::JSArray::create(vm, global->originalArrayStructureForIndexingType(JSC::ArrayWithContiguous), 0);
+    unsigned ridx = 0;
+    for (auto it = require_stack_.rbegin(); it != require_stack_.rend(); ++it) {
+      rstack->putDirectIndex(global, ridx++, JSC::jsString(vm, ToWtfStr(*it)));
+    }
+    err->putDirect(vm, JSC::Identifier::fromString(vm, "requireStack"_s), rstack,
+                   static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+
+    JSC::JSArray* tlocs = JSC::JSArray::create(vm, global->originalArrayStructureForIndexingType(JSC::ArrayWithContiguous), 0);
+    unsigned tidx = 0;
+    for (const auto& l : locs) {
+      JSC::JSObject* lo = JSC::JSFinalObject::create(vm, global->nullPrototypeObjectStructure());
+      lo->putDirect(vm, JSC::Identifier::fromString(vm, "url"_s), JSC::jsString(vm, ToWtfStr(l.url)));
+      lo->putDirect(vm, JSC::Identifier::fromString(vm, "line"_s), JSC::jsNumber(l.line));
+      lo->putDirect(vm, JSC::Identifier::fromString(vm, "column"_s), JSC::jsNumber(l.column));
+      lo->putDirect(vm, JSC::Identifier::fromString(vm, "sourceLine"_s), JSC::jsString(vm, ToWtfStr(l.source_line)));
+      tlocs->putDirectIndex(global, tidx++, lo);
+    }
+    err->putDirect(vm, JSC::Identifier::fromString(vm, "topLevelAwaitLocations"_s), tlocs,
+                   static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+    return err;
+  };
+
+  if (!is_main) {
+    std::unordered_set<std::string> visited;
+    std::vector<TlaLoc> tla_locs;
+    FindTopLevelAwaitInGraph(file_url, resolver_, visited, tla_locs);
+    if (!tla_locs.empty()) {
+      JSC::throwVMError(global, scope, make_tla_error(tla_locs));
+      return JSC::jsUndefined();
+    }
+  }
+
+  evaluating_esm_.insert(file_url);
+  struct EvalEsmGuard {
+    std::unordered_set<std::string>& set;
+    std::string key;
+    ~EvalEsmGuard() { set.erase(key); }
+  } eval_esm_guard{evaluating_esm_, file_url};
+
   std::string ref = parent_url.empty() ? file_url : parent_url;
   JSC::JSPromise* promise = JSC::importModule(
       global, JSC::Identifier::fromString(vm, ToWtfStr(file_url)),
@@ -1282,11 +1604,7 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
   auto status = promise->status();
   if (status == JSC::JSPromise::Status::Pending) {
     if (is_main) return JSC::jsUndefined();
-    JSC::throwVMError(
-        global, scope,
-        ThrowNodeCodeError(
-            global, "ERR_REQUIRE_ASYNC_MODULE",
-            "require() cannot be used on an ESM graph with top-level await"));
+    JSC::throwVMError(global, scope, make_tla_error({}));
     return JSC::jsUndefined();
   }
   if (status == JSC::JSPromise::Status::Rejected) {
@@ -1604,6 +1922,11 @@ JSC::JSValue CjsLoader::LoadBuiltin(JSC::JSGlobalObject* global,
 
 JSC::JSValue CjsLoader::LoadFile(JSC::JSGlobalObject* global,
                                  const CjsSource& source, bool is_main) {
+  require_stack_.push_back(source.filename);
+  struct StackPop {
+    std::vector<std::string>& st;
+    ~StackPop() { st.pop_back(); }
+  } stack_pop{require_stack_};
   std::string wrapped;
   if (JSC::JSObject* wrap_obj = wrap_fn_.get(); wrap_obj && JSC::JSValue(wrap_obj).isCallable()) {
     JSC::VM& vm = global->vm();

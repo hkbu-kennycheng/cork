@@ -28,6 +28,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "loader/resolver.hpp"
@@ -230,6 +231,8 @@ class CjsLoader {
   JSC::Strong<JSC::JSObject> run_main_fn_;
   JSC::Strong<JSC::JSObject> main_module_;
   std::vector<JSC::Strong<JSC::JSObject>> eval_stack_;
+  std::vector<std::string> require_stack_;
+  std::unordered_set<std::string> evaluating_esm_;
   DrainHook drain_hook_;
 };
 
