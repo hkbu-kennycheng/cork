@@ -358,6 +358,15 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
       out.format = ModuleFormat::kModule;
       return out;
     case ModuleFormat::kCommonJS: {
+      if (result.url.size() >= 3 &&
+          result.url.compare(result.url.size() - 3, 3, ".js") == 0) {
+        auto pkg = resolver_.get_package_json_config(result.url);
+        if ((!pkg || pkg->type.empty()) && ContainsEsmSyntax(loaded->source)) {
+          out.source = std::move(loaded->source);
+          out.format = ModuleFormat::kModule;
+          return out;
+        }
+      }
       // CJS target imported from ESM: synthetic interop wrapper with static
       // named exports (the lightweight cjs-module-lexer equivalent).
       std::vector<std::string> names = LexCjsNamedExports(loaded->source);

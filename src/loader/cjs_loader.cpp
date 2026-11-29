@@ -344,6 +344,77 @@ std::string WrapCjsSource(std::string_view source) {
   return out;
 }
 
+
+bool ContainsEsmSyntax(std::string_view src) {
+  auto is_ident = [](char c) {
+    unsigned char u = static_cast<unsigned char>(c);
+    return (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') ||
+           (u >= '0' && u <= '9') || u == '_' || u == '$';
+  };
+  auto is_ws = [](char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+  };
+  size_t n = src.size();
+  size_t i = 0;
+  // Skip shebang
+  if (n >= 2 && src[0] == '#' && src[1] == '!') {
+    while (i < n && src[i] != '\n') ++i;
+  }
+  char prev_non_ws = 0;
+  while (i < n) {
+    char c = src[i];
+    if (is_ws(c)) { ++i; continue; }
+    // Line comment
+    if (c == '/' && i + 1 < n && src[i + 1] == '/') {
+      i += 2;
+      while (i < n && src[i] != '\n') ++i;
+      continue;
+    }
+    // Block comment
+    if (c == '/' && i + 1 < n && src[i + 1] == '*') {
+      i += 2;
+      while (i + 1 < n && !(src[i] == '*' && src[i + 1] == '/')) ++i;
+      i = (i + 1 < n) ? i + 2 : n;
+      continue;
+    }
+    // String / template literals
+    if (c == '\'' || c == '"' || c == '`') {
+      char q = c;
+      ++i;
+      while (i < n) {
+        if (src[i] == '\\') { i += 2; continue; }
+        if (src[i] == q) { ++i; break; }
+        ++i;
+      }
+      prev_non_ws = q;
+      continue;
+    }
+    if (is_ident(c)) {
+      size_t start = i;
+      while (i < n && is_ident(src[i])) ++i;
+      std::string_view tok = src.substr(start, i - start);
+      if (prev_non_ws != '.') {
+        size_t j = i;
+        while (j < n && is_ws(src[j])) ++j;
+        if (tok == "export" && j < n) {
+          char nx = src[j];
+          if (nx == '{' || nx == '*' || nx == ';' || is_ident(nx)) return true;
+        }
+        if (tok == "import" && j < n) {
+          char nx = src[j];
+          if (nx == '{' || nx == '*' || nx == '\'' || nx == '"' || is_ident(nx)) return true;
+          if (nx == '.' && src.substr(j, 5) == ".meta") return true;
+        }
+      }
+      prev_non_ws = src[i - 1];
+      continue;
+    }
+    prev_non_ws = c;
+    ++i;
+  }
+  return false;
+}
+
 std::vector<std::string> LexCjsNamedExports(std::string_view source) {
   std::vector<std::string> out;
   const size_t n = source.size();
@@ -1145,7 +1216,15 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
 
   std::string file_url = path_to_file_url(id);
   ModuleFormat resolved_fmt = resolver_.detect_format_for_url(file_url);
-  if (resolved_fmt == ModuleFormat::kModule || source->format == ModuleFormat::kModule) {
+  bool detected_esm = false;
+  if (allow_require_esm_ && resolved_fmt == ModuleFormat::kCommonJS &&
+      id.size() >= 3 && id.compare(id.size() - 3, 3, ".js") == 0) {
+    auto pkg = resolver_.get_package_json_config(file_url);
+    if (!pkg || pkg->type.empty()) {
+      detected_esm = ContainsEsmSyntax(source->source);
+    }
+  }
+  if (resolved_fmt == ModuleFormat::kModule || source->format == ModuleFormat::kModule || detected_esm) {
     std::string p_url = parent.empty()
         ? file_url
         : (parent.rfind("file://", 0) == 0 ? parent : path_to_file_url(parent));

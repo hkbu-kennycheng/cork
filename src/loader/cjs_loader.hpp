@@ -81,6 +81,7 @@ std::string WrapCjsSource(std::string_view source);
 // returns the deduplicated, sorted list of export names. Used by the ESM
 // loader to generate a synthetic ESM wrapper with static named exports.
 std::vector<std::string> LexCjsNamedExports(std::string_view source);
+bool ContainsEsmSyntax(std::string_view source);
 
 // Builds the synthetic ESM wrapper source that re-exports a CJS module's
 // static named exports (and a default export of module.exports).
