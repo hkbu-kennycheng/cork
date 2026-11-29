@@ -11,6 +11,7 @@
 #include <cctype>
 #include <string>
 #include <string_view>
+#include <algorithm>
 #include <vector>
 
 #include "loader/builtin_registry.hpp"

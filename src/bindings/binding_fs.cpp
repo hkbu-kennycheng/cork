@@ -671,7 +671,9 @@ EncodedJSValue js_writeSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int64_t n = uv_fs_write(event_loop(), &req, fd, &uvbuf, 1, pos, nullptr);
   uv_fs_req_cleanup(&req);
   if (n < 0) {
-    Throw(global, NewSystemError(global, static_cast<int>(n), "write", ""));
+    auto scope = DECLARE_THROW_SCOPE(global->vm());
+    JSValue err = NewSystemError(global, static_cast<int>(n), "write", "");
+    if (!scope.exception()) Throw(global, err);
     return JSValue::encode(NewNumber(global->vm(), 0));
   }
   return JSValue::encode(NewNumber(global->vm(), static_cast<double>(n)));
