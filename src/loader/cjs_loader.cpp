@@ -1,3 +1,5 @@
+#include <limits.h>
+#include <stdlib.h>
 // Cork — CommonJS loader implementation.
 //
 // Pure-C++ core: file I/O, BOM strip, wrapper construction, named-export
@@ -1032,6 +1034,10 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
         ? std::vector<std::string>{"node", "module-sync", "require", "default"}
         : std::vector<std::string>{"node", "require", "default"};
     id = resolver_.require_resolve(req, parent_dir, opts);
+    char rp_buf[PATH_MAX];
+    if (::realpath(id.c_str(), rp_buf) != nullptr) {
+      id = rp_buf;
+    }
   }
   if (is_builtin_module(id))
     return LoadBuiltin(global, normalize_builtin_specifier(id));
@@ -1129,6 +1135,16 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
   JSC::JSValue exports;
   if (source->format == ModuleFormat::kJson) {
     exports = LoadJson(global, *source);
+    if (JSC::JSObject* mc = module_cache_obj_.get()) {
+      auto cs = DECLARE_CATCH_SCOPE(vm);
+      JSC::JSObject* mod_obj = JSC::constructEmptyObject(global, global->objectPrototype());
+      mod_obj->putDirect(vm, JSC::Identifier::fromString(vm, "id"_s), JSC::jsString(vm, ToWtfStr(id)));
+      mod_obj->putDirect(vm, JSC::Identifier::fromString(vm, "filename"_s), JSC::jsString(vm, ToWtfStr(id)));
+      mod_obj->putDirect(vm, JSC::Identifier::fromString(vm, "loaded"_s), JSC::jsBoolean(true));
+      mod_obj->putDirect(vm, JSC::Identifier::fromString(vm, "exports"_s), exports);
+      mc->putDirect(vm, JSC::Identifier::fromString(vm, ToWtfStr(id)), mod_obj);
+      if (cs.exception()) (void)cs.tryClearException();
+    }
   } else {
     exports = LoadFile(global, *source, is_main);
   }
