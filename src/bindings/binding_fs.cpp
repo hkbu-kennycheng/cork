@@ -1519,30 +1519,18 @@ struct timespec SecondsToTimespec(double sec) {
   return ts;
 }
 
-EncodedJSValue UtimesAsyncImpl(JSGlobalObject* global, JSC::CallFrame* frame,
-                               const std::string& p, int fd, int flags, const char* syscall) {
+EncodedJSValue js_utimes(JSGlobalObject* global, JSC::CallFrame* frame) {
+  std::string p = ToUtf8(global, frame->argument(0));
   double atime = frame->argument(1).toNumber(global);
   double mtime = frame->argument(2).toNumber(global);
-  struct timespec ts[2] = { SecondsToTimespec(atime), SecondsToTimespec(mtime) };
-  int rc = (fd >= 0)
-      ? ::futimens(fd, ts)
-      : ::utimensat(AT_FDCWD, p.c_str(), ts, flags);
   auto r = std::make_unique<FsRequest>();
   r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), LastFunction(frame));
   r->path = p;
   r->kind = 0;
-  r->syscall = syscall;
-  r->error = rc < 0 ? uv_translate_sys_error(errno) : 0;
-  {
-    std::lock_guard<std::mutex> lock(g_fs_mutex);
-    g_completed.push_back(std::move(r));
-  }
-  KickTick();
+  r->syscall = "utime";
+  FsRequest* raw = TrackRequest(std::move(r));
+  uv_fs_utime(event_loop(), &raw->req, p.c_str(), atime, mtime, FsAfter);
   return JSValue::encode(jsUndefined());
-}
-
-EncodedJSValue js_utimes(JSGlobalObject* global, JSC::CallFrame* frame) {
-  return UtimesAsyncImpl(global, frame, ToUtf8(global, frame->argument(0)), -1, 0, "utime");
 }
 EncodedJSValue js_utimesSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string p = ToUtf8(global, frame->argument(0));
@@ -1556,7 +1544,17 @@ EncodedJSValue js_utimesSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 EncodedJSValue js_lutimes(JSGlobalObject* global, JSC::CallFrame* frame) {
-  return UtimesAsyncImpl(global, frame, ToUtf8(global, frame->argument(0)), -1, AT_SYMLINK_NOFOLLOW, "lutime");
+  std::string p = ToUtf8(global, frame->argument(0));
+  double atime = frame->argument(1).toNumber(global);
+  double mtime = frame->argument(2).toNumber(global);
+  auto r = std::make_unique<FsRequest>();
+  r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), LastFunction(frame));
+  r->path = p;
+  r->kind = 0;
+  r->syscall = "lutime";
+  FsRequest* raw = TrackRequest(std::move(r));
+  uv_fs_lutime(event_loop(), &raw->req, p.c_str(), atime, mtime, FsAfter);
+  return JSValue::encode(jsUndefined());
 }
 EncodedJSValue js_lutimesSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string p = ToUtf8(global, frame->argument(0));
@@ -1570,7 +1568,16 @@ EncodedJSValue js_lutimesSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 EncodedJSValue js_futimes(JSGlobalObject* global, JSC::CallFrame* frame) {
-  return UtimesAsyncImpl(global, frame, "", IntArg(global, frame->argument(0)), 0, "futime");
+  int fd = IntArg(global, frame->argument(0));
+  double atime = frame->argument(1).toNumber(global);
+  double mtime = frame->argument(2).toNumber(global);
+  auto r = std::make_unique<FsRequest>();
+  r->callback = std::make_unique<JSC::Strong<JSC::Unknown>>(global->vm(), LastFunction(frame));
+  r->kind = 0;
+  r->syscall = "futime";
+  FsRequest* raw = TrackRequest(std::move(r));
+  uv_fs_futime(event_loop(), &raw->req, fd, atime, mtime, FsAfter);
+  return JSValue::encode(jsUndefined());
 }
 EncodedJSValue js_futimesSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int fd = IntArg(global, frame->argument(0));
