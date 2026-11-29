@@ -1133,7 +1133,7 @@ EncodedJSValue js_readFile(JSGlobalObject* global, JSC::CallFrame* frame) {
       }
       if (n == 0) break;
       self->owned_data.insert(self->owned_data.end(), chunk, chunk + static_cast<size_t>(n));
-      offset += n;
+      if (offset >= 0) offset += n;
     }
     uv_fs_t creq;
     uv_fs_close(event_loop(), &creq, fd, nullptr);
