@@ -215,8 +215,53 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
     if (is_err) {
       const std::string label = nm.empty() ? std::string("Error") : nm;
       std::string code = SafeGetStringProp(global, obj, "code"_s);
+      std::string tla_prefix;
+      std::string req_mod = SafeGetStringProp(global, obj, "requiredModule"_s);
+      if (!req_mod.empty()) {
+        msg += "\nRequired module: " + req_mod;
+      }
+      std::string req_stack_str;
+      {
+        auto rscope = DECLARE_CATCH_SCOPE(vm);
+        JSC::JSValue rstack = obj->get(global, JSC::Identifier::fromString(vm, "requireStack"_s));
+        if (!rscope.exception() && rstack.isObject()) {
+          JSC::JSObject* rarr = rstack.getObject();
+          uint64_t rlen = rarr->get(global, vm.propertyNames->length).toUInt32(global);
+          if (rlen > 0) {
+            req_stack_str += "\nRequire stack:";
+            for (uint64_t rk = 0; rk < rlen; ++rk) {
+              JSC::JSValue rv = rarr->getIndex(global, static_cast<unsigned>(rk));
+              if (rv.isString()) req_stack_str += "\n- " + FromWtf(rv.toWTFString(global));
+            }
+          }
+        }
+        if (rscope.exception()) (void)rscope.tryClearException();
+
+        if (msg.find("--experimental-print-required-tla") == std::string::npos) {
+          JSC::JSValue tlocs = obj->get(global, JSC::Identifier::fromString(vm, "topLevelAwaitLocations"_s));
+          if (!rscope.exception() && tlocs.isObject()) {
+            JSC::JSObject* tarr = tlocs.getObject();
+            uint64_t tlen = tarr->get(global, vm.propertyNames->length).toUInt32(global);
+            if (tlen > 0) {
+              JSC::JSValue first = tarr->getIndex(global, 0);
+              if (first.isObject()) {
+                JSC::JSObject* fo = first.getObject();
+                std::string u = SafeGetStringProp(global, fo, "url"_s);
+                if (u.rfind("file://", 0) == 0) u = u.substr(7);
+                int ln = fo->get(global, JSC::Identifier::fromString(vm, "line"_s)).toInt32(global);
+                std::string sl = SafeGetStringProp(global, fo, "sourceLine"_s);
+                tla_prefix = u + ":" + std::to_string(ln) + "\n" + sl + "\n^\n\n";
+              }
+            }
+          }
+          if (rscope.exception()) (void)rscope.tryClearException();
+        }
+      }
       std::string suffix = code.empty() ? std::string() : ("\n{\n  code: '" + code + "'\n}");
       if (!stack.empty()) {
+        if (!req_mod.empty() || !req_stack_str.empty()) {
+          return tla_prefix + label + (msg.empty() ? std::string() : ": " + msg) + req_stack_str + "\n" + stack + suffix;
+        }
         if (stack.rfind(label + ":", 0) == 0 || stack.rfind(label + " [", 0) == 0)
           return stack + suffix;
         return label + (msg.empty() ? std::string() : ": " + msg) + "\n" + stack + suffix;

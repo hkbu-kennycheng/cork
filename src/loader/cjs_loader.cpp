@@ -909,7 +909,7 @@ std::string CjsLoaderCore::ResolveRequest(std::string_view request,
   }
   // require.resolve semantics: CJS conditions, extension probing.
   ResolveOptions opts;
-  opts.conditions = {"node", "require", "default"};
+  opts.conditions = {"node", "require", "module-sync", "default"};
   opts.require_mode = true;
   std::string filename = resolver_.require_resolve(request, parent_dir, opts);
   return filename;
@@ -1550,6 +1550,9 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
       msg += ". To see where the top-level await comes from, use --experimental-print-required-tla";
     }
     JSC::JSObject* err = ThrowNodeCodeError(global, "ERR_REQUIRE_ASYNC_MODULE", msg);
+    err->putDirect(vm, JSC::Identifier::fromString(vm, "requiredModule"_s),
+                   JSC::jsString(vm, ToWtfStr(disp)),
+                   static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
 
     JSC::JSArray* rstack = JSC::JSArray::create(vm, global->originalArrayStructureForIndexingType(JSC::ArrayWithContiguous), 0);
     unsigned ridx = 0;
@@ -1581,6 +1584,42 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
     if (!tla_locs.empty()) {
       JSC::throwVMError(global, scope, make_tla_error(tla_locs));
       return JSC::jsUndefined();
+    }
+  }
+
+  if (!is_main) {
+    auto wscope = DECLARE_CATCH_SCOPE(vm);
+    std::string trace_mode;
+    JSC::JSValue proc = global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+    if (!wscope.exception() && proc.isObject()) {
+      JSC::JSValue ea = proc.getObject()->get(global, JSC::Identifier::fromString(vm, "execArgv"_s));
+      if (!wscope.exception() && ea.isObject()) {
+        JSC::JSObject* arr = ea.getObject();
+        uint64_t len = arr->get(global, vm.propertyNames->length).toUInt32(global);
+        for (uint64_t k = 0; k < len; ++k) {
+          JSC::JSValue v = arr->getIndex(global, static_cast<unsigned>(k));
+          if (v.isString()) {
+            std::string s = FromWtfStr(v.toWTFString(global));
+            if (s.rfind("--trace-require-module=", 0) == 0) trace_mode = s.substr(23);
+          }
+        }
+      }
+    }
+    if (wscope.exception()) (void)wscope.tryClearException();
+    bool should_warn = (trace_mode == "all") ||
+                       (trace_mode == "no-node-modules" &&
+                        parent_disp.find("/node_modules/") == std::string::npos);
+    if (should_warn && proc.isObject()) {
+      JSC::JSValue emit_fn = proc.getObject()->get(global, JSC::Identifier::fromString(vm, "emitWarning"_s));
+      if (!wscope.exception() && emit_fn.isCallable()) {
+        std::string wmsg = "CommonJS module " + parent_disp + " is loading ES Module " + disp +
+                           " using require().\nSupport for loading ES Module in require() is an experimental feature and might change at any time";
+        JSC::MarkedArgumentBuffer wargs;
+        wargs.append(JSC::jsString(vm, ToWtfStr(wmsg)));
+        wargs.append(JSC::jsString(vm, WTF::String("ExperimentalWarning"_s)));
+        JSC::call(global, emit_fn, JSC::getCallData(emit_fn), proc, wargs);
+      }
+      if (wscope.exception()) (void)wscope.tryClearException();
     }
   }
 
@@ -1841,6 +1880,13 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
       detected_esm = ContainsEsmSyntax(source->source);
     }
   }
+  if (is_main && resolved_fmt == ModuleFormat::kUnknown && source->format == ModuleFormat::kUnknown) {
+    auto pkg = resolver_.get_package_json_config(file_url);
+    if (pkg && pkg->type == "module") {
+      throw ResolverError("ERR_UNKNOWN_FILE_EXTENSION",
+                          "Unknown file extension for " + id);
+    }
+  }
   if (resolved_fmt == ModuleFormat::kModule || source->format == ModuleFormat::kModule || detected_esm) {
     std::string p_url = parent.empty()
         ? file_url
@@ -1858,9 +1904,32 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
     exports = LoadFile(global, *source, is_main);
   }
   if (auto throwScope = DECLARE_THROW_SCOPE(vm); throwScope.exception()) {
+    JSC::Exception* ex = throwScope.exception();
+    JSC::JSValue ex_val = ex ? ex->value() : JSC::jsUndefined();
+    bool is_syntax_err = false;
+    if (ex_val.isObject()) {
+      auto cs = DECLARE_CATCH_SCOPE(vm);
+      JSC::JSValue name_v = ex_val.getObject()->get(global, vm.propertyNames->name);
+      if (!cs.exception() && name_v.isString()) {
+        is_syntax_err = (FromWtfStr(name_v.toWTFString(global)) == "SyntaxError");
+      }
+      if (cs.exception()) (void)cs.tryClearException();
+    }
     cache_.erase(id);
     if (JSC::JSObject* mc = module_cache_obj_.get()) {
       mc->deleteProperty(global, JSC::Identifier::fromString(vm, ToWtfStr(id)));
+    }
+    if (is_syntax_err && !is_main && allow_require_esm_ &&
+        (resolved_fmt == ModuleFormat::kCommonJS || resolved_fmt == ModuleFormat::kUnknown) &&
+        is_js_or_noext(id)) {
+      auto pkg = resolver_.get_package_json_config(file_url);
+      if (!pkg || pkg->type.empty()) {
+        (void)throwScope.tryClearException();
+        std::string p_url = parent.empty()
+            ? file_url
+            : (parent.rfind("file://", 0) == 0 ? parent : path_to_file_url(parent));
+        return LoadEsmSync(global, file_url, p_url, is_main);
+      }
     }
     return JSC::jsUndefined();
   }

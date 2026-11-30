@@ -1013,7 +1013,19 @@ class ResolverCore {
       // resolution failure inside it propagates (it does not fall through to
       // outer node_modules directories).
       if (text) {
-        auto config = parse_package_json(path_to_file_url(pj_path), *text);
+        std::shared_ptr<const PackageJsonConfig> config;
+        try {
+          config = parse_package_json(path_to_file_url(pj_path), *text);
+        } catch (const ResolverError& e) {
+          if (e.code() == "ERR_INVALID_PACKAGE_CONFIG") {
+            std::string ref_path = parent_is_file ? parent_path : dir;
+            throw ResolverError(
+                "ERR_INVALID_PACKAGE_CONFIG",
+                "Invalid package config " + pj_path + " while importing \"" +
+                    name + "\" from " + ref_path + ".");
+          }
+          throw;
+        }
         std::string base_url = path_to_file_url(pkg_dir + "/noop.js");
         ResolveResult r =
             resolve_from_package(*config, subpath, pkg_dir, base_url);
@@ -1200,6 +1212,16 @@ class ResolverCore {
                                        const std::string& subpath) {
     // exports can be a string/array (shorthand for ".") at the top level.
     if (!exports.is_object()) return &exports;
+    if (subpath == ".") {
+      bool has_dot_key = false;
+      for (const auto& [k, _] : exports.members) {
+        if (!k.empty() && k[0] == '.') { has_dot_key = true; break; }
+      }
+      if (!has_dot_key) {
+        match_key_.clear();
+        return &exports;
+      }
+    }
     // "." key for subpath "."; "./x" exact key.
     if (const JsonValue* exact = exports.find(subpath)) {
       match_key_.clear();

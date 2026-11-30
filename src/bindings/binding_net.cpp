@@ -595,6 +595,49 @@ EncodedJSValue js_setReusePort(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 
+
+EncodedJSValue js_setTypeOfService(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  int tos = frame->argument(1).toInt32(global);
+  int rc = 0;
+  if (s && !s->is_pipe) {
+    uv_os_fd_t fd = -1;
+    if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &fd) == 0 && fd >= 0) {
+      sockaddr_storage ss{};
+      int slen = sizeof(ss);
+      if (uv_tcp_getsockname(reinterpret_cast<uv_tcp_t*>(s->handle),
+                             reinterpret_cast<sockaddr*>(&ss), &slen) == 0 &&
+          ss.ss_family == AF_INET6) {
+        if (setsockopt(fd, IPPROTO_IPV6, IPV6_TCLASS, &tos, sizeof(tos)) != 0) rc = -errno;
+      } else {
+        if (setsockopt(fd, IPPROTO_IP, IP_TOS, &tos, sizeof(tos)) != 0) rc = -errno;
+      }
+    }
+  }
+  return JSValue::encode(NewNumber(global->vm(), rc));
+}
+
+EncodedJSValue js_getTypeOfService(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  int tos = 0;
+  if (s && !s->is_pipe) {
+    uv_os_fd_t fd = -1;
+    if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &fd) == 0 && fd >= 0) {
+      sockaddr_storage ss{};
+      int slen = sizeof(ss);
+      socklen_t tlen = sizeof(tos);
+      if (uv_tcp_getsockname(reinterpret_cast<uv_tcp_t*>(s->handle),
+                             reinterpret_cast<sockaddr*>(&ss), &slen) == 0 &&
+          ss.ss_family == AF_INET6) {
+        getsockopt(fd, IPPROTO_IPV6, IPV6_TCLASS, &tos, &tlen);
+      } else {
+        getsockopt(fd, IPPROTO_IP, IP_TOS, &tos, &tlen);
+      }
+    }
+  }
+  return JSValue::encode(NewNumber(global->vm(), tos));
+}
+
 EncodedJSValue js_setNoDelay(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
   if (s && !s->is_pipe) {
@@ -1072,6 +1115,8 @@ EncodedJSValue ProvideNet(JSC::JSGlobalObject* global, const std::string& name) 
   add("pipeChmod", js_pipeChmod);
   add("isPipe", js_isPipe);
   add("setNoDelay", js_setNoDelay);
+  add("setTypeOfService", js_setTypeOfService);
+  add("getTypeOfService", js_getTypeOfService);
   add("setKeepAlive", js_setKeepAlive);
   add("ref", js_ref);
   add("unref", js_unref);
