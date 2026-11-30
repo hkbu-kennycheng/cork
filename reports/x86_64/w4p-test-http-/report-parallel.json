@@ -5,27 +5,22 @@
   "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
   "upstreamVersion": "v24.22.3",
   "timeoutMs": 120000,
-  "elapsedSeconds": 1494.68,
+  "elapsedSeconds": 252.18,
   "summary": {
     "total": 404,
     "executed": 393,
-    "pass": 344,
-    "fail": 25,
+    "pass": 348,
+    "fail": 20,
     "skip": 11,
-    "timeout": 24,
+    "timeout": 25,
     "error": 0,
-    "passRate": 87.53
+    "passRate": 88.55
   },
   "regressions": [
     {
-      "test": "test/parallel/test-http-agent-false.js",
-      "was": "PASS",
-      "now": "FAIL"
-    },
-    {
       "test": "test/parallel/test-http-insecure-parser.js",
       "was": "PASS",
-      "now": "FAIL"
+      "now": "TIMEOUT"
     },
     {
       "test": "test/parallel/test-http-same-map.js",
@@ -5810,6 +5805,11 @@
       "now": "PASS"
     },
     {
+      "test": "test/parallel/test-http-agent-keepalive.js",
+      "was": "FAIL",
+      "now": "PASS"
+    },
+    {
       "test": "test/parallel/test-http-agent-keylog-existing-sockets.js",
       "was": "FAIL",
       "now": "PASS"
@@ -6055,11 +6055,6 @@
       "now": "PASS"
     },
     {
-      "test": "test/parallel/test-http-client-response-domain.js",
-      "was": "FAIL",
-      "now": "PASS"
-    },
-    {
       "test": "test/parallel/test-http-client-response-timeout.js",
       "was": "FAIL",
       "now": "PASS"
@@ -6280,6 +6275,11 @@
       "now": "PASS"
     },
     {
+      "test": "test/parallel/test-http-hostname-typechecking.js",
+      "was": "FAIL",
+      "now": "PASS"
+    },
+    {
       "test": "test/parallel/test-http-import-websocket.js",
       "was": "FAIL",
       "now": "PASS"
@@ -6376,6 +6376,11 @@
     },
     {
       "test": "test/parallel/test-http-listening.js",
+      "was": "FAIL",
+      "now": "PASS"
+    },
+    {
+      "test": "test/parallel/test-http-localaddress-bind-error.js",
       "was": "FAIL",
       "now": "PASS"
     },
@@ -6506,6 +6511,11 @@
     },
     {
       "test": "test/parallel/test-http-outgoing-settimeout.js",
+      "was": "FAIL",
+      "now": "PASS"
+    },
+    {
+      "test": "test/parallel/test-http-outgoing-writableFinished.js",
       "was": "FAIL",
       "now": "PASS"
     },
@@ -7080,25 +7090,25 @@
       "test": "test/parallel/test-http-1.0-keep-alive.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120101,
+      "duration_ms": 120127,
       "flags": [],
       "stdout": "",
-      "stderr": " > CLIENT SENDING REQUEST {\n  expectClose: true,\n  data: 'POST / HTTP/1.0\\r\\nConnection: keep-alive\\r\\n\\r\\n'\n}\n<  SERVER SENDING RESPONSE { headers: { Connection: 'keep-alive' }, chunks: [ 'OK' ] }\n > CLIENT ONDATA 82 \"HTTP/1.1 200 OK\\r\\nConnection: keep-alive\\r\\nDate: Sun, 29 Nov 2026 23:42:07 GMT\\r\\n\\r\\nOK\"\n"
+      "stderr": " > CLIENT SENDING REQUEST {\n  expectClose: true,\n  data: 'POST / HTTP/1.0\\r\\nConnection: keep-alive\\r\\n\\r\\n'\n}\n<  SERVER SENDING RESPONSE { headers: { Connection: 'keep-alive' }, chunks: [ 'OK' ] }\n > CLIENT ONDATA 82 \"HTTP/1.1 200 OK\\r\\nConnection: keep-alive\\r\\nDate: Mon, 30 Nov 2026 05:36:23 GMT\\r\\n\\r\\nOK\"\n"
     },
     {
       "test": "test/parallel/test-http-1.0.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 733,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n  'HTTP/1.1 200 OK\\r\\n' +\n    'Content-Type: text/plain\\r\\n' +\n    'Connection: close\\r\\n' +\n    'Transfer-Encoding: chunked\\r\\n' +\n    '\\r\\n' +\n+   '7\\r\\n' +\n+   'Hello, \\r\\n' +\n+   '6\\r\\n' +\n+   'world!\\r\\n' +\n-   'd\\r\\n' +\n-   'Hello, world!\\r\\n' +\n    '1\\r\\n' +\n    'X\\r\\n' +\n    '0\\r\\n' +\n    '\\r\\n'\n\nresponse_validator@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-1.0.js:161:23\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-1.0.js:54:25\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:289:40\n@node:stream:1164:18\nprocessTicks@node:process:438:26\n"
+      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n  'HTTP/1.1 200 OK\\r\\n' +\n    'Content-Type: text/plain\\r\\n' +\n    'Connection: close\\r\\n' +\n    'Transfer-Encoding: chunked\\r\\n' +\n    '\\r\\n' +\n+   '7\\r\\n' +\n+   'Hello, \\r\\n' +\n+   '6\\r\\n' +\n+   'world!\\r\\n' +\n-   'd\\r\\n' +\n-   'Hello, world!\\r\\n' +\n    '1\\r\\n' +\n    'X\\r\\n' +\n    '0\\r\\n' +\n    '\\r\\n'\n\nresponse_validator@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-1.0.js:161:23\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-1.0.js:54:25\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:289:40\n@node:net:2149:30\n@node:stream:1164:18\nprocessTicks@node:process:457:26\n"
     },
     {
       "test": "test/parallel/test-http-abort-before-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 587,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7107,7 +7117,7 @@
       "test": "test/parallel/test-http-abort-client.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 744,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7116,7 +7126,7 @@
       "test": "test/parallel/test-http-abort-queued.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 173,
+      "duration_ms": 830,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7125,7 +7135,7 @@
       "test": "test/parallel/test-http-abort-stream-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 102,
+      "duration_ms": 955,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7134,7 +7144,7 @@
       "test": "test/parallel/test-http-aborted.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120101,
+      "duration_ms": 120063,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7143,7 +7153,7 @@
       "test": "test/parallel/test-http-addrequest-localaddress.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 517,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7152,7 +7162,7 @@
       "test": "test/parallel/test-http-after-connect.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 830,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7161,7 +7171,7 @@
       "test": "test/parallel/test-http-agent-abort-controller.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120025,
+      "duration_ms": 120058,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7170,7 +7180,7 @@
       "test": "test/parallel/test-http-agent-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 559,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7179,7 +7189,7 @@
       "test": "test/parallel/test-http-agent-destroyed-socket.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 693,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7200,25 +7210,25 @@
       "test": "test/parallel/test-http-agent-error-on-idle.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 724,
       "flags": [],
       "stdout": "",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-agent-false.js",
-      "status": "FAIL",
+      "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 668,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nError: connect ECONNREFUSED 127.0.0.1:80\nerrWithCode@node:net:23:23\n_onNetEvent@node:net:966:31\n"
+      "stderr": ""
     },
     {
       "test": "test/parallel/test-http-agent-free-socket-data-guard.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 717,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7227,16 +7237,16 @@
       "test": "test/parallel/test-http-agent-free-socket-pending-read.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 5665,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nTypeError: socket._handle.hasPendingRead is not a function. (In 'socket._handle.hasPendingRead()', 'socket._handle.hasPendingRead' is undefined)\nwaitForPendingRead@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-agent-free-socket-pending-read.js:24:40\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-agent-free-socket-pending-read.js:111:25\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-agent-free-socket-pending-read.js:37:11\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:289:40\n@node:stream:1164:18\nprocessTicks@node:process:438:26\n"
+      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: timed out waiting for pending data\nwaitForPendingRead@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-agent-free-socket-pending-read.js:25:14\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-agent-free-socket-pending-read.js:111:25\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-agent-free-socket-pending-read.js:37:11\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:289:40\n@node:stream:1164:18\nprocessTicks@node:process:457:26\n"
     },
     {
       "test": "test/parallel/test-http-agent-getname.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 518,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7245,7 +7255,7 @@
       "test": "test/parallel/test-http-agent-highwatermark-reuse.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 191,
+      "duration_ms": 574,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7254,7 +7264,7 @@
       "test": "test/parallel/test-http-agent-keep-alive-timeout-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 102,
+      "duration_ms": 687,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7263,25 +7273,25 @@
       "test": "test/parallel/test-http-agent-keepalive-delay.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 617,
       "flags": [],
       "stdout": "",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-agent-keepalive.js",
-      "status": "FAIL",
+      "status": "PASS",
       "reason": "",
-      "duration_ms": 340,
+      "duration_ms": 820,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n+ <ref *2> [\n+   <ref *1> SocketImpl {\n+     Symbol(kCapture): false,\n+     Symbol(kSetKeepAlive): true,\n+     Symbol(kSetKeepAliveInitialDelay): 1,\n+     Symbol(kSetNoDelay): true,\n+     Symbol(shapeMode): false,\n+     _agentOnTimeout: [Function: onTimeout],\n+     _autoResuming: false,\n+     _boundSource: false,\n+     _cachedLocalAddress: '127.0.0.1',\n+     _cachedLocalPort: 45394,\n+     _closeCb: [Function: onDestroy],\n+     _closeErr: null,\n+     _connectAttemptIndex: 0,\n+     _connectCb: null,\n+     _connectHost: '127.0.0.1',\n+     _connectMultiCtx: null,\n+     _connectPort: 40671,\n+     _connecting: false,\n+     _connectingState: 1,\n+     _encoding: null,\n+     _events: [Object: null prototype] {\n+       agentRemove: [Function: onRemove],\n+       close: [\n+         [Function: onClose],\n+         [Function: onClose],\n+         [Function: bound onceWrapper] {\n+           listener: [Function (anonymous)]\n+         }\n+       ],\n+       data: [Function: onData],\n+       drain: [Function: onDrain],\n+       end: [\n+         [Function (anonymous)],\n+         [Function: onEnd]\n+       ],\n+       error: [Function: onError],\n+       finish: [Function (anonymous)],\n+       free: [\n+         [Function: onFree],\n+         [Function: bound onceWrapper] {\n+           listener: [Function (anonymous)]\n+         }\n+       ]\n+     },\n+     _eventsCount: 8,\n+     _finalCb: null,\n+     _hadError: false,\n+     _handleCache: {\n+       __id: 4,\n+       handle: {\n+         __netId: 4,\n+         close: [Function: close],\n+         fd: [Getter: -1],\n+         getPeerName: [Function: getPeerName],\n+         getSockName: [Function: getSockName],\n+         readStart: [Function: readStart],\n+         readStop: [Function: readStop],\n+         ref: [Function: ref],\n+         reset: [Function: reset],\n+         setKeepAlive: [Function: setKeepAlive],\n+         setNoDelay: [Function: setNoDelay],\n+         setTTL: [Function: setTTL],\n+         unref: [Function: unref]\n+       }\n+     },\n+     _handleId: 4,\n+     _httpMessage: <ref *3> ClientRequest {\n+       Symbol(kBytesWritten): 0,\n+       Symbol(kCapture): false,\n+       Symbol(kCorked): 0,\n+       Symbol(kErrored): undefined,\n+       Symbol(kHighWaterMark): 16384,\n+       Symbol(kNeedDrain): false,\n+       Symbol(kOutHeaders): [Object: null prototype] {\n+         host: [\n+           'Host',\n+           'localhost:40671'\n+         ]\n+       },\n+       Symbol(kUniqueHeaders): null,\n+       Symbol(shapeMode): false,\n+       _arrayHeaders: null,\n+       _closed: false,\n+       _contentLength: null,\n+       _defaultKeepAlive: true,\n+       _ended: false,\n+       _events: [Object: null prototype] {\n+         error: [Function (anonymous)],\n+         response: [Function: bound onceWrapper] {\n+           listener: [Function: mustNotCall]\n+         },\n+         socket: [Function: checkListeners]\n+       },\n+       _eventsCount: 3,\n+       _finishEmitted: true,\n+       _hadError: true,\n+       _hasBody: false,\n+       _header: 'GET /error HTTP/1.1\\r\\nHost: localhost:40671\\r\\nConnection: keep-alive\\r\\n\\r\\n',\n+       _headerSent: true,\n+       _httpValidation: 'strict',\n+       _initTimeout: undefined,\n+       _insecureHTTPParser: false,\n+       _keptAlive: false,\n+       _last: false,\n+       _maxHeaderSize: undefined,\n+       _maxListeners: undefined,\n+       _onPendingData: [Function: nop],\n+       _path: '/error',\n+       _perfStart: 264.914414,\n+       _port: 40671,\n+       _relaxedHTTPParser: false,\n+       _removedConnection: false,\n+       _removedContLen: false,\n+       _removedTE: false,\n+       _stopParser: [Function (anonymous)],\n+       _timeout: undefined,\n+       _trailer: '',\n+       aborted: false,\n+       agent: Agent {\n+         Symbol(kCapture): false,\n+         Symbol(shapeMode): false,\n+         _events: [Object: null prototype] {\n+           free: [Function (anonymous)],\n+           n\n...[truncated]"
+      "stderr": ""
     },
     {
       "test": "test/parallel/test-http-agent-keylog-existing-sockets.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 318,
+      "duration_ms": 828,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7290,7 +7300,7 @@
       "test": "test/parallel/test-http-agent-maxsockets-respected.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 99,
+      "duration_ms": 565,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7299,7 +7309,7 @@
       "test": "test/parallel/test-http-agent-maxsockets.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 499,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7308,7 +7318,7 @@
       "test": "test/parallel/test-http-agent-maxtotalsockets.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120066,
+      "duration_ms": 120094,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7317,16 +7327,16 @@
       "test": "test/parallel/test-http-agent-no-protocol.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 98,
+      "duration_ms": 608,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:2467) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:1433) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-agent-null.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 605,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7335,7 +7345,7 @@
       "test": "test/parallel/test-http-agent-remove.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 436,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7344,16 +7354,16 @@
       "test": "test/parallel/test-http-agent-reuse-drained-socket-only.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 1597,
       "flags": [],
-      "stdout": "",
-      "stderr": "Uncaught Exception:\nTypeError: undefined is not an object (evaluating 'process.report.getReport')\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-agent-reuse-drained-socket-only.js:66:33\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n_onNetEvent@node:net:1010:16\n"
+      "stdout": "[]\n",
+      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected \"actual\" to be strictly unequal to: 40070\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-agent-reuse-drained-socket-only.js:103:26\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n_onSocket@node:_http_client:496:14\nonSocketTick@node:_http_client:18:51\nprocessTicks@node:process:457:26\n"
     },
     {
       "test": "test/parallel/test-http-agent-scheduling.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 127,
+      "duration_ms": 554,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7362,7 +7372,7 @@
       "test": "test/parallel/test-http-agent-timeout-option.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 510,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7371,7 +7381,7 @@
       "test": "test/parallel/test-http-agent-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 157,
+      "duration_ms": 751,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7380,7 +7390,7 @@
       "test": "test/parallel/test-http-agent-uninitialized-with-handle.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 104,
+      "duration_ms": 630,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7389,7 +7399,7 @@
       "test": "test/parallel/test-http-agent-uninitialized.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 616,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7398,7 +7408,7 @@
       "test": "test/parallel/test-http-agent.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120082,
+      "duration_ms": 120102,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7407,7 +7417,7 @@
       "test": "test/parallel/test-http-allow-content-length-304.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 95,
+      "duration_ms": 633,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7416,7 +7426,7 @@
       "test": "test/parallel/test-http-allow-req-after-204-res.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 101,
+      "duration_ms": 584,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7425,7 +7435,7 @@
       "test": "test/parallel/test-http-automatic-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 537,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7434,7 +7444,7 @@
       "test": "test/parallel/test-http-autoselectfamily.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 119,
+      "duration_ms": 596,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7443,7 +7453,7 @@
       "test": "test/parallel/test-http-bind-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 647,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7452,7 +7462,7 @@
       "test": "test/parallel/test-http-blank-header.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 751,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7461,7 +7471,7 @@
       "test": "test/parallel/test-http-buffer-sanity.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1772,
+      "duration_ms": 1311,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7470,7 +7480,7 @@
       "test": "test/parallel/test-http-byteswritten.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120080,
+      "duration_ms": 120119,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7479,7 +7489,7 @@
       "test": "test/parallel/test-http-catch-uncaughtexception.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120088,
+      "duration_ms": 120108,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7488,7 +7498,7 @@
       "test": "test/parallel/test-http-chunk-extensions-limit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 523,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7497,7 +7507,7 @@
       "test": "test/parallel/test-http-chunk-problem.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 58,
+      "duration_ms": 384,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -7506,7 +7516,7 @@
       "test": "test/parallel/test-http-chunked-304.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 553,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7515,7 +7525,7 @@
       "test": "test/parallel/test-http-chunked-smuggling.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 115,
+      "duration_ms": 410,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7524,7 +7534,7 @@
       "test": "test/parallel/test-http-chunked.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 215,
+      "duration_ms": 577,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7533,7 +7543,7 @@
       "test": "test/parallel/test-http-client-abort-completed-keepalive.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120074,
+      "duration_ms": 120109,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7542,7 +7552,7 @@
       "test": "test/parallel/test-http-client-abort-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 100,
+      "duration_ms": 490,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7551,7 +7561,7 @@
       "test": "test/parallel/test-http-client-abort-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 310,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7560,7 +7570,7 @@
       "test": "test/parallel/test-http-client-abort-keep-alive-destroy-res.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 302,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7569,7 +7579,7 @@
       "test": "test/parallel/test-http-client-abort-keep-alive-queued-tcp-socket.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 500,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7578,7 +7588,7 @@
       "test": "test/parallel/test-http-client-abort-keep-alive-queued-unix-socket.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 465,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7587,7 +7597,7 @@
       "test": "test/parallel/test-http-client-abort-no-agent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 80,
+      "duration_ms": 250,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7596,7 +7606,7 @@
       "test": "test/parallel/test-http-client-abort-response-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 266,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7605,7 +7615,7 @@
       "test": "test/parallel/test-http-client-abort-unix-socket.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 80,
+      "duration_ms": 344,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7614,7 +7624,7 @@
       "test": "test/parallel/test-http-client-abort.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120089,
+      "duration_ms": 120110,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7623,7 +7633,7 @@
       "test": "test/parallel/test-http-client-abort2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 300,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7632,7 +7642,7 @@
       "test": "test/parallel/test-http-client-abort3.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 267,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7641,7 +7651,7 @@
       "test": "test/parallel/test-http-client-aborted-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 297,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7650,7 +7660,7 @@
       "test": "test/parallel/test-http-client-agent-abort-close-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 317,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7659,7 +7669,7 @@
       "test": "test/parallel/test-http-client-agent-end-close-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 349,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7668,7 +7678,7 @@
       "test": "test/parallel/test-http-client-agent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 187,
+      "duration_ms": 450,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7677,7 +7687,7 @@
       "test": "test/parallel/test-http-client-check-http-token.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 319,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7686,7 +7696,7 @@
       "test": "test/parallel/test-http-client-close-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 288,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7695,7 +7705,7 @@
       "test": "test/parallel/test-http-client-close-with-default-agent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 257,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7704,7 +7714,7 @@
       "test": "test/parallel/test-http-client-default-headers-exist.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 93,
+      "duration_ms": 319,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7713,7 +7723,7 @@
       "test": "test/parallel/test-http-client-defaults.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 232,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7722,7 +7732,7 @@
       "test": "test/parallel/test-http-client-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 285,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7731,7 +7741,7 @@
       "test": "test/parallel/test-http-client-error-rawbytes.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 273,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7740,7 +7750,7 @@
       "test": "test/parallel/test-http-client-finished.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 308,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7749,16 +7759,16 @@
       "test": "test/parallel/test-http-client-get-url.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 301,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:5443) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:1858) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-client-headers-array.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 95,
+      "duration_ms": 285,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7767,7 +7777,7 @@
       "test": "test/parallel/test-http-client-headers-host-array.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 320,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7798,7 +7808,7 @@
       "test": "test/parallel/test-http-client-incomingmessage-destroy.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120059,
+      "duration_ms": 120111,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7807,7 +7817,7 @@
       "test": "test/parallel/test-http-client-input-function.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 184,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7816,7 +7826,7 @@
       "test": "test/parallel/test-http-client-insecure-http-parser-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 321,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7825,7 +7835,7 @@
       "test": "test/parallel/test-http-client-invalid-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 296,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7834,7 +7844,7 @@
       "test": "test/parallel/test-http-client-keep-alive-hint.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 102,
+      "duration_ms": 155,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7843,7 +7853,7 @@
       "test": "test/parallel/test-http-client-keep-alive-release-before-finish.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 172,
+      "duration_ms": 260,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7852,7 +7862,7 @@
       "test": "test/parallel/test-http-client-leaky-with-double-response.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120094,
+      "duration_ms": 120112,
       "flags": [
         "--expose-gc"
       ],
@@ -7863,7 +7873,7 @@
       "test": "test/parallel/test-http-client-null-prototype-options.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 184,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7872,7 +7882,7 @@
       "test": "test/parallel/test-http-client-override-global-agent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 81,
+      "duration_ms": 320,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7881,7 +7891,7 @@
       "test": "test/parallel/test-http-client-parse-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 291,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7890,7 +7900,7 @@
       "test": "test/parallel/test-http-client-path-toctou.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 121,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7899,7 +7909,7 @@
       "test": "test/parallel/test-http-client-pipe-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 269,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7908,34 +7918,34 @@
       "test": "test/parallel/test-http-client-race-2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 587,
+      "duration_ms": 685,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:5587) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:1983) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-client-race.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 85,
+      "duration_ms": 210,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:5595) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:1997) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-client-read-in-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 163,
       "flags": [],
-      "stdout": "",
+      "stdout": "ignore\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-client-readable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 82,
+      "duration_ms": 134,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7944,7 +7954,7 @@
       "test": "test/parallel/test-http-client-reject-chunked-with-content-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 177,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7953,7 +7963,7 @@
       "test": "test/parallel/test-http-client-reject-cr-no-lf.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 146,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7962,7 +7972,7 @@
       "test": "test/parallel/test-http-client-reject-unexpected-agent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 183,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7971,7 +7981,7 @@
       "test": "test/parallel/test-http-client-req-error-dont-double-fire.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 80,
+      "duration_ms": 130,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7980,7 +7990,7 @@
       "test": "test/parallel/test-http-client-request-listeners-leak.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120088,
+      "duration_ms": 120109,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7989,7 +7999,7 @@
       "test": "test/parallel/test-http-client-request-options.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120055,
+      "duration_ms": 120114,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7998,25 +8008,25 @@
       "test": "test/parallel/test-http-client-res-destroyed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 126,
       "flags": [],
       "stdout": "",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-client-response-domain.js",
-      "status": "PASS",
+      "status": "FAIL",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 154,
       "flags": [],
       "stdout": "",
-      "stderr": ""
+      "stderr": "Uncaught Exception:\nError: should be caught by domain\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-client-response-domain.js:60:34\nemit@node:events:289:40\napply@[native code]\nemit@node:domain:260:25\n@node:stream:1164:18\nprocessTicks@node:process:457:26\n"
     },
     {
       "test": "test/parallel/test-http-client-response-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8025,7 +8035,7 @@
       "test": "test/parallel/test-http-client-set-timeout-after-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 94,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8034,7 +8044,7 @@
       "test": "test/parallel/test-http-client-set-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 107,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8043,7 +8053,7 @@
       "test": "test/parallel/test-http-client-spurious-aborted.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 157,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8052,16 +8062,16 @@
       "test": "test/parallel/test-http-client-timeout-agent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 279,
+      "duration_ms": 324,
       "flags": [],
-      "stdout": "res#0 data:0\nres#0 end\nreq#0 close\nres#2 data:2\nres#2 end\nreq#2 close\nres#4 data:4\nres#4 end\nreq#4 close\nres#6 data:6\nres#6 end\nreq#6 close\nres#8 data:8\nres#8 end\nreq#8 close\nres#10 data:10\nres#10 end\nreq#10 close\nres#12 data:12\nres#12 end\nreq#12 close\nres#14 data:14\nres#14 end\nreq#14 close\nres#16 data:16\nres#16 end\nreq#16 close\nres#18 data:18\nres#18 end\nreq#18 close\nres#20 data:20\nres#20 end\nreq#20 close\nres#22 data:22\nres#22 end\nreq#22 close\nres#24 data:24\nres#24 end\nreq#24 close\nres#26 data:26\nres#26 end\nreq#26 close\nres#28 data:28\nres#28 end\nreq#28 close\nreq#29 timeout\nreq#29 close\nreq#11 timeout\nreq#9 timeout\nreq#7 timeout\nreq#5 timeout\nreq#3 timeout\nreq#1 timeout\nreq#1 close\nreq#3 close\nreq#5 close\nreq#7 close\nreq#9 close\nreq#11 close\nreq#13 timeout\nreq#15 timeout\nreq#17 timeout\nreq#19 timeout\nreq#21 timeout\nreq#23 timeout\nreq#25 timeout\nreq#27 timeout\nreq#27 close\nreq#25 close\nreq#23 close\nreq#21 close\nreq#19 close\nreq#17 close\nreq#15 close\nreq#13 close\n",
+      "stdout": "res#0 data:0\nres#0 end\nreq#0 close\nres#2 data:2\nres#2 end\nreq#2 close\nres#4 data:4\nres#4 end\nreq#4 close\nres#6 data:6\nres#6 end\nreq#6 close\nres#8 data:8\nres#10 data:10\nres#8 end\nreq#8 close\nres#10 end\nreq#10 close\nres#12 data:12\nres#12 end\nreq#12 close\nres#14 data:14\nres#14 end\nreq#14 close\nres#16 data:16\nres#16 end\nreq#16 close\nres#18 data:18\nres#18 end\nreq#18 close\nreq#29 timeout\nreq#28 timeout\nres#20 data:20\nreq#29 close\nreq#28 close\nres#20 end\nreq#20 close\nreq#11 timeout\nreq#9 timeout\nreq#7 timeout\nreq#5 timeout\nreq#3 timeout\nreq#1 timeout\nreq#13 timeout\nreq#15 timeout\nreq#17 timeout\nreq#19 timeout\nreq#21 timeout\nreq#22 timeout\nreq#23 timeout\nreq#24 timeout\nreq#25 timeout\nreq#26 timeout\nreq#27 timeout\nreq#11 close\nreq#9 close\nreq#7 close\nreq#5 close\nreq#3 close\nreq#1 close\nreq#13 close\nreq#15 close\nreq#17 close\nreq#19 close\nreq#21 close\nreq#22 close\nreq#23 close\nreq#24 close\nreq#25 close\nreq#26 close\nreq#27 close\n",
       "stderr": "done=30 sent=30\n"
     },
     {
       "test": "test/parallel/test-http-client-timeout-connect-listener.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 95,
+      "duration_ms": 140,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8070,7 +8080,7 @@
       "test": "test/parallel/test-http-client-timeout-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 184,
+      "duration_ms": 178,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8090,16 +8100,16 @@
       "test": "test/parallel/test-http-client-timeout-option-listeners.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1 !== 3\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-client-timeout-option-listeners.js:27:23\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nprocessTicks@node:process:438:26\n"
+      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1 !== 3\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-client-timeout-option-listeners.js:27:23\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nprocessTicks@node:process:457:26\n"
     },
     {
       "test": "test/parallel/test-http-client-timeout-option-with-agent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8108,7 +8118,7 @@
       "test": "test/parallel/test-http-client-timeout-option.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 176,
+      "duration_ms": 170,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8117,7 +8127,7 @@
       "test": "test/parallel/test-http-client-timeout-with-data.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 138,
+      "duration_ms": 137,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8126,7 +8136,7 @@
       "test": "test/parallel/test-http-client-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 78,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8135,7 +8145,7 @@
       "test": "test/parallel/test-http-client-unescaped-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8144,7 +8154,7 @@
       "test": "test/parallel/test-http-client-upload-buf.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 93,
+      "duration_ms": 153,
       "flags": [],
       "stdout": "request complete from server\nhello\n\n",
       "stderr": ""
@@ -8153,7 +8163,7 @@
       "test": "test/parallel/test-http-client-upload.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 98,
       "flags": [],
       "stdout": "server got: \"1\\n\"\nserver got: \"2\\n\"\nserver got: \"3\\n\"\nrequest complete from server\nhello\n\n",
       "stderr": ""
@@ -8162,7 +8172,7 @@
       "test": "test/parallel/test-http-client-with-create-connection.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 129,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8171,7 +8181,7 @@
       "test": "test/parallel/test-http-common.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 60,
+      "duration_ms": 121,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8180,7 +8190,7 @@
       "test": "test/parallel/test-http-conn-reset.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 146,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8189,7 +8199,7 @@
       "test": "test/parallel/test-http-connect-req-res.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 100,
       "flags": [],
       "stdout": "",
       "stderr": "Server got CONNECT request\nClient got CONNECT request\n"
@@ -8198,7 +8208,7 @@
       "test": "test/parallel/test-http-connect.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 112,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8207,7 +8217,7 @@
       "test": "test/parallel/test-http-content-length-mismatch.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 193,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8216,7 +8226,7 @@
       "test": "test/parallel/test-http-content-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 170,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8225,7 +8235,7 @@
       "test": "test/parallel/test-http-contentLength0.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 82,
+      "duration_ms": 95,
       "flags": [],
       "stdout": "STATUS: 200\n",
       "stderr": ""
@@ -8245,7 +8255,7 @@
       "test": "test/parallel/test-http-createConnection.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 159,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8254,7 +8264,7 @@
       "test": "test/parallel/test-http-date-header.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 104,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8263,7 +8273,7 @@
       "test": "test/parallel/test-http-debug.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 132,
+      "duration_ms": 284,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8272,7 +8282,7 @@
       "test": "test/parallel/test-http-decoded-auth.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 103,
+      "duration_ms": 183,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8281,7 +8291,7 @@
       "test": "test/parallel/test-http-default-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 86,
       "flags": [],
       "stdout": "200\n",
       "stderr": ""
@@ -8299,7 +8309,7 @@
       "test": "test/parallel/test-http-destroyed-socket-write2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 166,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8308,7 +8318,7 @@
       "test": "test/parallel/test-http-dns-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 58,
+      "duration_ms": 55,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -8317,7 +8327,7 @@
       "test": "test/parallel/test-http-dont-set-default-headers-with-set-header.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 163,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8326,7 +8336,7 @@
       "test": "test/parallel/test-http-dont-set-default-headers-with-setHost.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8335,7 +8345,7 @@
       "test": "test/parallel/test-http-dont-set-default-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 81,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8344,7 +8354,7 @@
       "test": "test/parallel/test-http-double-content-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 85,
+      "duration_ms": 126,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8353,7 +8363,7 @@
       "test": "test/parallel/test-http-dummy-characters-smuggling.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 80,
+      "duration_ms": 96,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8362,7 +8372,7 @@
       "test": "test/parallel/test-http-dump-req-when-res-ends.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 99,
+      "duration_ms": 149,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8371,7 +8381,7 @@
       "test": "test/parallel/test-http-early-hints-invalid-argument.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 136,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8380,7 +8390,7 @@
       "test": "test/parallel/test-http-early-hints.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 99,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8389,7 +8399,7 @@
       "test": "test/parallel/test-http-end-throw-socket-handling.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 107,
+      "duration_ms": 133,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8398,7 +8408,7 @@
       "test": "test/parallel/test-http-eof-on-connect.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 156,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8407,7 +8417,7 @@
       "test": "test/parallel/test-http-exceptions.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 93,
+      "duration_ms": 175,
       "flags": [],
       "stdout": "Caught an exception: ReferenceError: Can't find variable: intentionally_not_defined\nCaught an exception: ReferenceError: Can't find variable: intentionally_not_defined\nCaught an exception: ReferenceError: Can't find variable: intentionally_not_defined\nCaught an exception: ReferenceError: Can't find variable: intentionally_not_defined\n",
       "stderr": ""
@@ -8416,7 +8426,7 @@
       "test": "test/parallel/test-http-expect-continue-reuse-race.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 214,
+      "duration_ms": 181,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8425,7 +8435,7 @@
       "test": "test/parallel/test-http-expect-continue.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 201,
+      "duration_ms": 256,
       "flags": [],
       "stdout": "",
       "stderr": "Client sending request...\nServer got Expect: 100-continue...\nClient got 100 Continue...\nServer sending full response...\nGot full response.\n"
@@ -8434,7 +8444,7 @@
       "test": "test/parallel/test-http-expect-handling.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 135,
       "flags": [],
       "stdout": "client: expected status: 417\nclient: statusCode: 417\nclient: expected status: 417\nclient: statusCode: 417\n",
       "stderr": ""
@@ -8443,7 +8453,7 @@
       "test": "test/parallel/test-http-extra-response.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 79,
       "flags": [],
       "stdout": "Got res code: 500\nResponse ended, read 13 bytes\n",
       "stderr": ""
@@ -8452,7 +8462,7 @@
       "test": "test/parallel/test-http-flush-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 111,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8461,7 +8471,7 @@
       "test": "test/parallel/test-http-flush-response-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8470,43 +8480,43 @@
       "test": "test/parallel/test-http-full-response.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 140,
       "flags": [],
-      "stdout": "1..0 # Skipped: problem spawning `ab`.\n/bin/sh: 1: ab: not found\n\nMismatched <anonymous> function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-full-response.js:69:38\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nonceWrapper@node:events:382:58\nemit@node:events:289:40\n@node:_http_server:320:52\nemit@node:events:279:33\n@node:net:2083:16\nprocessTicks@node:process:438:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\n",
+      "stdout": "1..0 # Skipped: problem spawning `ab`.\n/bin/sh: 1: ab: not found\n\nMismatched <anonymous> function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-full-response.js:69:38\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nonceWrapper@node:events:382:58\nemit@node:events:289:40\n@node:_http_server:320:52\nemit@node:events:279:33\n@node:net:2084:16\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-generic-streams.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 78,
       "flags": [],
-      "stdout": "Mismatched <anonymous> function calls. Expected exactly 2, actual 1.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:34:51\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:82:39\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:83:39\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:122:39\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:123:39\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched <anonymous> function calls. Expected exactly 1, actual 0.\ndoRequest@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:47:23\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:59:14\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:289:40\n@node:stream:1164:18\nprocessTicks@node:process:438:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\n",
+      "stdout": "Mismatched <anonymous> function calls. Expected exactly 2, actual 1.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:34:51\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:82:39\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:83:39\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:122:39\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:123:39\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched <anonymous> function calls. Expected exactly 1, actual 0.\ndoRequest@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:47:23\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-generic-streams.js:59:14\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:289:40\n@node:stream:1164:18\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-get-pipeline-problem.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 156,
+      "duration_ms": 197,
       "flags": [],
       "stdout": "image.length = 45658\n",
-      "stderr": "recv 0\ndone 0\nrecv 1\ndone 1\nrecv 2\ndone 2\nrecv 3\ndone 3\nrecv 4\ndone 4\nrecv 5\ndone 5\nrecv 6\ndone 6\nrecv 7\ndone 7\nrecv 8\ndone 8\nrecv 9\ndone 9\n"
+      "stderr": "recv 0\ndone 0\nrecv 1\ndone 1\nrecv 2\ndone 2\nrecv 3\ndone 3\nrecv 4\ndone 4\nrecv 5\nrecv 6\ndone 5\ndone 6\nrecv 7\nrecv 8\ndone 7\ndone 8\nrecv 9\ndone 9\n"
     },
     {
       "test": "test/parallel/test-http-head-request.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 173,
       "flags": [],
       "stdout": "",
-      "stderr": "req: HEAD headers: {\"Transfer-Encoding\":\"chunked\"}\nreq: HEAD headers: {\"Content-Length\":12}\nresponse start\nresponse end\nresponse start\nresponse end\n"
+      "stderr": "req: HEAD headers: {\"Content-Length\":12}\nreq: HEAD headers: {\"Transfer-Encoding\":\"chunked\"}\nresponse start\nresponse start\nresponse end\nresponse end\n"
     },
     {
       "test": "test/parallel/test-http-head-response-has-no-body-end-implicit-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 157,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8515,7 +8525,7 @@
       "test": "test/parallel/test-http-head-response-has-no-body-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 91,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8524,7 +8534,7 @@
       "test": "test/parallel/test-http-head-response-has-no-body.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 85,
+      "duration_ms": 132,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8533,7 +8543,7 @@
       "test": "test/parallel/test-http-head-throw-on-response-body-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 134,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8542,7 +8552,7 @@
       "test": "test/parallel/test-http-header-badrequest.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 129,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8551,7 +8561,7 @@
       "test": "test/parallel/test-http-header-obstext.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 157,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8560,7 +8570,7 @@
       "test": "test/parallel/test-http-header-overflow.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 98,
+      "duration_ms": 93,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8569,7 +8579,7 @@
       "test": "test/parallel/test-http-header-owstext.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 85,
+      "duration_ms": 153,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8578,7 +8588,7 @@
       "test": "test/parallel/test-http-header-read.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 90,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8587,7 +8597,7 @@
       "test": "test/parallel/test-http-header-validators.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 126,
       "flags": [],
       "stdout": "validateHeaderName\ndoes not throw for \"user-agent\"\ndoes not throw for \"USER-AGENT\"\ndoes not throw for \"User-Agent\"\ndoes not throw for \"x-forwarded-for\"\nthrows for: \"\u05d0\u05d9\u05e7\u05e1-\u05e4\u05d5\u05e8\u05d5\u05d5\u05e8\u05d3-\u05e4\u05d5\u05e8\"\nthrows for: \"x-forwarded-f\u05ddr\"\nvalidateHeaderValue\ndoes not throw for \"x-valid\"\ndoes not throw for \"x-valid\"\ndoes not throw for \"x-valid\"\nthrows ERR_HTTP_INVALID_HEADER_VALUE for: \"x-undefined: undefined\"\nthrows ERR_INVALID_CHAR for: \"x-bad-char: \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df\"\n",
       "stderr": ""
@@ -8596,7 +8606,7 @@
       "test": "test/parallel/test-http-header-value-relaxed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 118,
+      "duration_ms": 149,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8605,7 +8615,7 @@
       "test": "test/parallel/test-http-headers-distinct-proto.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 147,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8614,7 +8624,7 @@
       "test": "test/parallel/test-http-hex-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 100,
+      "duration_ms": 112,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8623,7 +8633,7 @@
       "test": "test/parallel/test-http-highwatermark.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 145,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8632,7 +8642,7 @@
       "test": "test/parallel/test-http-host-header-ipv6-fail.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 80,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8641,195 +8651,22 @@
       "test": "test/parallel/test-http-host-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 105,
+      "duration_ms": 114,
       "flags": [],
       "stdout": "",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-hostname-typechecking.js",
-      "status": "FAIL",
+      "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 162,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nAggregateError: connect ECONNREFUSED 127.0.0.1:80\n_nextConnectAttempt@node:net:1315:33\n_onNetEvent@node:net:954:35\n"
+      "stderr": ""
     },
     {
       "test": "test/parallel/test-http-import-websocket.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 66,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-incoming-matchKnownFields.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 69,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-incoming-message-connection-setter.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 65,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-incoming-message-destroy.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 70,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-incoming-message-options.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 95,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-incoming-pipelined-socket-destroy.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 87,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-information-headers.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 101,
-      "flags": [],
-      "stdout": "",
-      "stderr": "Client sending request...\nServer sending informational message #1...\nServer sending full response...\nClient got 102 Processing...\nGot full response.\n"
-    },
-    {
-      "test": "test/parallel/test-http-information-processing.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 101,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-insecure-parser-per-stream.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 83,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-insecure-parser.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 47,
-      "flags": [
-        "--insecure-http-parser"
-      ],
-      "stdout": "",
-      "stderr": "Error: Cannot find module '--insecure-http-parser'\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29\n{\n  code: 'MODULE_NOT_FOUND'\n}\n"
-    },
-    {
-      "test": "test/parallel/test-http-invalid-path-chars.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 101,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-invalid-te.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 84,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-invalid-urls.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 69,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-invalidheaderfield.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 102,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-invalidheaderfield2.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 65,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-keep-alive-close-on-header.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 106,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-keep-alive-drop-requests.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 87,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-keep-alive-max-requests.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 91,
-      "flags": [],
-      "stdout": "Mismatched <anonymous> function calls. Expected exactly 1, actual 2.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-keep-alive-max-requests.js:102:40\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-keep-alive-max-requests.js:66:11\nemit@node:events:279:33\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\n_onNetEvent@node:net:922:20]\n",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-keep-alive-pipeline-max-requests.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 85,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-keep-alive-timeout-buffer.js",
       "status": "PASS",
       "reason": "",
       "duration_ms": 100,
@@ -8838,10 +8675,183 @@
       "stderr": ""
     },
     {
+      "test": "test/parallel/test-http-incoming-matchKnownFields.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 64,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-incoming-message-connection-setter.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 73,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-incoming-message-destroy.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 120,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-incoming-message-options.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 146,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-incoming-pipelined-socket-destroy.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-information-headers.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 119,
+      "flags": [],
+      "stdout": "",
+      "stderr": "Client sending request...\nServer sending informational message #1...\nServer sending full response...\nClient got 102 Processing...\nGot full response.\n"
+    },
+    {
+      "test": "test/parallel/test-http-information-processing.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 144,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-insecure-parser-per-stream.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 133,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-insecure-parser.js",
+      "status": "TIMEOUT",
+      "reason": "",
+      "duration_ms": 120101,
+      "flags": [
+        "--insecure-http-parser"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-invalid-path-chars.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 88,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-invalid-te.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 115,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-invalid-urls.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 76,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-invalidheaderfield.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 91,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-invalidheaderfield2.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 68,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-keep-alive-close-on-header.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 86,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-keep-alive-drop-requests.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 73,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-keep-alive-max-requests.js",
+      "status": "FAIL",
+      "reason": "",
+      "duration_ms": 78,
+      "flags": [],
+      "stdout": "Mismatched <anonymous> function calls. Expected exactly 1, actual 2.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-keep-alive-max-requests.js:102:40\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-keep-alive-max-requests.js:66:11\nemit@node:events:279:33\n@node:net:2149:30\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\n_onNetEvent@node:net:923:20]\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-keep-alive-pipeline-max-requests.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-keep-alive-timeout-buffer.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 83,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
       "test": "test/parallel/test-http-keep-alive-timeout-custom.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 95,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8850,7 +8860,7 @@
       "test": "test/parallel/test-http-keep-alive-timeout-race-condition.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2104,
+      "duration_ms": 2084,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8859,7 +8869,7 @@
       "test": "test/parallel/test-http-keep-alive-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 80,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8868,7 +8878,7 @@
       "test": "test/parallel/test-http-keep-alive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 102,
+      "duration_ms": 84,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8877,7 +8887,7 @@
       "test": "test/parallel/test-http-keepalive-client.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 117,
+      "duration_ms": 98,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -8886,7 +8896,7 @@
       "test": "test/parallel/test-http-keepalive-free.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8895,7 +8905,7 @@
       "test": "test/parallel/test-http-keepalive-override.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 105,
+      "duration_ms": 86,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8904,7 +8914,7 @@
       "test": "test/parallel/test-http-keepalive-request.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 120,
+      "duration_ms": 100,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -8913,19 +8923,19 @@
       "test": "test/parallel/test-http-listening.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-localaddress-bind-error.js",
-      "status": "FAIL",
+      "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 77,
       "flags": [],
-      "stdout": "client got error: socket hang up\n",
-      "stderr": "Uncaught Exception:\nError: listen EADDRNOTAVAIL: address not available 1.2.3.4:0\nerrFor@node:net:1686:24\nbindErr@node:net:1705:21\ndoConnect@node:net:1207:28\n@node:net:1249:18\nonlookupall@node:dns:104:11\n"
+      "stdout": "client got error: listen EADDRNOTAVAIL: address not available 1.2.3.4:0\n",
+      "stderr": ""
     },
     {
       "test": "test/parallel/test-http-localaddress.js",
@@ -8942,25 +8952,25 @@
       "test": "test/parallel/test-http-malformed-request.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 78,
       "flags": [],
       "stdout": "req: {\"protocol\":null,\"slashes\":null,\"auth\":null,\"host\":null,\"port\":null,\"hostname\":null,\"hash\":null,\"search\":\"?foo=%99bar\",\"query\":\"foo=%99bar\",\"pathname\":\"/hello\",\"path\":\"/hello?foo=%99bar\",\"href\":\"/hello?foo=%99bar\"}\n",
-      "stderr": "(node:6309) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:2915) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-many-ended-pipelines.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 73,
       "flags": [],
-      "stdout": "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nDate: Sun, 29 Nov 2026 23:54:28 GMT\r\nConnection: keep-alive\r\nKeep-Alive: timeout=5\r\n\r\nok",
+      "stdout": "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nDate: Mon, 30 Nov 2026 05:36:33 GMT\r\nConnection: keep-alive\r\nKeep-Alive: timeout=5\r\n\r\nok",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-max-header-size-per-stream.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 99,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8969,7 +8979,7 @@
       "test": "test/parallel/test-http-max-header-size.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 126,
+      "duration_ms": 109,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8978,7 +8988,7 @@
       "test": "test/parallel/test-http-max-headers-count-overflow.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 78,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8987,7 +8997,7 @@
       "test": "test/parallel/test-http-max-headers-count.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 109,
+      "duration_ms": 86,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9007,7 +9017,7 @@
       "test": "test/parallel/test-http-max-sockets.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 110,
+      "duration_ms": 103,
       "flags": [],
       "stdout": "Socket: 1/10 queued: 0\nSocket: 2/10 queued: 0\nSocket: 3/10 queued: 0\nSocket: 4/10 queued: 0\nSocket: 5/10 queued: 0\nSocket: 6/10 queued: 0\nSocket: 7/10 queued: 0\nSocket: 8/10 queued: 0\nSocket: 9/10 queued: 0\nSocket: 10/10 queued: 0\nSocket: 10/10 queued: 1\nSocket: 10/10 queued: 2\nSocket: 10/10 queued: 3\nSocket: 10/10 queued: 4\nSocket: 10/10 queued: 5\nSocket: 10/10 queued: 6\nSocket: 10/10 queued: 7\nSocket: 10/10 queued: 8\nSocket: 10/10 queued: 9\nSocket: 10/10 queued: 10\n",
       "stderr": ""
@@ -9016,7 +9026,7 @@
       "test": "test/parallel/test-http-methods.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9025,7 +9035,7 @@
       "test": "test/parallel/test-http-missing-header-separator-cr.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9034,7 +9044,7 @@
       "test": "test/parallel/test-http-missing-header-separator-lf.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9043,7 +9053,7 @@
       "test": "test/parallel/test-http-multi-line-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9052,7 +9062,7 @@
       "test": "test/parallel/test-http-multiple-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 79,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9061,7 +9071,7 @@
       "test": "test/parallel/test-http-mutable-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 108,
+      "duration_ms": 86,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9070,7 +9080,7 @@
       "test": "test/parallel/test-http-no-content-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9079,7 +9089,7 @@
       "test": "test/parallel/test-http-no-read-no-dump.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 104,
+      "duration_ms": 87,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9088,7 +9098,7 @@
       "test": "test/parallel/test-http-nodelay.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 79,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9097,7 +9107,7 @@
       "test": "test/parallel/test-http-odd-hex-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 107,
+      "duration_ms": 90,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9106,7 +9116,7 @@
       "test": "test/parallel/test-http-outgoing-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9115,7 +9125,7 @@
       "test": "test/parallel/test-http-outgoing-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 65,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9124,16 +9134,16 @@
       "test": "test/parallel/test-http-outgoing-destroyed.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 104,
+      "duration_ms": 88,
       "flags": [],
-      "stdout": "Mismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-outgoing-destroyed.js:80:35\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nonceWrapper@node:events:382:58\nemit@node:events:289:40\n@node:_http_server:320:52\nemit@node:events:279:33\n@node:net:2083:16\nprocessTicks@node:process:438:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\n",
+      "stdout": "Mismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-outgoing-destroyed.js:80:35\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nonceWrapper@node:events:382:58\nemit@node:events:289:40\n@node:_http_server:320:52\nemit@node:events:279:33\n@node:net:2084:16\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-outgoing-drain-writable-length.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120099,
+      "duration_ms": 120107,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9142,7 +9152,7 @@
       "test": "test/parallel/test-http-outgoing-end-cork.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 87,
       "flags": [],
       "stdout": "Sending req no 1\n22 bytes were received for request 1\nSending req no 2\nFOUND REUSED SOCKET!\n65636 bytes were received for request 2\nClosing server\n",
       "stderr": ""
@@ -9151,7 +9161,7 @@
       "test": "test/parallel/test-http-outgoing-end-multiple.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 82,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9169,7 +9179,7 @@
       "test": "test/parallel/test-http-outgoing-finish-writable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9178,7 +9188,7 @@
       "test": "test/parallel/test-http-outgoing-finish.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 85,
+      "duration_ms": 87,
       "flags": [],
       "stdout": "ok - ClientRequest endCb\nok - ClientRequest finishEvent\nok - ServerResponse endCb\nok - ServerResponse finishEvent\n",
       "stderr": "ClientRequest endCb\nClientRequest finish event\nServerResponse endCb\nServerResponse finish event\n"
@@ -9187,7 +9197,7 @@
       "test": "test/parallel/test-http-outgoing-finished.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120101,
+      "duration_ms": 120107,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9196,7 +9206,7 @@
       "test": "test/parallel/test-http-outgoing-first-chunk-singlebyte-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 81,
+      "duration_ms": 119,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9205,7 +9215,7 @@
       "test": "test/parallel/test-http-outgoing-flush-drain.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120047,
+      "duration_ms": 120056,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9214,7 +9224,7 @@
       "test": "test/parallel/test-http-outgoing-message-capture-rejection.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120082,
+      "duration_ms": 120022,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9223,7 +9233,7 @@
       "test": "test/parallel/test-http-outgoing-message-inheritance.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9232,7 +9242,7 @@
       "test": "test/parallel/test-http-outgoing-message-write-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9241,7 +9251,7 @@
       "test": "test/parallel/test-http-outgoing-properties.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 86,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9250,7 +9260,7 @@
       "test": "test/parallel/test-http-outgoing-proto.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 67,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9277,51 +9287,6 @@
     },
     {
       "test": "test/parallel/test-http-outgoing-writableFinished.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 86,
-      "flags": [],
-      "stdout": "",
-      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected \"actual\" to be reference-equal to \"expected\":\n+ actual - expected\n\n+ [Error: socket hang up] {\n+   code: 'ECONNRESET'\n+ }\n- [Error: forced write failure]\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-outgoing-writableFinished.js:56:23\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\nonClose@node:_http_client:460:18\nemit@node:events:279:33\nemitCloseNT@node:internal/streams/destroy:153:14\nemitErrorCloseNT@node:internal/streams/destroy:134:16\nprocessTicks@node:process:438:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29\n"
-    },
-    {
-      "test": "test/parallel/test-http-outgoing-write-types.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 90,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-parser-bad-ref.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 58,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-parser-finish-error.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 74,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-parser-free.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 136,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-http-parser-freed-before-upgrade.js",
       "status": "PASS",
       "reason": "",
       "duration_ms": 89,
@@ -9330,10 +9295,55 @@
       "stderr": ""
     },
     {
+      "test": "test/parallel/test-http-outgoing-write-types.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 85,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-parser-bad-ref.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 65,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-parser-finish-error.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-parser-free.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 149,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-http-parser-freed-before-upgrade.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 88,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
       "test": "test/parallel/test-http-parser-freed-during-execute.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 79,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9353,7 +9363,7 @@
       "test": "test/parallel/test-http-parser-max-header-pairs-cache.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 63,
       "flags": [],
       "stdout": "Mismatched noop function calls. Expected exactly 3, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-parser-max-header-pairs-cache.js:35:47\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\nMismatched noop function calls. Expected exactly 3, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-parser-max-header-pairs-cache.js:36:47\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\n",
       "stderr": ""
@@ -9362,7 +9372,7 @@
       "test": "test/parallel/test-http-parser-memory-retention.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 79,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9371,7 +9381,7 @@
       "test": "test/parallel/test-http-parser-multiple-execute.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 63,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9391,7 +9401,7 @@
       "test": "test/parallel/test-http-parser.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 58,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9400,7 +9410,7 @@
       "test": "test/parallel/test-http-pause-no-dump.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 78,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9409,7 +9419,7 @@
       "test": "test/parallel/test-http-pause-resume-one-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9418,7 +9428,7 @@
       "test": "test/parallel/test-http-pause.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 290,
+      "duration_ms": 291,
       "flags": [],
       "stdout": "",
       "stderr": "pause server request\nresume server request\nRequest Body from Client\npause client response\nresume client response\nResponse Body from Server\n"
@@ -9427,7 +9437,7 @@
       "test": "test/parallel/test-http-perf_hooks.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 84,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9436,7 +9446,7 @@
       "test": "test/parallel/test-http-pipe-fs.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 85,
       "flags": [],
       "stdout": "",
       "stderr": "req1 start\nres1 end\nreq2 start\nres2 end\n"
@@ -9445,7 +9455,7 @@
       "test": "test/parallel/test-http-pipeline-assertionerror-finish.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 177,
+      "duration_ms": 161,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9454,16 +9464,16 @@
       "test": "test/parallel/test-http-pipeline-flood.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 673,
+      "duration_ms": 6469,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Unexpected data received at /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-pipeline-flood.js:41\ncalled with arguments: <Buffer 61 6c 68 6f 73 74 3a 34 35 35 38 33 0d 0a 41 63 63 65 70 74 3a 20 2a 2f 2a 0d 0a 0d 0a 47 45 54 20 2f 20 48 54 54 50 2f 31 2e 31 0d 0a 48 6f 73 74 3a ... 65486 more bytes>\nmustNotCall@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:539:16\nemit@node:events:289:40\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\n_onNetEvent@node:net:922:20\nUncaught Exception:\nError: broken pipe: EPIPE\nerrFor@node:net:1686:24\n_onNetEvent@node:net:1059:32\n"
+      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Unexpected data received at /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-pipeline-flood.js:41\ncalled with arguments: <Buffer 34 38 31 39 0d 0a 41 63 63 65 70 74 3a 20 2a 2f 2a 0d 0a 0d 0a 47 45 54 20 2f 20 48 54 54 50 2f 31 2e 31 0d 0a 48 6f 73 74 3a 20 6c 6f 63 61 6c 68 6f ... 65486 more bytes>\nmustNotCall@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:539:16\nemit@node:events:289:40\n@node:net:2149:30\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\n_onNetEvent@node:net:923:20\nUncaught Exception:\nError: broken pipe: EPIPE\nerrFor@node:net:1687:24\n_onNetEvent@node:net:1060:32\n"
     },
     {
       "test": "test/parallel/test-http-pipeline-outgoing-destroy.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120097,
+      "duration_ms": 120069,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9472,7 +9482,7 @@
       "test": "test/parallel/test-http-pipeline-requests-connection-leak.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2038,
+      "duration_ms": 4899,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9481,7 +9491,7 @@
       "test": "test/parallel/test-http-pipeline-socket-parser-typeerror.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 352,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9490,16 +9500,16 @@
       "test": "test/parallel/test-http-proxy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 93,
+      "duration_ms": 365,
       "flags": [],
       "stdout": "",
-      "stderr": "listen proxy\nlisten backend\nclient req\nproxy req headers: {\"host\":\"localhost:39163\",\"connection\":\"keep-alive\"}\n(node:6673) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\nbackend request\nproxy res headers: {\"content-type\":\"text/plain\",\"set-cookie\":[\"session_token=; path=/; expires=Sun, 15-Sep-2030 13:48:52 GMT\",\"prefers_open_id=; path=/; expires=Thu, 01-Jan-1970 00:00:00 GMT\"],\"hello\":\"world\",\"date\":\"Mon, 30 Nov 2026 00:00:13 GMT\",\"connection\":\"keep-alive\",\"keep-alive\":\"timeout=5\",\"transfer-encoding\":\"chunked\"}\ngot res\nproxy res\nclosed both\n"
+      "stderr": "listen proxy\nlisten backend\nclient req\nproxy req headers: {\"host\":\"localhost:43909\",\"connection\":\"keep-alive\"}\n(node:3379) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\nbackend request\nproxy res headers: {\"content-type\":\"text/plain\",\"set-cookie\":[\"session_token=; path=/; expires=Sun, 15-Sep-2030 13:48:52 GMT\",\"prefers_open_id=; path=/; expires=Thu, 01-Jan-1970 00:00:00 GMT\"],\"hello\":\"world\",\"date\":\"Mon, 30 Nov 2026 05:38:25 GMT\",\"connection\":\"keep-alive\",\"keep-alive\":\"timeout=5\",\"transfer-encoding\":\"chunked\"}\ngot res\nproxy res\nclosed both\n"
     },
     {
       "test": "test/parallel/test-http-raw-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 344,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -9508,16 +9518,16 @@
       "test": "test/parallel/test-http-readable-data-event.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 299,
       "flags": [],
-      "stdout": "Mismatched <anonymous> function calls. Expected exactly 3, actual 2.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-readable-data-event.js:37:39\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nonceWrapper@node:events:383:31\nemit@node:events:279:33\n@node:_http_client:399:16\nparserOnHeadersComplete@node:_http_common:740:27\n_run@node:_http_common:439:45\nexecute@node:_http_common:135:24\nonData@node:_http_client:405:33\nemit@node:events:279:33\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\n_onNetEvent@node:net:922:20]\n",
+      "stdout": "Mismatched <anonymous> function calls. Expected exactly 3, actual 2.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-readable-data-event.js:37:39\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nonceWrapper@node:events:383:31\nemit@node:events:279:33\n@node:_http_client:409:16\nparserOnHeadersComplete@node:_http_common:740:27\n_run@node:_http_common:439:45\nexecute@node:_http_common:135:24\nonData@node:_http_client:415:33\nemit@node:events:279:33\n@node:net:2149:30\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\n_onNetEvent@node:net:923:20]\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-remove-connection-header-persists-connection.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 93,
+      "duration_ms": 284,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9526,7 +9536,7 @@
       "test": "test/parallel/test-http-remove-header-stays-removed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 297,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9535,16 +9545,16 @@
       "test": "test/parallel/test-http-req-close-robust-from-tampering.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 207,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nTypeError: {} is not iterable\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-req-close-robust-from-tampering.js:11:17\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:_http_server:620:16\nparserOnHeadersComplete@node:_http_common:740:27\n_run@node:_http_common:439:45\nexecute@node:_http_common:135:24\nonData@node:_http_server:628:33\nemit@node:events:279:33\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\n_onNetEvent@node:net:922:20\n"
+      "stderr": "Uncaught Exception:\nTypeError: {} is not iterable\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-req-close-robust-from-tampering.js:11:17\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:_http_server:620:16\nparserOnHeadersComplete@node:_http_common:740:27\n_run@node:_http_common:439:45\nexecute@node:_http_common:135:24\nonData@node:_http_server:628:33\nemit@node:events:279:33\n@node:net:2149:30\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\n_onNetEvent@node:net:923:20\n"
     },
     {
       "test": "test/parallel/test-http-req-res-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 189,
+      "duration_ms": 384,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9553,7 +9563,7 @@
       "test": "test/parallel/test-http-request-agent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 100,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -9562,7 +9572,7 @@
       "test": "test/parallel/test-http-request-arguments.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 307,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9571,7 +9581,7 @@
       "test": "test/parallel/test-http-request-dont-override-options.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 316,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9580,7 +9590,7 @@
       "test": "test/parallel/test-http-request-end-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 377,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9589,7 +9599,7 @@
       "test": "test/parallel/test-http-request-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 438,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9598,7 +9608,7 @@
       "test": "test/parallel/test-http-request-host-header.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 526,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9607,7 +9617,7 @@
       "test": "test/parallel/test-http-request-invalid-method-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 183,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9616,7 +9626,7 @@
       "test": "test/parallel/test-http-request-join-authorization-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 93,
+      "duration_ms": 392,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9625,7 +9635,7 @@
       "test": "test/parallel/test-http-request-large-payload.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 492,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9634,7 +9644,7 @@
       "test": "test/parallel/test-http-request-lookup-error-catchable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 448,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9643,7 +9653,7 @@
       "test": "test/parallel/test-http-request-method-delete-payload.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 5090,
+      "duration_ms": 5369,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9652,16 +9662,16 @@
       "test": "test/parallel/test-http-request-methods.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 428,
       "flags": [],
-      "stdout": "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nDate: Mon, 30 Nov 2026 00:00:19 GMT\r\nConnection: close\r\n\r\nhello \nHTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nDate: Mon, 30 Nov 2026 00:00:19 GMT\r\nConnection: close\r\n\r\nhello \nHTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nDate: Mon, 30 Nov 2026 00:00:19 GMT\r\nConnection: close\r\n\r\nhello \nworld\n\nworld\n\nworld\n\n",
+      "stdout": "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nDate: Mon, 30 Nov 2026 05:38:27 GMT\r\nConnection: close\r\n\r\nhello \nHTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nDate: Mon, 30 Nov 2026 05:38:27 GMT\r\nConnection: close\r\n\r\nhello \nHTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nDate: Mon, 30 Nov 2026 05:38:27 GMT\r\nConnection: close\r\n\r\nhello \nworld\n\nworld\n\nworld\n\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-request-signal.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120080,
+      "duration_ms": 120087,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9670,7 +9680,7 @@
       "test": "test/parallel/test-http-request-smuggling-content-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 303,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9679,7 +9689,7 @@
       "test": "test/parallel/test-http-res-write-after-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 349,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9688,7 +9698,7 @@
       "test": "test/parallel/test-http-res-write-end-dont-take-array.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 441,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9697,7 +9707,7 @@
       "test": "test/parallel/test-http-response-add-header-after-sent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 454,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9706,7 +9716,7 @@
       "test": "test/parallel/test-http-response-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 425,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9715,16 +9725,16 @@
       "test": "test/parallel/test-http-response-cork.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 447,
       "flags": [],
-      "stdout": "Mismatched <anonymous> function calls. Expected exactly 5, actual 2.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-response-cork.js:9:37\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:_http_server:620:16\nparserOnHeadersComplete@node:_http_common:740:27\n_run@node:_http_common:439:45\nexecute@node:_http_common:135:24\nonData@node:_http_server:628:33\nemit@node:events:279:33\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\n_onNetEvent@node:net:922:20]\n",
+      "stdout": "Mismatched <anonymous> function calls. Expected exactly 5, actual 2.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-response-cork.js:9:37\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:_http_server:620:16\nparserOnHeadersComplete@node:_http_common:740:27\n_run@node:_http_common:439:45\nexecute@node:_http_common:135:24\nonData@node:_http_server:628:33\nemit@node:events:279:33\n@node:net:2149:30\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\n_onNetEvent@node:net:923:20]\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-response-drain-cork.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 386,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9733,7 +9743,7 @@
       "test": "test/parallel/test-http-response-multi-content-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 386,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9742,7 +9752,7 @@
       "test": "test/parallel/test-http-response-multiheaders.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 418,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9751,7 +9761,7 @@
       "test": "test/parallel/test-http-response-no-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 82,
+      "duration_ms": 422,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9760,7 +9770,7 @@
       "test": "test/parallel/test-http-response-readable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 452,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9769,7 +9779,7 @@
       "test": "test/parallel/test-http-response-remove-header-after-sent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 460,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9778,7 +9788,7 @@
       "test": "test/parallel/test-http-response-setheaders.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 99,
+      "duration_ms": 494,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9787,16 +9797,16 @@
       "test": "test/parallel/test-http-response-splitting.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 351,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:6897) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:3647) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-response-status-message.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 98,
+      "duration_ms": 315,
       "flags": [],
       "stdout": "client: expected status message: OK\nclient: actual status message: OK\nclient: expected status message: Internal Server Error\nclient: actual status message: Internal Server Error\nclient: expected status message: Moved Temporarily\nclient: actual status message: Moved Temporarily\nclient: expected status message: \nclient: actual status message: \nclient: expected status message: \nclient: actual status message: \n",
       "stderr": ""
@@ -9805,7 +9815,7 @@
       "test": "test/parallel/test-http-response-statuscode.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 107,
+      "duration_ms": 645,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9814,7 +9824,7 @@
       "test": "test/parallel/test-http-response-writehead-returns-this.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 100,
+      "duration_ms": 483,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9823,7 +9833,7 @@
       "test": "test/parallel/test-http-same-map.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 47,
+      "duration_ms": 118,
       "flags": [
         "--allow_natives_syntax"
       ],
@@ -9834,7 +9844,7 @@
       "test": "test/parallel/test-http-server-async-dispose.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 271,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9843,7 +9853,7 @@
       "test": "test/parallel/test-http-server-capture-rejections.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 102,
+      "duration_ms": 389,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9852,7 +9862,7 @@
       "test": "test/parallel/test-http-server-clear-timer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 462,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9861,7 +9871,7 @@
       "test": "test/parallel/test-http-server-client-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 306,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9870,7 +9880,7 @@
       "test": "test/parallel/test-http-server-close-all.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 540,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9879,7 +9889,7 @@
       "test": "test/parallel/test-http-server-close-destroy-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 279,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9888,7 +9898,7 @@
       "test": "test/parallel/test-http-server-close-idle-wait-response.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1100,
+      "duration_ms": 1341,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9897,7 +9907,7 @@
       "test": "test/parallel/test-http-server-close-idle.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 589,
+      "duration_ms": 828,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9906,7 +9916,7 @@
       "test": "test/parallel/test-http-server-connection-list-when-close-deferred.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 100,
+      "duration_ms": 501,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9915,7 +9925,7 @@
       "test": "test/parallel/test-http-server-connection-list-when-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 98,
+      "duration_ms": 280,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9924,7 +9934,7 @@
       "test": "test/parallel/test-http-server-connections-checking-leak.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 391,
       "flags": [
         "--expose-gc"
       ],
@@ -9935,7 +9945,7 @@
       "test": "test/parallel/test-http-server-consumed-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1096,
+      "duration_ms": 1136,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9944,7 +9954,7 @@
       "test": "test/parallel/test-http-server-de-chunked-trailer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 95,
+      "duration_ms": 319,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9953,7 +9963,7 @@
       "test": "test/parallel/test-http-server-delete-parser.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 86,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9962,7 +9972,7 @@
       "test": "test/parallel/test-http-server-destroy-socket-on-client-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 253,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9971,7 +9981,7 @@
       "test": "test/parallel/test-http-server-drop-connections-in-cluster.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 169,
+      "duration_ms": 289,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9980,7 +9990,7 @@
       "test": "test/parallel/test-http-server-headers-timeout-delayed-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2085,
+      "duration_ms": 2180,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9989,7 +9999,7 @@
       "test": "test/parallel/test-http-server-headers-timeout-interrupted-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2084,
+      "duration_ms": 2182,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9998,7 +10008,7 @@
       "test": "test/parallel/test-http-server-headers-timeout-keepalive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 14595,
+      "duration_ms": 14705,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10007,7 +10017,7 @@
       "test": "test/parallel/test-http-server-headers-timeout-pipelining.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2086,
+      "duration_ms": 2189,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10016,7 +10026,7 @@
       "test": "test/parallel/test-http-server-incomingmessage-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 147,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10034,7 +10044,7 @@
       "test": "test/parallel/test-http-server-keep-alive-defaults.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 85,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10043,7 +10053,7 @@
       "test": "test/parallel/test-http-server-keep-alive-max-requests-null.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 106,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10052,7 +10062,7 @@
       "test": "test/parallel/test-http-server-keep-alive-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1091,
+      "duration_ms": 1206,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10061,7 +10071,7 @@
       "test": "test/parallel/test-http-server-keepalive-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 75,
+      "duration_ms": 89,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10070,7 +10080,7 @@
       "test": "test/parallel/test-http-server-keepalive-req-gc.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120091,
+      "duration_ms": 120046,
       "flags": [
         "--expose-gc"
       ],
@@ -10081,7 +10091,7 @@
       "test": "test/parallel/test-http-server-method.query.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 171,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10090,7 +10100,7 @@
       "test": "test/parallel/test-http-server-multiheaders.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 152,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10099,7 +10109,7 @@
       "test": "test/parallel/test-http-server-multiheaders2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 127,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10108,16 +10118,16 @@
       "test": "test/parallel/test-http-server-multiple-client-error.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 74,
       "flags": [],
-      "stdout": "Mismatched <anonymous> function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-server-multiple-client-error.js:34:49\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nonceWrapper@node:events:383:31\nemit@node:events:279:33\nonData@node:_http_server:630:23\nemit@node:events:279:33\nread@node:stream:1146:14\nflow@node:stream:1155:38\nemitReadable_@node:stream:1045:7\nprocessTicks@node:process:438:26]\n",
+      "stdout": "Mismatched <anonymous> function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-server-multiple-client-error.js:34:49\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nonceWrapper@node:events:383:31\nemit@node:events:279:33\nonData@node:_http_server:630:23\nemit@node:events:279:33\n@node:net:2149:30\nread@node:stream:1146:14\nflow@node:stream:1155:38\nemitReadable_@node:stream:1045:7\nprocessTicks@node:process:457:26]\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-server-non-utf8-header.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 83,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10126,7 +10136,7 @@
       "test": "test/parallel/test-http-server-optimize-empty-requests.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 82,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10146,7 +10156,7 @@
       "test": "test/parallel/test-http-server-options-incoming-message.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 78,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10155,7 +10165,7 @@
       "test": "test/parallel/test-http-server-options-server-response.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10164,7 +10174,7 @@
       "test": "test/parallel/test-http-server-reject-chunked-with-content-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 75,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10173,7 +10183,7 @@
       "test": "test/parallel/test-http-server-reject-cr-no-lf.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 68,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10182,7 +10192,7 @@
       "test": "test/parallel/test-http-server-request-timeout-delayed-body.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2074,
+      "duration_ms": 2067,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10191,7 +10201,7 @@
       "test": "test/parallel/test-http-server-request-timeout-delayed-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2080,
+      "duration_ms": 2070,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10200,7 +10210,7 @@
       "test": "test/parallel/test-http-server-request-timeout-interrupted-body.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2086,
+      "duration_ms": 2090,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10209,7 +10219,7 @@
       "test": "test/parallel/test-http-server-request-timeout-interrupted-headers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2081,
+      "duration_ms": 2071,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10218,7 +10228,7 @@
       "test": "test/parallel/test-http-server-request-timeout-keepalive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 14590,
+      "duration_ms": 14582,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10227,7 +10237,7 @@
       "test": "test/parallel/test-http-server-request-timeout-pipelining.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2086,
+      "duration_ms": 2081,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10236,7 +10246,7 @@
       "test": "test/parallel/test-http-server-request-timeout-upgrade.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 4085,
+      "duration_ms": 4071,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10245,7 +10255,7 @@
       "test": "test/parallel/test-http-server-response-standalone.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 60,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10254,7 +10264,7 @@
       "test": "test/parallel/test-http-server-stale-close.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120045,
+      "duration_ms": 120102,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10263,7 +10273,7 @@
       "test": "test/parallel/test-http-server-timeouts-validation.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 61,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10281,7 +10291,7 @@
       "test": "test/parallel/test-http-server-unconsume.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 80,
+      "duration_ms": 79,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10290,7 +10300,7 @@
       "test": "test/parallel/test-http-server-write-after-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10299,25 +10309,25 @@
       "test": "test/parallel/test-http-server-write-end-after-end.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: function should not have been called at /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-server-write-end-after-end.js:9\ncalled with arguments: [end@node:_http_outgoing:508:51\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-server-write-end-after-end.js:15:12\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\napply@[native code]\nrunGuarded@node:timers:43:23\n@node:timers:317:17] {\n  code: 'ERR_STREAM_WRITE_AFTER_END'\n}\nmustNotCall@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:539:16\nemit@node:events:279:33\n@node:_http_outgoing:511:41\nprocessTicks@node:process:438:26\n"
+      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: function should not have been called at /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-server-write-end-after-end.js:9\ncalled with arguments: [end@node:_http_outgoing:508:51\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-server-write-end-after-end.js:15:12\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\napply@[native code]\nrunGuarded@node:timers:43:23\n@node:timers:317:17] {\n  code: 'ERR_STREAM_WRITE_AFTER_END'\n}\nmustNotCall@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:539:16\nemit@node:events:279:33\n@node:_http_outgoing:511:41\nprocessTicks@node:process:457:26\n"
     },
     {
       "test": "test/parallel/test-http-server.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7285) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:4152) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-set-cookies.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 84,
       "flags": [],
       "stdout": "one\n\ntwo\n\n",
       "stderr": ""
@@ -10326,7 +10336,7 @@
       "test": "test/parallel/test-http-set-header-chain.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 106,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10335,7 +10345,7 @@
       "test": "test/parallel/test-http-set-max-idle-http-parser.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10344,7 +10354,7 @@
       "test": "test/parallel/test-http-set-timeout-server.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120100,
+      "duration_ms": 120049,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10353,16 +10363,16 @@
       "test": "test/parallel/test-http-set-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 591,
+      "duration_ms": 631,
       "flags": [],
-      "stdout": "Server running at http://127.0.0.1:36221/\ngot request. setting 500ms timeout\nHTTP REQUEST COMPLETE (this is good)\n",
+      "stdout": "Server running at http://127.0.0.1:39939/\ngot request. setting 500ms timeout\nHTTP REQUEST COMPLETE (this is good)\n",
       "stderr": "TIMEOUT\n"
     },
     {
       "test": "test/parallel/test-http-set-trailers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 132,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10371,7 +10381,7 @@
       "test": "test/parallel/test-http-should-keep-alive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 88,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10380,7 +10390,7 @@
       "test": "test/parallel/test-http-socket-encoding-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10389,7 +10399,7 @@
       "test": "test/parallel/test-http-socket-error-listeners.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 75,
+      "duration_ms": 82,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10398,7 +10408,7 @@
       "test": "test/parallel/test-http-status-code.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 104,
+      "duration_ms": 94,
       "flags": [],
       "stdout": "--\nserver: statusCode after writeHead: 200\nclient: expected status: 200\nclient: statusCode: 200\n--\nserver: statusCode after writeHead: 202\nclient: expected status: 202\nclient: statusCode: 202\n--\nserver: statusCode after writeHead: 300\nclient: expected status: 300\nclient: statusCode: 300\n--\nserver: statusCode after writeHead: 404\nclient: expected status: 404\nclient: statusCode: 404\n--\nserver: statusCode after writeHead: 451\nclient: expected status: 451\nclient: statusCode: 451\n--\nserver: statusCode after writeHead: 500\nclient: expected status: 500\nclient: statusCode: 500\n",
       "stderr": ""
@@ -10407,7 +10417,7 @@
       "test": "test/parallel/test-http-status-message.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 130,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -10416,7 +10426,7 @@
       "test": "test/parallel/test-http-status-reason-invalid-chars.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 102,
+      "duration_ms": 169,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10425,34 +10435,34 @@
       "test": "test/parallel/test-http-sync-write-error-during-continue.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 86,
       "flags": [],
-      "stdout": "Mismatched <anonymous> function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-sync-write-error-during-continue.js:38:40\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:_http_client:329:46\nparserOnHeadersComplete@node:_http_common:740:27\n_run@node:_http_common:439:45\nexecute@node:_http_common:135:24\nonData@node:_http_client:405:33\nemit@node:events:279:33\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\nwrite@node:stream:2161:21\ndoWrite@node:stream:530:18\nwrite@node:stream:506:12\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-sync-write-error-during-continue.js:24:23\napply@[native code]\nrunGuarded@node:timers:43:23\n@node:timers:317:17]\nMismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-sync-write-error-during-continue.js:48:36\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:_http_client:329:46\nparserOnHeadersComplete@node:_http_common:740:27\n_run@node:_http_common:439:45\nexecute@node:_http_common:135:24\nonData@node:_http_client:405:33\nemit@node:events:279:33\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\nwrite@node:stream:2161:21\ndoWrite@node:stream:530:18\nwrite@node:stream:506:12\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-sync-write-error-during-continue.js:24:23\napply@[native code]\nrunGuarded@node:timers:43:23\n@node:timers:317:17]\n",
+      "stdout": "Mismatched <anonymous> function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-sync-write-error-during-continue.js:38:40\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:_http_client:339:46\nparserOnHeadersComplete@node:_http_common:740:27\n_run@node:_http_common:439:45\nexecute@node:_http_common:135:24\nonData@node:_http_client:415:33\nemit@node:events:279:33\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\nwrite@node:stream:2161:21\ndoWrite@node:stream:530:18\nwrite@node:stream:506:12\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-sync-write-error-during-continue.js:24:23\napply@[native code]\nrunGuarded@node:timers:43:23\n@node:timers:317:17]\nMismatched noop function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-sync-write-error-during-continue.js:48:36\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:_http_client:339:46\nparserOnHeadersComplete@node:_http_common:740:27\n_run@node:_http_common:439:45\nexecute@node:_http_common:135:24\nonData@node:_http_client:415:33\nemit@node:events:279:33\nreadableAddChunk@node:stream:984:16\npush@node:stream:928:26\nwrite@node:stream:2161:21\ndoWrite@node:stream:530:18\nwrite@node:stream:506:12\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-sync-write-error-during-continue.js:24:23\napply@[native code]\nrunGuarded@node:timers:43:23\n@node:timers:317:17]\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-timeout-client-warning.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 148,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7377) TimeoutOverflowWarning: 1099511627776 does not fit into a 32-bit signed integer.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+      "stderr": "(node:4266) TimeoutOverflowWarning: 1099511627776 does not fit into a 32-bit signed integer.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-timeout-overflow.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 84,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7385) TimeoutOverflowWarning: 4294967295 does not fit into a 32-bit signed integer.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+      "stderr": "(node:4274) TimeoutOverflowWarning: 4294967295 does not fit into a 32-bit signed integer.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 104,
+      "duration_ms": 233,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10461,7 +10471,7 @@
       "test": "test/parallel/test-http-transfer-encoding-repeated-chunked.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 96,
       "flags": [],
       "stdout": "Mismatched <anonymous> function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-http-transfer-encoding-repeated-chunked.js:20:49\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\n",
       "stderr": ""
@@ -10470,7 +10480,7 @@
       "test": "test/parallel/test-http-transfer-encoding-smuggling.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 172,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10479,7 +10489,7 @@
       "test": "test/parallel/test-http-uncaught-from-request-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 183,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10488,7 +10498,7 @@
       "test": "test/parallel/test-http-unix-socket-keep-alive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 189,
+      "duration_ms": 285,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10497,7 +10507,7 @@
       "test": "test/parallel/test-http-unix-socket.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 98,
+      "duration_ms": 120,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10506,7 +10516,7 @@
       "test": "test/parallel/test-http-upgrade-advertise.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 108,
+      "duration_ms": 197,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10515,7 +10525,7 @@
       "test": "test/parallel/test-http-upgrade-agent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 162,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10524,7 +10534,7 @@
       "test": "test/parallel/test-http-upgrade-binary.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 95,
+      "duration_ms": 161,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10533,7 +10543,7 @@
       "test": "test/parallel/test-http-upgrade-client.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 165,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10542,7 +10552,7 @@
       "test": "test/parallel/test-http-upgrade-client2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 101,
+      "duration_ms": 249,
       "flags": [],
       "stdout": "req\nclient upgraded\nclient end\nreq\nclient upgraded\nclient end\nPass!\n",
       "stderr": ""
@@ -10551,7 +10561,7 @@
       "test": "test/parallel/test-http-upgrade-reconsume-stream.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 173,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -10560,7 +10570,7 @@
       "test": "test/parallel/test-http-upgrade-server-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 100,
+      "duration_ms": 253,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10569,7 +10579,7 @@
       "test": "test/parallel/test-http-upgrade-server.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 188,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10578,7 +10588,7 @@
       "test": "test/parallel/test-http-upgrade-server2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 164,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10587,34 +10597,34 @@
       "test": "test/parallel/test-http-url.parse-auth-with-header-in-request.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 262,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7490) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:4402) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-url.parse-auth.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 163,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7497) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:4411) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-url.parse-basic.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 98,
+      "duration_ms": 310,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7504) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:4412) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-url.parse-https.request.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 183,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -10623,52 +10633,52 @@
       "test": "test/parallel/test-http-url.parse-only-support-http-https-protocol.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 126,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7515) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:4426) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-url.parse-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 174,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7518) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:4444) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-url.parse-post.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 100,
+      "duration_ms": 240,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7525) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:4445) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-url.parse-search.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 283,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7532) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:4453) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-http-wget.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120081,
+      "duration_ms": 120101,
       "flags": [],
-      "stdout": "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nDate: Mon, 30 Nov 2026 00:04:53 GMT\r\nConnection: close\r\n\r\nhello \nworld\n\n",
+      "stdout": "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nDate: Mon, 30 Nov 2026 05:38:35 GMT\r\nConnection: close\r\n\r\nhello \nworld\n\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-http-writable-true-after-close.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120102,
+      "duration_ms": 120095,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10677,7 +10687,7 @@
       "test": "test/parallel/test-http-write-callbacks.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 103,
+      "duration_ms": 192,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -10686,7 +10696,7 @@
       "test": "test/parallel/test-http-write-empty-string.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 98,
+      "duration_ms": 210,
       "flags": [],
       "stdout": "responding to /\n",
       "stderr": ""
@@ -10695,7 +10705,7 @@
       "test": "test/parallel/test-http-write-head-2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 106,
+      "duration_ms": 275,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10704,7 +10714,7 @@
       "test": "test/parallel/test-http-write-head-after-set-header.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 104,
+      "duration_ms": 186,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10713,7 +10723,7 @@
       "test": "test/parallel/test-http-write-head.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 101,
+      "duration_ms": 192,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10722,7 +10732,7 @@
       "test": "test/parallel/test-http-write-information.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 109,
+      "duration_ms": 97,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10731,7 +10741,7 @@
       "test": "test/parallel/test-http-zero-length-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 113,
+      "duration_ms": 131,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -10740,7 +10750,7 @@
       "test": "test/parallel/test-http-zerolengthbuffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 101,
+      "duration_ms": 103,
       "flags": [],
       "stdout": "",
       "stderr": ""
