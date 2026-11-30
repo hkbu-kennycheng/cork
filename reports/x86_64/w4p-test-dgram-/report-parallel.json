@@ -4,8 +4,8 @@
   "archMode": "x86_64",
   "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
   "upstreamVersion": "v24.22.3",
-  "timeoutMs": 15000.0,
-  "elapsedSeconds": 17.13,
+  "timeoutMs": 60000.0,
+  "elapsedSeconds": 62.21,
   "summary": {
     "total": 80,
     "executed": 70,
@@ -5784,7 +5784,7 @@
       "test": "test/parallel/test-dgram-abort-closed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 109,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5793,7 +5793,7 @@
       "test": "test/parallel/test-dgram-address.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 98,
+      "duration_ms": 88,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5802,7 +5802,7 @@
       "test": "test/parallel/test-dgram-bind-default-address.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 85,
+      "duration_ms": 79,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5811,7 +5811,7 @@
       "test": "test/parallel/test-dgram-bind-error-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 100,
+      "duration_ms": 105,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5820,7 +5820,7 @@
       "test": "test/parallel/test-dgram-bind-error-repeat.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 100,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5851,7 +5851,7 @@
       "test": "test/parallel/test-dgram-bind-socket-close-before-cluster-reply.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 192,
+      "duration_ms": 184,
       "flags": [],
       "stdout": "",
       "stderr": "Uncaught Exception:\nTypeError: undefined is not an object (evaluating 'cluster.worker.disconnect')\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-dgram-bind-socket-close-before-cluster-reply.js:13:40\nemit@node:events:279:33\nsocketCloseNT@node:dgram:960:12\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -5860,7 +5860,7 @@
       "test": "test/parallel/test-dgram-bind-socket-close-before-lookup.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1069,
+      "duration_ms": 1088,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5869,7 +5869,7 @@
       "test": "test/parallel/test-dgram-bind-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5878,7 +5878,7 @@
       "test": "test/parallel/test-dgram-bind.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5887,7 +5887,7 @@
       "test": "test/parallel/test-dgram-blocklist.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 85,
+      "duration_ms": 87,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5896,7 +5896,7 @@
       "test": "test/parallel/test-dgram-bytes-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 66,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5916,7 +5916,7 @@
       "test": "test/parallel/test-dgram-close-in-listening.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 82,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5925,7 +5925,7 @@
       "test": "test/parallel/test-dgram-close-is-not-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5934,7 +5934,7 @@
       "test": "test/parallel/test-dgram-close-signal.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 82,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5965,7 +5965,7 @@
       "test": "test/parallel/test-dgram-cluster-close-during-bind.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 158,
+      "duration_ms": 161,
       "flags": [],
       "stdout": "",
       "stderr": "Uncaught Exception:\nTypeError: undefined is not an object (evaluating '_getServer.call')\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-dgram-cluster-close-during-bind.js:20:17\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\nsocketCloseNT@node:dgram:960:12\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -5974,7 +5974,7 @@
       "test": "test/parallel/test-dgram-cluster-close-in-listening.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 196,
+      "duration_ms": 264,
       "flags": [],
       "stdout": "",
       "stderr": "Uncaught Exception:\nTypeError: undefined is not an object (evaluating 'cluster.worker.disconnect')\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-dgram-cluster-close-in-listening.js:25:19\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\nsocketCloseNT@node:dgram:960:12\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\nUncaught Exception:\nTypeError: undefined is not an object (evaluating 'cluster.worker.disconnect')\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-dgram-cluster-close-in-listening.js:25:19\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\nsocketCloseNT@node:dgram:960:12\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\nUncaught Exception:\nTypeError: undefined is not an object (evaluating 'cluster.worker.disconnect')\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-dgram-cluster-close-in-listening.js:25:19\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\nsocketCloseNT@node:dgram:960:12\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -5983,7 +5983,7 @@
       "test": "test/parallel/test-dgram-connect-send-callback-buffer-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 92,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5992,7 +5992,7 @@
       "test": "test/parallel/test-dgram-connect-send-callback-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6001,7 +6001,7 @@
       "test": "test/parallel/test-dgram-connect-send-callback-multi-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 110,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6010,7 +6010,7 @@
       "test": "test/parallel/test-dgram-connect-send-default-host.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 86,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6019,7 +6019,7 @@
       "test": "test/parallel/test-dgram-connect-send-empty-array.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 123,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6028,7 +6028,7 @@
       "test": "test/parallel/test-dgram-connect-send-empty-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 85,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6037,7 +6037,7 @@
       "test": "test/parallel/test-dgram-connect-send-empty-packet.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 178,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6046,7 +6046,7 @@
       "test": "test/parallel/test-dgram-connect-send-multi-buffer-copy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6055,7 +6055,7 @@
       "test": "test/parallel/test-dgram-connect-send-multi-string-array.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 80,
+      "duration_ms": 99,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6064,7 +6064,7 @@
       "test": "test/parallel/test-dgram-connect-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6073,7 +6073,7 @@
       "test": "test/parallel/test-dgram-connect.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 222,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6104,7 +6104,7 @@
       "test": "test/parallel/test-dgram-createSocket-type.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6122,7 +6122,7 @@
       "test": "test/parallel/test-dgram-default-lookup-ip.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 65,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6131,16 +6131,16 @@
       "test": "test/parallel/test-dgram-deprecation-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 590,
+      "duration_ms": 943,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:29336) [DEP0112] DeprecationWarning: Socket.prototype._handle is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29340) [DEP0112] DeprecationWarning: Socket.prototype._bindState is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29348) [DEP0112] DeprecationWarning: Socket.prototype._reuseAddr is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29355) [DEP0112] DeprecationWarning: Socket.prototype._stopReceiving() is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29335) [DEP0112] DeprecationWarning: Socket.prototype._handle is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29338) [DEP0112] DeprecationWarning: Socket.prototype._receiving is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29349) [DEP0112] DeprecationWarning: Socket.prototype._reuseAddr is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29339) [DEP0112] DeprecationWarning: Socket.prototype._receiving is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29343) [DEP0112] DeprecationWarning: Socket.prototype._queue is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29342) [DEP0112] DeprecationWarning: Socket.prototype._bindState is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29351) [DEP0112] DeprecationWarning: Socket.prototype._healthCheck() is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:29346) [DEP0112] DeprecationWarning: Socket.prototype._queue is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:63721) [DEP0112] DeprecationWarning: Socket.prototype._receiving is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63725) [DEP0112] DeprecationWarning: Socket.prototype._bindState is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63731) [DEP0112] DeprecationWarning: Socket.prototype._queue is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63735) [DEP0112] DeprecationWarning: Socket.prototype._reuseAddr is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63741) [DEP0112] DeprecationWarning: Socket.prototype._stopReceiving() is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63720) [DEP0112] DeprecationWarning: Socket.prototype._handle is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63732) [DEP0112] DeprecationWarning: Socket.prototype._reuseAddr is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63728) [DEP0112] DeprecationWarning: Socket.prototype._queue is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63718) [DEP0112] DeprecationWarning: Socket.prototype._handle is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63722) [DEP0112] DeprecationWarning: Socket.prototype._receiving is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63724) [DEP0112] DeprecationWarning: Socket.prototype._bindState is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:63738) [DEP0112] DeprecationWarning: Socket.prototype._healthCheck() is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-dgram-error-message-address.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 215,
+      "duration_ms": 61,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6149,7 +6149,7 @@
       "test": "test/parallel/test-dgram-exclusive-implicit-bind.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 15021,
+      "duration_ms": 60064,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6158,7 +6158,7 @@
       "test": "test/parallel/test-dgram-implicit-bind.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 160,
+      "duration_ms": 88,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6167,7 +6167,7 @@
       "test": "test/parallel/test-dgram-ipv6only.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 101,
+      "duration_ms": 87,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6176,7 +6176,7 @@
       "test": "test/parallel/test-dgram-listen-after-bind.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 60,
+      "duration_ms": 82,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6185,7 +6185,7 @@
       "test": "test/parallel/test-dgram-membership.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 59,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6194,7 +6194,7 @@
       "test": "test/parallel/test-dgram-msgsize.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 62,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6203,7 +6203,7 @@
       "test": "test/parallel/test-dgram-multicast-loopback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 85,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6212,7 +6212,7 @@
       "test": "test/parallel/test-dgram-multicast-set-interface.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6221,7 +6221,7 @@
       "test": "test/parallel/test-dgram-multicast-setTTL.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6230,7 +6230,7 @@
       "test": "test/parallel/test-dgram-oob-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 65,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6250,7 +6250,7 @@
       "test": "test/parallel/test-dgram-ref.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 58,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6259,7 +6259,7 @@
       "test": "test/parallel/test-dgram-reuseport.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 57,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6268,7 +6268,7 @@
       "test": "test/parallel/test-dgram-send-address-types.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 62,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6277,7 +6277,7 @@
       "test": "test/parallel/test-dgram-send-bad-arguments.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 68,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6286,7 +6286,7 @@
       "test": "test/parallel/test-dgram-send-callback-buffer-empty-address.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 63,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6295,7 +6295,7 @@
       "test": "test/parallel/test-dgram-send-callback-buffer-length-empty-address.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 58,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6304,7 +6304,7 @@
       "test": "test/parallel/test-dgram-send-callback-buffer-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 58,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6313,7 +6313,7 @@
       "test": "test/parallel/test-dgram-send-callback-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 59,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6322,7 +6322,7 @@
       "test": "test/parallel/test-dgram-send-callback-multi-buffer-empty-address.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 60,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6331,7 +6331,7 @@
       "test": "test/parallel/test-dgram-send-callback-multi-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 68,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6340,7 +6340,7 @@
       "test": "test/parallel/test-dgram-send-callback-recursive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 58,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6349,7 +6349,7 @@
       "test": "test/parallel/test-dgram-send-cb-quelches-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 187,
+      "duration_ms": 179,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6358,7 +6358,7 @@
       "test": "test/parallel/test-dgram-send-default-host.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 65,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6367,7 +6367,7 @@
       "test": "test/parallel/test-dgram-send-empty-array.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 84,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6376,7 +6376,7 @@
       "test": "test/parallel/test-dgram-send-empty-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6385,7 +6385,7 @@
       "test": "test/parallel/test-dgram-send-empty-packet.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 81,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6405,7 +6405,7 @@
       "test": "test/parallel/test-dgram-send-invalid-msg-type.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 60,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6414,7 +6414,7 @@
       "test": "test/parallel/test-dgram-send-multi-buffer-copy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 67,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6423,7 +6423,7 @@
       "test": "test/parallel/test-dgram-send-multi-string-array.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 127,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6432,7 +6432,7 @@
       "test": "test/parallel/test-dgram-send-queue-info.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 119,
+      "duration_ms": 64,
       "flags": [
         "--test-udp-no-try-send"
       ],
@@ -6443,7 +6443,7 @@
       "test": "test/parallel/test-dgram-sendto.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6452,7 +6452,7 @@
       "test": "test/parallel/test-dgram-setBroadcast.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 66,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6461,7 +6461,7 @@
       "test": "test/parallel/test-dgram-setTTL.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 93,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6481,7 +6481,7 @@
       "test": "test/parallel/test-dgram-udp4.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 93,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6490,7 +6490,7 @@
       "test": "test/parallel/test-dgram-udp6-link-local-address.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 61,
       "flags": [],
       "stdout": "1..0 # Skipped: cannot find any IPv6 interfaces with a link local address\n",
       "stderr": ""
@@ -6499,7 +6499,7 @@
       "test": "test/parallel/test-dgram-udp6-send-default-host.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 102,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6508,7 +6508,7 @@
       "test": "test/parallel/test-dgram-unref-in-cluster.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 197,
+      "duration_ms": 142,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6517,7 +6517,7 @@
       "test": "test/parallel/test-dgram-unref.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 61,
       "flags": [],
       "stdout": "",
       "stderr": ""

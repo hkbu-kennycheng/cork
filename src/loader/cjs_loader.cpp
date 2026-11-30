@@ -1598,15 +1598,6 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
     return err;
   };
 
-  if (!is_main) {
-    std::unordered_set<std::string> visited;
-    std::vector<TlaLoc> tla_locs;
-    FindTopLevelAwaitInGraph(file_url, resolver_, visited, tla_locs);
-    if (!tla_locs.empty()) {
-      JSC::throwVMError(global, scope, make_tla_error(tla_locs));
-      return JSC::jsUndefined();
-    }
-  }
 
   if (!is_main) {
     auto wscope = DECLARE_CATCH_SCOPE(vm);
@@ -1662,14 +1653,18 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
 
   if (!promise) return JSC::jsUndefined();
   auto status = promise->status();
-  if (status == JSC::JSPromise::Status::Pending) {
-    if (is_main) return JSC::jsUndefined();
-    JSC::throwVMError(global, scope, make_tla_error({}));
-    return JSC::jsUndefined();
-  }
   if (status == JSC::JSPromise::Status::Rejected) {
     scope.throwException(global, promise->result());
     return JSC::jsUndefined();
+  }
+  if (!is_main) {
+    std::unordered_set<std::string> visited;
+    std::vector<TlaLoc> tla_locs;
+    FindTopLevelAwaitInGraph(file_url, resolver_, visited, tla_locs);
+    if (!tla_locs.empty() || status == JSC::JSPromise::Status::Pending) {
+      JSC::throwVMError(global, scope, make_tla_error(tla_locs));
+      return JSC::jsUndefined();
+    }
   }
   if (is_main) return JSC::jsUndefined();
 
