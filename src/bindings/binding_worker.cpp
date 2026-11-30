@@ -74,6 +74,8 @@ struct WorkerState {
   bool capture_stderr = false;
   SerializedMsg worker_data;
   std::string env_data_payload;
+  bool has_custom_env = false;
+  std::vector<std::pair<std::string, std::string>> custom_env;
   int32_t worker_port_id = 0;
   int32_t parent_port_id = 0;
 
@@ -507,6 +509,22 @@ void WorkerEntry(void* arg) {
       SetWorkerStdioSink(WorkerStdioCallback, st);
     }
     vm.InstallProcessObject(st->exec_path, st->argv, st->exec_argv);
+    if (st->has_custom_env) {
+      JSC::JSGlobalObject* wg = vm.global();
+      JSC::VM& wvm = wg->vm();
+      JSC::JSLockHolder lock(wvm);
+      auto cs = DECLARE_CATCH_SCOPE(wvm);
+      JSC::JSValue procVal = wg->get(wg, JSC::Identifier::fromString(wvm, "process"_s));
+      if (!cs.exception() && procVal.isObject()) {
+        JSC::JSObject* envObj = JSC::JSFinalObject::create(wvm, wg->objectStructureForObjectConstructor());
+        for (const auto& kv : st->custom_env) {
+          envObj->putDirect(wvm, JSC::Identifier::fromString(wvm, WTF::String::fromUTF8(kv.first.c_str())),
+                            JSC::jsString(wvm, WTF::String::fromUTF8(kv.second.c_str())));
+        }
+        procVal.getObject()->putDirect(wvm, JSC::Identifier::fromString(wvm, "env"_s), envObj);
+      }
+      if (cs.exception()) (void)cs.tryClearException();
+    }
 
     auto* term_async = new uv_async_t{};
     term_async->data = st;
@@ -730,6 +748,18 @@ JSC::EncodedJSValue JsSpawnWorker(JSC::JSGlobalObject* global,
     st->exec_argv = process_args().execArgv;
   }
   st->env_data_payload = get_str("envDataPayload");
+  JSC::JSValue env_val = GetProperty(global, opts, "envPairs");
+  if (env_val.isObject()) {
+    st->has_custom_env = true;
+    JSC::JSObject* env_arr = env_val.getObject();
+    JSC::JSValue len_v = GetProperty(global, env_arr, "length");
+    uint32_t len = len_v.isNumber() ? static_cast<uint32_t>(len_v.asNumber()) : 0;
+    for (uint32_t i = 0; i + 1 < len; i += 2) {
+      st->custom_env.emplace_back(
+          ToUtf8(global, env_arr->getIndex(global, i)),
+          ToUtf8(global, env_arr->getIndex(global, i + 1)));
+    }
+  }
 
   JSC::JSValue wd_payload =
       opts->get(global, JSC::Identifier::fromString(vm, "workerDataPayload"_s));
