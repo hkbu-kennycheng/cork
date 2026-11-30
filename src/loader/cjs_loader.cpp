@@ -1922,6 +1922,7 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
   if (auto throwScope = DECLARE_THROW_SCOPE(vm); throwScope.exception()) {
     JSC::Exception* ex = throwScope.exception();
     JSC::JSValue ex_val = ex ? ex->value() : JSC::jsUndefined();
+    (void)throwScope.tryClearException();
     bool is_syntax_err = false;
     if (ex_val.isObject()) {
       auto cs = DECLARE_CATCH_SCOPE(vm);
@@ -1940,12 +1941,16 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
         is_js_or_noext(id)) {
       auto pkg = resolver_.get_package_json_config(file_url);
       if (!pkg || pkg->type.empty()) {
-        (void)throwScope.tryClearException();
         std::string p_url = parent.empty()
             ? file_url
             : (parent.rfind("file://", 0) == 0 ? parent : path_to_file_url(parent));
         return LoadEsmSync(global, file_url, p_url, is_main);
       }
+    }
+    if (ex) {
+      throwScope.throwException(global, ex);
+    } else {
+      JSC::throwException(global, throwScope, ex_val);
     }
     return JSC::jsUndefined();
   }

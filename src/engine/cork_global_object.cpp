@@ -417,7 +417,9 @@ JSC::Identifier CorkGlobalObject::moduleLoaderResolve(
         msg = raw.substr(nl + 2);
       }
     }
-    JSC::JSObject* errObj = JSC::createError(globalObject, ToWtf(msg));
+    JSC::JSObject* errObj = (code == "ERR_IMPORT_ATTRIBUTE_MISSING" || code == "ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE")
+        ? JSC::createTypeError(globalObject, ToWtf(msg))
+        : JSC::createError(globalObject, ToWtf(msg));
     if (!code.empty()) {
       errObj->putDirect(vm, JSC::Identifier::fromString(vm, "code"),
                         JSC::jsString(vm, ToWtf(code)));
@@ -433,7 +435,7 @@ JSC::Identifier CorkGlobalObject::moduleLoaderResolve(
 
 JSC::JSPromise* CorkGlobalObject::moduleLoaderFetch(
     JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*, JSC::JSValue key,
-    WTF::RefPtr<JSC::ScriptFetchParameters>, WTF::RefPtr<JSC::ScriptFetcher>) {
+    WTF::RefPtr<JSC::ScriptFetchParameters> parameters, WTF::RefPtr<JSC::ScriptFetcher>) {
   JSC::VM& vm = globalObject->vm();
   JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
 
@@ -452,7 +454,8 @@ JSC::JSPromise* CorkGlobalObject::moduleLoaderFetch(
 
   std::string source;
   std::string error;
-  if (!cork->EsmFetch(url, &source, &error)) {
+  bool expect_json = parameters && parameters->type() == JSC::ScriptFetchParameters::Type::JSON;
+  if (!cork->EsmFetch(url, &source, &error, expect_json)) {
     std::string code;
     std::string msg = error;
     if (error.size() > 3 && error[0] == '[') {
@@ -628,6 +631,7 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "    const req = function require(id) {"
       "      if (typeof id !== 'string') { const e = new TypeError('The \"id\" argument must be of type string. Received ' + id); e.code = 'ERR_INVALID_ARG_TYPE'; throw e; }"
       "      if (id === '') { const e = new TypeError(\`The argument 'id' must be a non-empty string. Received ''\`); e.code = 'ERR_INVALID_ARG_VALUE'; throw e; }"
+      "      if (id !== 'module' && globalThis.__corkModuleLoad && globalThis.__corkModuleExts && Object.keys(globalThis.__corkModuleExts).length > 3) return globalThis.__corkModuleLoad(id, mod || { id: parent, filename: parent }, false);\n"
       "      return __require(id, parent, false);"
       "    };"
       "    req.resolve = function resolve(id, options) {"

@@ -116,7 +116,7 @@ class CorkVM {
   // ESM resolution / fetch (implemented in cork_vm_esm.cpp: owns JSC types).
   bool EsmResolve(const std::string& specifier, const std::string& referrer,
                   std::string* url, std::string* error);
-  bool EsmFetch(const std::string& url, std::string* source, std::string* error);
+  bool EsmFetch(const std::string& url, std::string* source, std::string* error, bool expect_json = false);
   void EsmImportMeta(const std::string& url, std::string* filename,
                      std::string* dirname);
 

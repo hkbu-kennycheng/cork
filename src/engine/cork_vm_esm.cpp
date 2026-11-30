@@ -42,7 +42,7 @@ bool CorkVM::EsmResolve(const std::string& specifier,
 }
 
 bool CorkVM::EsmFetch(const std::string& url, std::string* source,
-                      std::string* error) {
+                      std::string* error, bool expect_json) {
   loader::EsmLoader* esm = esm_loader();
   loader::Resolver* res = resolver();
   if (!esm || !res) {
@@ -56,6 +56,14 @@ bool CorkVM::EsmFetch(const std::string& url, std::string* source,
                         ? loader::ModuleFormat::kBuiltins
                         : res->detect_format_for_url(url);
     loader::EsmSource fetched = esm->core().Fetch(result);
+    if (fetched.format == loader::ModuleFormat::kJson && !expect_json) {
+      if (error) *error = "[ERR_IMPORT_ATTRIBUTE_MISSING]\nModule \"" + url + "\" needs an import attribute of \"type: json\"";
+      return false;
+    }
+    if (fetched.format != loader::ModuleFormat::kJson && expect_json) {
+      if (error) *error = "[ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE]\nModule \"" + url + "\" is not of type \"json\"";
+      return false;
+    }
     if (result.format == loader::ModuleFormat::kBuiltins && cjs_loader() && global()) {
       JSC::JSGlobalObject* g = global();
       JSC::VM& v = g->vm();

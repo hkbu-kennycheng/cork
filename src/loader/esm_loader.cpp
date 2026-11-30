@@ -240,7 +240,19 @@ ResolveResult EsmLoaderCore::Resolve(std::string_view specifier,
   ResolveOptions opts;
   opts.conditions = {"node", "import", "default"};
   opts.require_mode = false;
-  return resolver_.resolve(specifier, referrer_url, opts);
+  try {
+    ResolveResult r = resolver_.resolve(specifier, referrer_url, opts);
+    if (r.url.compare(0, 7, "file://") == 0) {
+      resolved_cache_[r.url] = r;
+    }
+    return r;
+  } catch (const ResolverError& err) {
+    if (err.code() == "ERR_MODULE_NOT_FOUND") {
+      auto it = resolved_cache_.find(std::string(specifier));
+      if (it != resolved_cache_.end()) return it->second;
+    }
+    throw;
+  }
 }
 
 static std::string DecodeDataUrl(std::string_view url, std::string* mime_out) {
