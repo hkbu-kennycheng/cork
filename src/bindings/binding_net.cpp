@@ -582,6 +582,18 @@ EncodedJSValue js_fileno(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(JSC::jsNumber(fd));
 }
 
+EncodedJSValue js_hasPendingRead(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  if (!s || !s->handle || s->closed) return JSValue::encode(JSC::jsBoolean(false));
+  uv_os_fd_t fd = -1;
+  if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &fd) != 0 || fd < 0) {
+    return JSValue::encode(JSC::jsBoolean(false));
+  }
+  char b = 0;
+  ssize_t r = ::recv(static_cast<int>(fd), &b, 1, MSG_PEEK | MSG_DONTWAIT);
+  return JSValue::encode(JSC::jsBoolean(r > 0));
+}
+
 // setReusePort(id, on): SO_REUSEPORT so multiple listeners share a port.
 EncodedJSValue js_setReusePort(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
@@ -1109,6 +1121,7 @@ EncodedJSValue ProvideNet(JSC::JSGlobalObject* global, const std::string& name) 
   add("destroy", js_destroy);
   add("resetAndDestroy", js_resetAndDestroy);
   add("fileno", js_fileno);
+  add("hasPendingRead", js_hasPendingRead);
   add("setReusePort", js_setReusePort);
   add("adoptHandle", js_adoptHandle);
   add("bindClient", js_bindClient);
