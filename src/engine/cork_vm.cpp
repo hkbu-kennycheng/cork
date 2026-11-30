@@ -17,6 +17,7 @@
 #include <JavaScriptCore/CallData.h>
 #include <JavaScriptCore/CallFrame.h>
 #include <JavaScriptCore/CatchScope.h>
+#include <JavaScriptCore/DeferredWorkTimer.h>
 #include <JavaScriptCore/InitializeThreading.h>
 #include <JavaScriptCore/JSGlobalObjectInlines.h>
 #include <JavaScriptCore/JSCJSValueInlines.h>
@@ -73,6 +74,7 @@ bool CorkVM::Initialise() {
   static std::once_flag jsc_init_once;
   std::call_once(jsc_init_once, []() {
     WTF::initialize();
+    WTF::initializeMainThread();
     JSC::Options::initialize([]() {
       JSC::Options::useSharedArrayBuffer() = true;
       JSC::Options::useTailCalls() = false;
@@ -307,6 +309,15 @@ int CorkVM::Run() {
   // more work (a nextTick/microtask/timer/immediate), detected by the
   // checkpoint running inside runBeforeExit + the drain below.
   loop_.callbacks().before_exit = [this]() -> bool {
+    while (vm().deferredWorkTimer->hasAnyPendingWork() &&
+           !vm().hasPendingTerminationException() &&
+           bindings::RequestedExitCode() < 0) {
+      vm().deferredWorkTimer->runRunLoop();
+      DrainMicrotasks();
+      if (loop_.checkpoint().NextTickSize() > 0 || uv_loop_alive(loop_.uv())) {
+        return true;
+      }
+    }
     if (!impl_->global->runBeforeExit()) return false;
     DrainMicrotasks();
     // Any nextTick/microtask scheduled from beforeExit handlers leaves the
