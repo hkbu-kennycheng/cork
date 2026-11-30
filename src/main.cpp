@@ -231,7 +231,10 @@ int main(int argc, char** argv) {
         arg == "--no-use-system-ca" ||
         arg == "--use-openssl-ca" ||
         arg == "--no-use-openssl-ca" ||
-        arg == "--test-udp-no-try-send") {
+        arg == "--test-udp-no-try-send" ||
+        arg == "--insecure-http-parser" ||
+        arg == "--noconcurrent_recompilation" ||
+        arg == "--no-concurrent-recompilation") {
       net_flags.emplace_back(arg);
       continue;
     }

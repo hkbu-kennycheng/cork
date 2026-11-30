@@ -1768,7 +1768,7 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
               if (cs.exception()) break;
               if (v.isString()) {
                 std::string arg = FromWtfStr(v.toWTFString(global));
-                if (arg == "--preserve-symlinks") { preserve_symlinks = true; break; }
+                if ((is_main && arg == "--preserve-symlinks-main") || (!is_main && arg == "--preserve-symlinks")) { preserve_symlinks = true; break; }
               }
             }
           }

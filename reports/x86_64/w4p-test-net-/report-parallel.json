@@ -5,16 +5,16 @@
   "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
   "upstreamVersion": "v24.22.3",
   "timeoutMs": 120000,
-  "elapsedSeconds": 361.72,
+  "elapsedSeconds": 122.67,
   "summary": {
     "total": 158,
     "executed": 151,
-    "pass": 140,
-    "fail": 6,
+    "pass": 141,
+    "fail": 5,
     "skip": 7,
     "timeout": 5,
     "error": 0,
-    "passRate": 92.72
+    "passRate": 93.38
   },
   "regressions": [
     {
@@ -5680,6 +5680,11 @@
       "now": "PASS"
     },
     {
+      "test": "test/parallel/test-net-reconnect.js",
+      "was": "FAIL",
+      "now": "PASS"
+    },
+    {
       "test": "test/parallel/test-net-reuseport.js",
       "was": "FAIL",
       "now": "PASS"
@@ -5770,7 +5775,7 @@
       "test": "test/parallel/test-net-access-byteswritten.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 58,
+      "duration_ms": 517,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -5779,7 +5784,7 @@
       "test": "test/parallel/test-net-after-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 597,
       "flags": [],
       "stdout": "",
       "stderr": "SERVER: got connection\nconnection closed\n"
@@ -5788,7 +5793,7 @@
       "test": "test/parallel/test-net-allow-half-open-async-iter.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 641,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5797,7 +5802,7 @@
       "test": "test/parallel/test-net-allow-half-open.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 651,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5806,7 +5811,7 @@
       "test": "test/parallel/test-net-autoselectfamily-attempt-timeout-cli-option.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 472,
       "flags": [
         "--network-family-autoselection-attempt-timeout=123"
       ],
@@ -5817,7 +5822,7 @@
       "test": "test/parallel/test-net-autoselectfamily-attempt-timeout-default-value.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 549,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5826,7 +5831,7 @@
       "test": "test/parallel/test-net-autoselectfamily-commandline-option.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 643,
       "flags": [
         "--no-network-family-autoselection"
       ],
@@ -5837,7 +5842,7 @@
       "test": "test/parallel/test-net-autoselectfamily-default.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 741,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5846,7 +5851,7 @@
       "test": "test/parallel/test-net-autoselectfamily-ipv4first.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 593,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5855,16 +5860,16 @@
       "test": "test/parallel/test-net-autoselectfamily.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 712,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    '2606:4700::6810:85e5:34397',\n    '104.20.22.46:34397',\n-   '2606:4700::6810:84e5:34397',\n-   '104.20.23.46:34397',\n-   '::1:34397',\n-   '127.0.0.1:34397'\n  ]\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-autoselectfamily.js:84:29\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n_onNetEvent@node:net:1011:16\n"
+      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    '2606:4700::6810:85e5:45581',\n    '104.20.22.46:45581',\n-   '2606:4700::6810:84e5:45581',\n-   '104.20.23.46:45581',\n-   '::1:45581',\n-   '127.0.0.1:45581'\n  ]\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-autoselectfamily.js:84:29\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:net:2149:30\n_onNetEvent@node:net:1012:16\n"
     },
     {
       "test": "test/parallel/test-net-better-error-messages-listen-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 470,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5873,7 +5878,7 @@
       "test": "test/parallel/test-net-better-error-messages-listen.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 608,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5882,7 +5887,7 @@
       "test": "test/parallel/test-net-better-error-messages-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 558,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5891,7 +5896,7 @@
       "test": "test/parallel/test-net-better-error-messages-port-hostname.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 616,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5900,7 +5905,7 @@
       "test": "test/parallel/test-net-binary.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 718,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5909,7 +5914,7 @@
       "test": "test/parallel/test-net-bind-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 486,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5918,7 +5923,7 @@
       "test": "test/parallel/test-net-blocklist.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 638,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5927,7 +5932,7 @@
       "test": "test/parallel/test-net-boundsocket-transfer-worker.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120091,
+      "duration_ms": 120104,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5936,7 +5941,7 @@
       "test": "test/parallel/test-net-boundsocket.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 796,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5945,7 +5950,7 @@
       "test": "test/parallel/test-net-buffersize.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 638,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5954,7 +5959,7 @@
       "test": "test/parallel/test-net-bytes-read.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 793,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5963,7 +5968,7 @@
       "test": "test/parallel/test-net-bytes-stats.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 75,
+      "duration_ms": 626,
       "flags": [],
       "stdout": "tcp server connection\ntcp socket disconnect #1\nBytes read: 6\nBytes written: 6\ntcp server connection\ntcp socket disconnect #2\nBytes read: 12\nBytes written: 18\n",
       "stderr": "listening\nCLIENT connect #1\nCLIENT: write cb\nCLIENT end event #1\nCLIENT close event #1\nRECONNECTING\nCLIENT connect #2\nCLIENT: write cb\nCLIENT end event #2\nCLIENT close event #2\n"
@@ -5972,7 +5977,7 @@
       "test": "test/parallel/test-net-bytes-written-large.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 412,
+      "duration_ms": 2818,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5981,7 +5986,7 @@
       "test": "test/parallel/test-net-can-reset-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 175,
+      "duration_ms": 762,
       "flags": [],
       "stdout": "timeout\nserver side end\nclient side end\n",
       "stderr": ""
@@ -5990,7 +5995,7 @@
       "test": "test/parallel/test-net-child-process-connect-reset.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120032,
+      "duration_ms": 120023,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5999,7 +6004,7 @@
       "test": "test/parallel/test-net-client-bind-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 627,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6017,7 +6022,7 @@
       "test": "test/parallel/test-net-connect-after-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 196,
+      "duration_ms": 757,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6026,7 +6031,7 @@
       "test": "test/parallel/test-net-connect-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 635,
       "flags": [],
       "stdout": "",
       "stderr": "write cb\nSERVER: end L'\u00c9tat, c'est moi\n"
@@ -6035,7 +6040,7 @@
       "test": "test/parallel/test-net-connect-buffer2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 75,
+      "duration_ms": 622,
       "flags": [],
       "stdout": "",
       "stderr": "write cb\nSERVER: end L'\u00c9tat, c'est moi\n"
@@ -6044,7 +6049,7 @@
       "test": "test/parallel/test-net-connect-call-socket-connect.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 575,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6053,7 +6058,7 @@
       "test": "test/parallel/test-net-connect-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 590,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6062,7 +6067,7 @@
       "test": "test/parallel/test-net-connect-immediate-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 60,
+      "duration_ms": 570,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6071,7 +6076,7 @@
       "test": "test/parallel/test-net-connect-immediate-finish.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 549,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6080,7 +6085,7 @@
       "test": "test/parallel/test-net-connect-keepalive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 81,
+      "duration_ms": 611,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6089,7 +6094,7 @@
       "test": "test/parallel/test-net-connect-memleak.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 590,
       "flags": [
         "--expose-gc"
       ],
@@ -6100,7 +6105,7 @@
       "test": "test/parallel/test-net-connect-no-arg.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 60,
+      "duration_ms": 477,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6109,7 +6114,7 @@
       "test": "test/parallel/test-net-connect-nodelay.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 576,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6118,9 +6123,9 @@
       "test": "test/parallel/test-net-connect-options-allowhalfopen.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 174,
+      "duration_ms": 680,
       "flags": [],
-      "stdout": "Server started listening at 127.0.0.1:41921\n'connect' emitted on Client 6\n'connect' emitted on Client 5\n'connect' emitted on Client 4\n'connect' emitted on Client 3\n'connect' emitted on Client 2\n'connect' emitted on Client 1\n'connection' 1 emitted on server\nServer has sent 1 FIN\n'connection' 2 emitted on server\nServer has sent 2 FIN\n'connection' 3 emitted on server\nServer has sent 3 FIN\n'connection' 4 emitted on server\nServer has sent 4 FIN\n'connection' 5 emitted on server\nServer has sent 5 FIN\n'connection' 6 emitted on server\nServer has sent 6 FIN\nclient 1 received FIN\nclient 1 sent FIN, 1 have been sent\nclient 2 received FIN\nclient 2 sent FIN, 2 have been sent\nclient 3 received FIN\nclient 3 sent FIN, 3 have been sent\nclient 4 received FIN\nclient 4 sent FIN, 4 have been sent\nserver connection 4 is started by client 4\nserver connection 3 is started by client 3\nserver connection 2 is started by client 2\nserver connection 1 is started by client 1\nclient 5 received FIN\nclient 5 sent FIN, 5 have been sent\nclient 6 received FIN\nclient 6 sent FIN, 6 have been sent\nServer received FIN sent by client 4\nServer received FIN sent by client 3\nServer received FIN sent by client 2\nServer received FIN sent by client 1\nserver connection 6 is started by client 6\nserver connection 5 is started by client 5\nconnection 4 has been closed by both sides, 1 clients have closed\nconnection 3 has been closed by both sides, 2 clients have closed\nconnection 2 has been closed by both sides, 3 clients have closed\nconnection 1 has been closed by both sides, 4 clients have closed\nServer received FIN sent by client 6\nServer received FIN sent by client 5\nconnection 6 has been closed by both sides, 5 clients have closed\nconnection 5 has been closed by both sides, 6 clients have closed\nconnection 5 is closing the server:\nFIN 6 received by server,\nFIN 6 received by client\nFIN 6 sent by client,\nFIN 6 sent by server\nServer has been closed:\nFIN 6 received by server\nFIN 6 received by client\nFIN 6 sent by client\nFIN 6 sent by server\n",
+      "stdout": "Server started listening at 127.0.0.1:40343\n'connect' emitted on Client 6\n'connect' emitted on Client 5\n'connect' emitted on Client 4\n'connect' emitted on Client 3\n'connect' emitted on Client 2\n'connect' emitted on Client 1\n'connection' 1 emitted on server\nServer has sent 1 FIN\n'connection' 2 emitted on server\nServer has sent 2 FIN\n'connection' 3 emitted on server\nServer has sent 3 FIN\n'connection' 4 emitted on server\nServer has sent 4 FIN\n'connection' 5 emitted on server\nServer has sent 5 FIN\n'connection' 6 emitted on server\nServer has sent 6 FIN\nclient 1 received FIN\nclient 1 sent FIN, 1 have been sent\nserver connection 1 is started by client 1\nServer received FIN sent by client 1\nconnection 1 has been closed by both sides, 1 clients have closed\nclient 2 received FIN\nclient 2 sent FIN, 2 have been sent\nclient 3 received FIN\nclient 3 sent FIN, 3 have been sent\nclient 4 received FIN\nclient 4 sent FIN, 4 have been sent\nclient 5 received FIN\nclient 5 sent FIN, 5 have been sent\nclient 6 received FIN\nclient 6 sent FIN, 6 have been sent\nserver connection 6 is started by client 6\nserver connection 5 is started by client 5\nserver connection 4 is started by client 4\nserver connection 3 is started by client 3\nserver connection 2 is started by client 2\nServer received FIN sent by client 6\nServer received FIN sent by client 5\nServer received FIN sent by client 4\nServer received FIN sent by client 3\nServer received FIN sent by client 2\nconnection 6 has been closed by both sides, 2 clients have closed\nconnection 5 has been closed by both sides, 3 clients have closed\nconnection 4 has been closed by both sides, 4 clients have closed\nconnection 3 has been closed by both sides, 5 clients have closed\nconnection 2 has been closed by both sides, 6 clients have closed\nconnection 2 is closing the server:\nFIN 6 received by server,\nFIN 6 received by client\nFIN 6 sent by client,\nFIN 6 sent by server\nServer has been closed:\nFIN 6 received by server\nFIN 6 received by client\nFIN 6 sent by client\nFIN 6 sent by server\n",
       "stderr": ""
     },
     {
@@ -6138,7 +6143,7 @@
       "test": "test/parallel/test-net-connect-options-invalid.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 494,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6147,7 +6152,7 @@
       "test": "test/parallel/test-net-connect-options-ipv6.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 81,
+      "duration_ms": 593,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6156,7 +6161,7 @@
       "test": "test/parallel/test-net-connect-options-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 560,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6165,7 +6170,7 @@
       "test": "test/parallel/test-net-connect-options-port.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 129,
+      "duration_ms": 910,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6174,7 +6179,7 @@
       "test": "test/parallel/test-net-connect-paused-connection.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 538,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6183,7 +6188,7 @@
       "test": "test/parallel/test-net-connect-reset-after-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 488,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6192,7 +6197,7 @@
       "test": "test/parallel/test-net-connect-reset-before-connected.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 455,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6201,7 +6206,7 @@
       "test": "test/parallel/test-net-connect-reset-until-connected.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 480,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6210,7 +6215,7 @@
       "test": "test/parallel/test-net-connect-reset.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 489,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6219,7 +6224,7 @@
       "test": "test/parallel/test-net-dns-custom-lookup.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 548,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6228,7 +6233,7 @@
       "test": "test/parallel/test-net-dns-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 562,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6237,7 +6242,7 @@
       "test": "test/parallel/test-net-dns-lookup-skip.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 538,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6246,7 +6251,7 @@
       "test": "test/parallel/test-net-dns-lookup.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 528,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6255,7 +6260,7 @@
       "test": "test/parallel/test-net-during-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 60,
+      "duration_ms": 518,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6264,7 +6269,7 @@
       "test": "test/parallel/test-net-eaddrinuse.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 509,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6284,7 +6289,7 @@
       "test": "test/parallel/test-net-end-destroyed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 578,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6293,7 +6298,7 @@
       "test": "test/parallel/test-net-end-without-connect.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 409,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6302,7 +6307,7 @@
       "test": "test/parallel/test-net-error-twice.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120102,
+      "duration_ms": 120090,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6311,7 +6316,7 @@
       "test": "test/parallel/test-net-isip.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 398,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6320,7 +6325,7 @@
       "test": "test/parallel/test-net-isipv4.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 60,
+      "duration_ms": 401,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6329,7 +6334,7 @@
       "test": "test/parallel/test-net-isipv6.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 464,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6338,7 +6343,7 @@
       "test": "test/parallel/test-net-keepalive-interval-count.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 531,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6347,7 +6352,7 @@
       "test": "test/parallel/test-net-keepalive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 178,
+      "duration_ms": 618,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6356,7 +6361,7 @@
       "test": "test/parallel/test-net-large-string.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 81,
+      "duration_ms": 563,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6365,7 +6370,7 @@
       "test": "test/parallel/test-net-listen-after-destroying-stdin.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 528,
       "flags": [],
       "stdout": "listening...\naccepted...\nfinished...\nclosed\n",
       "stderr": ""
@@ -6374,7 +6379,7 @@
       "test": "test/parallel/test-net-listen-close-server-callback-is-not-function.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 436,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6383,7 +6388,7 @@
       "test": "test/parallel/test-net-listen-close-server.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 421,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6392,7 +6397,7 @@
       "test": "test/parallel/test-net-listen-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 469,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6401,7 +6406,7 @@
       "test": "test/parallel/test-net-listen-exclusive-random-ports.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120102,
+      "duration_ms": 120079,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6410,7 +6415,7 @@
       "test": "test/parallel/test-net-listen-fd0.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 441,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6419,7 +6424,7 @@
       "test": "test/parallel/test-net-listen-handle-in-cluster-1.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 138,
+      "duration_ms": 1020,
       "flags": [],
       "stdout": "Mismatched <anonymous> function calls. Expected exactly 1, actual 0.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-listen-handle-in-cluster-1.js:23:40\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29]\n",
       "stderr": ""
@@ -6439,7 +6444,7 @@
       "test": "test/parallel/test-net-listen-invalid-port.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 456,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6448,7 +6453,7 @@
       "test": "test/parallel/test-net-listen-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 1007,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6457,7 +6462,7 @@
       "test": "test/parallel/test-net-listening.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 438,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6466,7 +6471,7 @@
       "test": "test/parallel/test-net-local-address-port.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 476,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6475,7 +6480,7 @@
       "test": "test/parallel/test-net-localerror.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 442,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6484,7 +6489,7 @@
       "test": "test/parallel/test-net-negative-zero.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 445,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6504,7 +6509,7 @@
       "test": "test/parallel/test-net-onread-static-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 275,
+      "duration_ms": 765,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6513,7 +6518,7 @@
       "test": "test/parallel/test-net-options-lookup.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 522,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6522,7 +6527,7 @@
       "test": "test/parallel/test-net-pause-resume-connecting.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 177,
+      "duration_ms": 644,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6531,7 +6536,7 @@
       "test": "test/parallel/test-net-perf_hooks.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 405,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6540,7 +6545,7 @@
       "test": "test/parallel/test-net-persistent-keepalive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 679,
+      "duration_ms": 1116,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6571,7 +6576,7 @@
       "test": "test/parallel/test-net-pingpong.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 404,
+      "duration_ms": 2808,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6580,7 +6585,7 @@
       "test": "test/parallel/test-net-pipe-connect-errors.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 488,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6589,25 +6594,25 @@
       "test": "test/parallel/test-net-pipe-with-long-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 488,
       "flags": [],
       "stdout": "",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-net-reconnect.js",
-      "status": "FAIL",
+      "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 862,
       "flags": [],
-      "stdout": "SERVER listening\nclient_recv_count 1\nSERVER had_error: undefined\n",
-      "stderr": "CLIENT connected WritableState {\n  _errored: null,\n  highWaterMark: 65536,\n  defaultEncoding: 'utf8',\n  decodeStrings: true,\n  length: 0,\n  writing: false,\n  corked: 0,\n  sync: true,\n  bufferProcessing: false,\n  onwrite: [Function (anonymous)],\n  writecb: null,\n  writelen: 0,\n  afterWriteTickInfo: null,\n  buffered: [],\n  bufferedIndex: 0,\n  bufferedRequestCount: 0,\n  getBuffer: [Function: getBuffer],\n  _onDestroyFinished: [Function: _onDestroyFinished],\n  allBuffers: true,\n  allNoop: true,\n  pendingcb: 0,\n  prefinished: false,\n  ending: false,\n  ended: false,\n  finished: false,\n  finalCalled: false,\n  needDrain: false,\n  buffer: [],\n  Symbol(kState): 264,\n  Symbol(kOnFinished): []\n}\nSERVER: got socket connection\nSERVER connect, writing\nCLIENT: calling end WritableState {\n  _errored: null,\n  highWaterMark: 65536,\n  defaultEncoding: 'utf8',\n  decodeStrings: true,\n  length: 0,\n  writing: false,\n  corked: 0,\n  sync: true,\n  bufferProcessing: false,\n  onwrite: [Function (anonymous)],\n  writecb: null,\n  writelen: 0,\n  afterWriteTickInfo: null,\n  buffered: [],\n  bufferedIndex: 0,\n  bufferedRequestCount: 0,\n  getBuffer: [Function: getBuffer],\n  _onDestroyFinished: [Function: _onDestroyFinished],\n  allBuffers: true,\n  allNoop: true,\n  pendingcb: 0,\n  prefinished: false,\n  ending: false,\n  ended: false,\n  finished: false,\n  finalCalled: false,\n  needDrain: false,\n  buffer: [],\n  Symbol(kState): 264,\n  Symbol(kOnFinished): []\n}\nSERVER socket end, calling end()\nCLIENT end\nUncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- false\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-reconnect.js:47:23\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\nemitCloseNT@node:internal/streams/destroy:153:14\nprocessTicks@node:process:438:26\n"
+      "stdout": "SERVER listening\nclient_recv_count 1\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 2\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 3\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 4\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 5\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 6\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 7\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 8\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 9\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 10\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 11\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 12\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 13\nCLIENT disconnect\nSERVER had_error: false\nclient_recv_count 14\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 15\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 16\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 17\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 18\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 19\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 20\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 21\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 22\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 23\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 24\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 25\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 26\nCLIENT disconnect\nSERVER had_error: false\nclient_recv_count 27\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 28\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 29\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 30\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 31\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 32\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 33\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 34\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 35\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 36\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 37\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 38\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 39\nCLIENT disconnect\nSERVER had_error: false\nclient_recv_count 40\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 41\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 42\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 43\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 44\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 45\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 46\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 47\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 48\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 49\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 50\nSERVER had_error: false\nCLIENT disconnect\nclient_recv_count 51\nSERVER had_error: false\nCLIENT disconnect\n",
+      "stderr": "CLIENT connected WritableState {\n  _errored: null,\n  highWaterMark: 65536,\n  defaultEncoding: 'utf8',\n  decodeStrings: true,\n  length: 0,\n  writing: false,\n  corked: 0,\n  sync: true,\n  bufferProcessing: false,\n  onwrite: [Function (anonymous)],\n  writecb: null,\n  writelen: 0,\n  afterWriteTickInfo: null,\n  buffered: [],\n  bufferedIndex: 0,\n  bufferedRequestCount: 0,\n  getBuffer: [Function: getBuffer],\n  _onDestroyFinished: [Function: _onDestroyFinished],\n  allBuffers: true,\n  allNoop: true,\n  pendingcb: 0,\n  prefinished: false,\n  ending: false,\n  ended: false,\n  finished: false,\n  finalCalled: false,\n  needDrain: false,\n  buffer: [],\n  Symbol(kState): 264,\n  Symbol(kOnFinished): []\n}\nSERVER: got socket connection\nSERVER connect, writing\nCLIENT: calling end WritableState {\n  _errored: null,\n  highWaterMark: 65536,\n  defaultEncoding: 'utf8',\n  decodeStrings: true,\n  length: 0,\n  writing: false,\n  corked: 0,\n  sync: true,\n  bufferProcessing: false,\n  onwrite: [Function (anonymous)],\n  writecb: null,\n  writelen: 0,\n  afterWriteTickInfo: null,\n  buffered: [],\n  bufferedIndex: 0,\n  bufferedRequestCount: 0,\n  getBuffer: [Function: getBuffer],\n  _onDestroyFinished: [Function: _onDestroyFinished],\n  allBuffers: true,\n  allNoop: true,\n  pendingcb: 0,\n  prefinished: false,\n  ending: false,\n  ended: false,\n  finished: false,\n  finalCalled: false,\n  needDrain: false,\n  buffer: [],\n  Symbol(kState): 264,\n  Symbol(kOnFinished): []\n}\nSERVER socket end, calling end()\nCLIENT end\nCLIENT connected WritableState {\n  _errored: null,\n  highWaterMark: 65536,\n  defaultEncoding: 'utf8',\n  decodeStrings: true,\n  length: 0,\n  writing: false,\n  corked: 0,\n  sync: true,\n  bufferProcessing: false,\n  onwrite: [Function (anonymous)],\n  writecb: null,\n  writelen: 0,\n  afterWriteTickInfo: null,\n  buffered: [],\n  bufferedIndex: 0,\n  bufferedRequestCount: 0,\n  getBuffer: [Function: getBuffer],\n  _onDestroyFinished: [Function: _onDestroyFinished],\n  allBuffers: true,\n  allNoop: true,\n  pendingcb: 0,\n  prefinished: false,\n  ending: false,\n  ended: false,\n  finished: false,\n  finalCalled: false,\n  needDrain: false,\n  buffer: [],\n  writable: true,\n  Symbol(kState): 360,\n  Symbol(kOnFinished): []\n}\nSERVER: got socket connection\nSERVER connect, writing\nCLIENT: calling end WritableState {\n  _errored: null,\n  highWaterMark: 65536,\n  defaultEncoding: 'utf8',\n  decodeStrings: true,\n  length: 0,\n  writing: false,\n  corked: 0,\n  sync: true,\n  bufferProcessing: false,\n  onwrite: [Function (anonymous)],\n  writecb: null,\n  writelen: 0,\n  afterWriteTickInfo: null,\n  buffered: [],\n  bufferedIndex: 0,\n  bufferedRequestCount: 0,\n  getBuffer: [Function: getBuffer],\n  _onDestroyFinished: [Function: _onDestroyFinished],\n  allBuffers: true,\n  allNoop: true,\n  pendingcb: 0,\n  prefinished: false,\n  ending: false,\n  ended: false,\n  finished: false,\n  finalCalled: false,\n  needDrain: false,\n  buffer: [],\n  writable: true,\n  Symbol(kState): 360,\n  Symbol(kOnFinished): []\n}\nSERVER socket end, calling end()\nCLIENT end\nCLIENT connected WritableState {\n  _errored: null,\n  highWaterMark: 65536,\n  defaultEncoding: 'utf8',\n  decodeStrings: true,\n  length: 0,\n  writing: false,\n  corked: 0,\n  sync: true,\n  bufferProcessing: false,\n  onwrite: [Function (anonymous)],\n  writecb: null,\n  writelen: 0,\n  afterWriteTickInfo: null,\n  buffered: [],\n  bufferedIndex: 0,\n  bufferedRequestCount: 0,\n  getBuffer: [Function: getBuffer],\n  _onDestroyFinished: [Function: _onDestroyFinished],\n  allBuffers: true,\n  allNoop: true,\n  pendingcb: 0,\n  prefinished: false,\n  ending: false,\n  ended: false,\n  finished: false,\n  finalCalled: false,\n  needDrain: false,\n  buffer: [],\n  writable: true,\n  Symbol(kState): 360,\n  Symbol(kOnFinished): []\n}\nSERVER: got socket connection\nSERVER connect, writing\nCLIENT: calling end WritableState {\n  _errored: null,\n  highWaterMark: 65536,\n  defaultEncoding: 'utf8',\n  decodeStrings: true,\n  length: 0,\n  writing: false,\n  corked: 0,\n  sync: true,\n  bufferProcessing: false,\n  onwrite: [Funct\n...[truncated]"
     },
     {
       "test": "test/parallel/test-net-remote-address-port.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 513,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6616,7 +6621,7 @@
       "test": "test/parallel/test-net-remote-address.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 450,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6625,7 +6630,7 @@
       "test": "test/parallel/test-net-reuseport.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 394,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6634,7 +6639,7 @@
       "test": "test/parallel/test-net-server-blocklist.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 408,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6643,7 +6648,7 @@
       "test": "test/parallel/test-net-server-call-listen-multiple-times.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 371,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6652,7 +6657,7 @@
       "test": "test/parallel/test-net-server-capture-rejection.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 424,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6661,7 +6666,7 @@
       "test": "test/parallel/test-net-server-close-before-calling-lookup-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 371,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6670,16 +6675,16 @@
       "test": "test/parallel/test-net-server-close-before-ipc-response.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 132,
+      "duration_ms": 742,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: function should not have been called at /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-server-close-before-ipc-response.js:21\nmustNotCall@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:539:16\n@node:net:2084:22\nprocessTicks@node:process:438:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29\n"
+      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: function should not have been called at /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-server-close-before-ipc-response.js:21\nmustNotCall@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:539:16\n@node:net:2085:22\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29\n"
     },
     {
       "test": "test/parallel/test-net-server-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 357,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6688,7 +6693,7 @@
       "test": "test/parallel/test-net-server-drop-connections.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 431,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6697,7 +6702,7 @@
       "test": "test/parallel/test-net-server-keepalive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 421,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6717,7 +6722,7 @@
       "test": "test/parallel/test-net-server-listen-options-signal.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 381,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6726,7 +6731,7 @@
       "test": "test/parallel/test-net-server-listen-options.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 397,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6735,7 +6740,7 @@
       "test": "test/parallel/test-net-server-listen-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 409,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6744,7 +6749,7 @@
       "test": "test/parallel/test-net-server-listen-remove-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 380,
       "flags": [],
       "stdout": "Closed, listeners: 0\nClosed, listeners: 0\n",
       "stderr": ""
@@ -6753,7 +6758,7 @@
       "test": "test/parallel/test-net-server-max-connections-close-makes-more-available.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 420,
       "flags": [],
       "stdout": "",
       "stderr": "creating connection 0\nsending message: 0\nreceived message: 0\nconnection 0 received response\ncreating connection 1\nsending message: 1\nclosing connection 0\nending 0\ncreating connection 2\nsending message: 2\nreceived message: 2\nconnection 2 received response\ncreating connection 3\nsending message: 3\nclosing connection 2\nending 2\n"
@@ -6762,7 +6767,7 @@
       "test": "test/parallel/test-net-server-max-connections.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 542,
       "flags": [],
       "stdout": "",
       "stderr": "closed 10\nclosed 11\nclosed 12\nclosed 13\nclosed 14\nclosed 15\nclosed 16\nclosed 17\nclosed 18\nclosed 19\ncalling wait callback.\nclosed 9\nclosed 8\nclosed 7\nclosed 6\nclosed 0\nclosed 1\nclosed 2\nclosed 3\nclosed 4\nclosed 5\n"
@@ -6771,7 +6776,7 @@
       "test": "test/parallel/test-net-server-nodelay.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 414,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6780,7 +6785,7 @@
       "test": "test/parallel/test-net-server-options.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 356,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6789,7 +6794,7 @@
       "test": "test/parallel/test-net-server-pause-on-connect.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 445,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6798,7 +6803,7 @@
       "test": "test/parallel/test-net-server-reset.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 438,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6807,16 +6812,16 @@
       "test": "test/parallel/test-net-server-transfer-worker.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 437,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n+ {\n+   __netId: 1,\n+   close: [Function: close],\n+   fd: [Getter: 19],\n+   getsockname: [Function: getsockname],\n+   onconnection: [Function: onconnection],\n+   ref: [Function: ref],\n+   unref: [Function: unref]\n+ }\n- null\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-server-transfer-worker.js:38:21\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\n@node:net:2084:22\nprocessTicks@node:process:438:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29\n"
+      "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n+ {\n+   __netId: 1,\n+   close: [Function: close],\n+   fd: [Getter: 19],\n+   getsockname: [Function: getsockname],\n+   onconnection: [Function: onconnection],\n+   ref: [Function: ref],\n+   unref: [Function: unref]\n+ }\n- null\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-server-transfer-worker.js:38:21\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\n@node:net:2085:22\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:403:34\n@node:module:417:29\n"
     },
     {
       "test": "test/parallel/test-net-server-try-ports.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 60,
+      "duration_ms": 397,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6825,7 +6830,7 @@
       "test": "test/parallel/test-net-server-unref-persistent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 367,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6834,7 +6839,7 @@
       "test": "test/parallel/test-net-server-unref.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 383,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6843,7 +6848,7 @@
       "test": "test/parallel/test-net-settimeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 283,
+      "duration_ms": 668,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6852,7 +6857,7 @@
       "test": "test/parallel/test-net-socket-byteswritten.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 482,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6861,7 +6866,7 @@
       "test": "test/parallel/test-net-socket-close-after-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 178,
+      "duration_ms": 457,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6870,7 +6875,7 @@
       "test": "test/parallel/test-net-socket-connect-invalid-autoselectfamily.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 433,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6879,7 +6884,7 @@
       "test": "test/parallel/test-net-socket-connect-invalid-autoselectfamilyattempttimeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 423,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6888,7 +6893,7 @@
       "test": "test/parallel/test-net-socket-connect-without-cb.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 317,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6897,7 +6902,7 @@
       "test": "test/parallel/test-net-socket-connecting.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 303,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6906,7 +6911,7 @@
       "test": "test/parallel/test-net-socket-constructor.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 138,
+      "duration_ms": 909,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6915,7 +6920,7 @@
       "test": "test/parallel/test-net-socket-destroy-send.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 483,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6924,7 +6929,7 @@
       "test": "test/parallel/test-net-socket-destroy-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 277,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6933,7 +6938,7 @@
       "test": "test/parallel/test-net-socket-end-before-connect.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 469,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6942,7 +6947,7 @@
       "test": "test/parallel/test-net-socket-end-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 260,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6951,7 +6956,7 @@
       "test": "test/parallel/test-net-socket-local-address.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 490,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6960,7 +6965,7 @@
       "test": "test/parallel/test-net-socket-no-halfopen-enforcer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 248,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6969,7 +6974,7 @@
       "test": "test/parallel/test-net-socket-ready-without-cb.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 344,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6978,7 +6983,7 @@
       "test": "test/parallel/test-net-socket-reset-send.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 470,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6987,7 +6992,7 @@
       "test": "test/parallel/test-net-socket-reset-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 454,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6996,7 +7001,7 @@
       "test": "test/parallel/test-net-socket-setnodelay.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 301,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7005,7 +7010,7 @@
       "test": "test/parallel/test-net-socket-timeout-unref.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 482,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7014,7 +7019,7 @@
       "test": "test/parallel/test-net-socket-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 81,
+      "duration_ms": 387,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7023,7 +7028,7 @@
       "test": "test/parallel/test-net-socket-tos.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 470,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7032,25 +7037,25 @@
       "test": "test/parallel/test-net-socket-transfer-worker-http.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 168,
+      "duration_ms": 572,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nDataCloneError: The object could not be cloned.\nencode@node:internal/structured-clone:278:41\nencode@node:internal/structured-clone:219:28\nencode@node:internal/structured-clone:219:28\nencode@node:internal/structured-clone:219:28\nserialize@node:internal/structured-clone:189:21\nencodeForTransfer@node:internal/structured-clone:367:34\nencodeMsg@node:worker_threads:109:36\npostMessage@node:worker_threads:212:56\npostMessage@node:worker_threads:423:27\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-socket-transfer-worker-http.js:43:37\nemit@node:events:279:33\n_onAccept@node:net:1937:14\nonconnection@node:net:518:58\n_onConnection@node:net:1886:14\n_onNetEvent@node:net:1949:25\nError: Cannot find module 'path'\n__corkRequire@[native code]\nrequire@<bootstrap>:1:1002\n@node:url:33:21\n__corkRequire@[native code]\nrequire@<bootstrap>:1:1002\n@node:module:14:34\n__corkRequire@[native code]\nrequire@<bootstrap>:1:1002\n@<bootstrap>:1:3231\nglobal code@<bootstrap>:1:4534\n{\n  code: 'MODULE_NOT_FOUND'\n}\n"
+      "stderr": "Uncaught Exception:\nDataCloneError: The object could not be cloned.\nencode@node:internal/structured-clone:278:41\nencode@node:internal/structured-clone:219:28\nencode@node:internal/structured-clone:219:28\nencode@node:internal/structured-clone:219:28\nserialize@node:internal/structured-clone:189:21\nencodeForTransfer@node:internal/structured-clone:367:34\nencodeMsg@node:worker_threads:109:36\npostMessage@node:worker_threads:212:56\npostMessage@node:worker_threads:423:27\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-socket-transfer-worker-http.js:43:37\nemit@node:events:279:33\n_onAccept@node:net:1938:14\nonconnection@node:net:519:58\n_onConnection@node:net:1887:14\n_onNetEvent@node:net:1950:25\n"
     },
     {
       "test": "test/parallel/test-net-socket-transfer-worker.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 80,
+      "duration_ms": 379,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nDataCloneError: The object could not be cloned.\nencode@node:internal/structured-clone:278:41\nencode@node:internal/structured-clone:219:28\nencode@node:internal/structured-clone:219:28\nencode@node:internal/structured-clone:219:28\nserialize@node:internal/structured-clone:189:21\nencodeForTransfer@node:internal/structured-clone:367:34\nencodeMsg@node:worker_threads:109:36\npostMessage@node:worker_threads:212:56\npostMessage@node:worker_threads:423:27\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-socket-transfer-worker.js:35:21\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n_onAccept@node:net:1937:14\nonconnection@node:net:518:58\n_onConnection@node:net:1886:14\n_onNetEvent@node:net:1949:25\n"
+      "stderr": "Uncaught Exception:\nDataCloneError: The object could not be cloned.\nencode@node:internal/structured-clone:278:41\nencode@node:internal/structured-clone:219:28\nencode@node:internal/structured-clone:219:28\nencode@node:internal/structured-clone:219:28\nserialize@node:internal/structured-clone:189:21\nencodeForTransfer@node:internal/structured-clone:367:34\nencodeMsg@node:worker_threads:109:36\npostMessage@node:worker_threads:212:56\npostMessage@node:worker_threads:423:27\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-net-socket-transfer-worker.js:35:21\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n_onAccept@node:net:1938:14\nonconnection@node:net:519:58\n_onConnection@node:net:1887:14\n_onNetEvent@node:net:1950:25\nterminate called after throwing an instance of 'cork::loader::ResolverError'\n  what():  No such built-in module: node:console\n"
     },
     {
       "test": "test/parallel/test-net-socket-unref-timer-parent-chain.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 464,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7059,7 +7064,7 @@
       "test": "test/parallel/test-net-socket-write-after-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 531,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7068,7 +7073,7 @@
       "test": "test/parallel/test-net-socket-write-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 470,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7077,7 +7082,7 @@
       "test": "test/parallel/test-net-stream.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 135,
+      "duration_ms": 818,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7086,7 +7091,7 @@
       "test": "test/parallel/test-net-sync-cork.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 543,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7095,7 +7100,7 @@
       "test": "test/parallel/test-net-throttle.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 368,
+      "duration_ms": 824,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7104,7 +7109,7 @@
       "test": "test/parallel/test-net-timeout-no-handle.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 271,
+      "duration_ms": 543,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7113,7 +7118,7 @@
       "test": "test/parallel/test-net-transfer-guards.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 487,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7122,7 +7127,7 @@
       "test": "test/parallel/test-net-unref-timer-parent-undefined.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 429,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -7131,7 +7136,7 @@
       "test": "test/parallel/test-net-writable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 268,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7140,7 +7145,7 @@
       "test": "test/parallel/test-net-write-after-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 415,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7149,7 +7154,7 @@
       "test": "test/parallel/test-net-write-after-end-nt.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 411,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7158,7 +7163,7 @@
       "test": "test/parallel/test-net-write-arguments.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 240,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7167,7 +7172,7 @@
       "test": "test/parallel/test-net-write-cb-on-destroy-before-connect.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 270,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7176,7 +7181,7 @@
       "test": "test/parallel/test-net-write-connect-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 277,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7185,7 +7190,7 @@
       "test": "test/parallel/test-net-write-fully-async-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 316,
+      "duration_ms": 517,
       "flags": [
         "--expose-gc"
       ],
@@ -7196,7 +7201,7 @@
       "test": "test/parallel/test-net-write-fully-async-hex-string.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 360,
+      "duration_ms": 538,
       "flags": [
         "--expose-gc"
       ],
@@ -7207,7 +7212,7 @@
       "test": "test/parallel/test-net-write-slow.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 716,
+      "duration_ms": 805,
       "flags": [],
       "stdout": "",
       "stderr": ""
