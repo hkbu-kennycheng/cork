@@ -2003,6 +2003,14 @@ EncodedJSValue js_watchFile(JSGlobalObject* global, JSC::CallFrame* frame) {
   auto slot = std::make_unique<WatchSlot>();
   slot->is_poll = true;
   slot->filename = filename;
+  {
+    uv_fs_t init_req;
+    if (uv_fs_stat(event_loop(), &init_req, filename.c_str(), nullptr) == 0) {
+      slot->has_prev = true;
+      slot->prev = init_req.statbuf;
+    }
+    uv_fs_req_cleanup(&init_req);
+  }
   if (listener.isCallable())
     slot->listeners.emplace_back(global->vm(), listener);
   uv_timer_init(event_loop(), &slot->timer);
