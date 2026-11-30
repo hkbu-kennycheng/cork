@@ -1636,6 +1636,7 @@ class ResolverCore {
     std::string dir_prefix = (clean_dir == "/") ? std::string() : clean_dir;
     std::string pj = dir_prefix + "/package.json";
     auto text = read_package_json_or_throw(pj);
+    std::string invalid_main;
     if (text) {
       auto config = parse_package_json(path_to_file_url(pj), *text);
       if (config->has_exports) {
@@ -1656,10 +1657,19 @@ class ResolverCore {
         std::string idx = load_as_directory(main_path);
         if (!idx.empty()) return idx;
       }
+      if (!config->main.empty()) {
+        invalid_main = config->main;
+      }
     }
     for (const char* ext : kCjsExtensions) {
       std::string candidate = dir_prefix + "/index" + ext;
-      if (file_exists(candidate)) return candidate;
+      if (file_exists(candidate)) {
+        if (!invalid_main.empty()) {
+          dep0128_warning_ = "Invalid 'main' field in '" + pj + "' of '" + invalid_main +
+                             "'. Please either fix that or report it to the module author";
+        }
+        return candidate;
+      }
     }
     return {};
   }
@@ -1740,6 +1750,10 @@ class ResolverCore {
   Resolver::Impl& impl_;
   std::vector<std::string> conditions_;
   bool require_mode_ = false;
+  std::string dep0128_warning_;
+ public:
+  const std::string& dep0128_warning() const { return dep0128_warning_; }
+ private:
   std::string match_key_;  // last matching exports/imports pattern key
   int imports_depth_ = 0;
 };
@@ -1801,13 +1815,16 @@ ResolveResult Resolver::resolve(std::string_view specifier,
 
 std::string Resolver::require_resolve(std::string_view request,
                                       const std::string& parent_dir,
-                                      const ResolveOptions& options) {
+                                      const ResolveOptions& options,
+                                      std::string* out_dep0128_warning) {
   std::vector<std::string> conditions =
       options.conditions.empty()
           ? std::vector<std::string>{"node", "require", "default"}
           : options.conditions;
   ResolverCore core(*impl_, conditions, true);
-  return core.require_resolve(request, parent_dir);
+  std::string out = core.require_resolve(request, parent_dir);
+  if (out_dep0128_warning) *out_dep0128_warning = core.dep0128_warning();
+  return out;
 }
 
 ModuleFormat Resolver::detect_format_for_url(const std::string& url,

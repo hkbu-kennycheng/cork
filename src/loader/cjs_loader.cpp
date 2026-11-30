@@ -1754,7 +1754,23 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
     opts.conditions = allow_require_esm_
         ? std::vector<std::string>{"node", "module-sync", "require", "default"}
         : std::vector<std::string>{"node", "require", "default"};
-    id = resolver_.require_resolve(req, parent_dir, opts);
+    std::string dep0128_warn;
+    id = resolver_.require_resolve(req, parent_dir, opts, &dep0128_warn);
+    if (!dep0128_warn.empty()) {
+      auto wscope = DECLARE_CATCH_SCOPE(vm);
+      JSC::JSValue proc = global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+      if (!wscope.exception() && proc.isObject()) {
+        JSC::JSValue emit_fn = proc.getObject()->get(global, JSC::Identifier::fromString(vm, "emitWarning"_s));
+        if (!wscope.exception() && emit_fn.isCallable()) {
+          JSC::MarkedArgumentBuffer wargs;
+          wargs.append(JSC::jsString(vm, ToWtfStr(dep0128_warn)));
+          wargs.append(JSC::jsString(vm, WTF::String("DeprecationWarning"_s)));
+          wargs.append(JSC::jsString(vm, WTF::String("DEP0128"_s)));
+          JSC::call(global, emit_fn, JSC::getCallData(emit_fn), proc, wargs);
+        }
+      }
+      if (wscope.exception()) (void)wscope.tryClearException();
+    }
     bool preserve_symlinks = false;
     {
       auto cs = DECLARE_CATCH_SCOPE(vm);

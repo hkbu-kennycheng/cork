@@ -144,7 +144,8 @@ class Resolver {
   // module). Returns the resolved absolute filename. Throws on failure.
   std::string require_resolve(std::string_view request,
                               const std::string& parent_dir,
-                              const ResolveOptions& options = {});
+                              const ResolveOptions& options = {},
+                              std::string* out_dep0128_warning = nullptr);
 
   // Detects the module format for a resolved file URL, consulting the nearest
   // package.json "type" for ".js" files.
