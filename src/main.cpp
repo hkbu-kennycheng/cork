@@ -60,6 +60,9 @@ void PrintUsage(const char* argv0) {
 
 int main(int argc, char** argv) {
   std::signal(SIGPIPE, SIG_IGN);
+#ifdef SIGXFSZ
+  std::signal(SIGXFSZ, SIG_IGN);
+#endif
   argv = uv_setup_args(argc, argv);
   (void)PrintUsage;  // referenced below when CORK_ENABLE_JSC is on
 #if !CORK_ENABLE_JSC
