@@ -1874,6 +1874,17 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
             }
           }
         }
+      
+        if (!preserve_symlinks && !cs.exception()) {
+          JSC::JSValue envVal = procVal.get(global, JSC::Identifier::fromString(vm, "env"_s));
+          if (!cs.exception() && envVal.isObject()) {
+            const char* env_key = is_main ? "NODE_PRESERVE_SYMLINKS_MAIN" : "NODE_PRESERVE_SYMLINKS";
+            JSC::JSValue ev = envVal.get(global, JSC::Identifier::fromString(vm, ToWtfStr(env_key)));
+            if (!cs.exception() && ev.isString() && FromWtfStr(ev.toWTFString(global)) == "1") {
+              preserve_symlinks = true;
+            }
+          }
+        }
       }
       if (cs.exception()) (void)cs.tryClearException();
     }
