@@ -135,7 +135,7 @@ def map_flags(flags: Sequence[str], flag_map: Dict[str, str]) -> List[str]:
         if name in flag_map:
             mapped.append(flag_map[name])
         elif name == "--expose_gc":  # legacy alias used by a handful of tests
-            mapped.append("--expose-gc")
+            continue
         else:
             mapped.append(flag)
     return mapped
