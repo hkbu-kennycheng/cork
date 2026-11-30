@@ -1755,7 +1755,71 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
         ? std::vector<std::string>{"node", "module-sync", "require", "default"}
         : std::vector<std::string>{"node", "require", "default"};
     std::string dep0128_warn;
-    id = resolver_.require_resolve(req, parent_dir, opts, &dep0128_warn);
+    try {
+      id = resolver_.require_resolve(req, parent_dir, opts, &dep0128_warn);
+    } catch (const ResolverError& err) {
+      if (err.code() == "ERR_MODULE_NOT_FOUND" &&
+          req != "." && req != ".." &&
+          req.rfind("./", 0) != 0 && req.rfind("../", 0) != 0 &&
+          req.rfind("/", 0) != 0 && req.rfind("#", 0) != 0) {
+        std::vector<std::string> gpaths;
+        {
+          auto gs = DECLARE_CATCH_SCOPE(vm);
+          JSC::JSValue mod_cls = global->get(global, JSC::Identifier::fromString(vm, "Module"_s));
+          if (!gs.exception() && mod_cls.isObject()) {
+            JSC::JSValue gp_val = mod_cls.getObject()->get(global, JSC::Identifier::fromString(vm, "globalPaths"_s));
+            if (!gs.exception() && gp_val.isObject()) {
+              if (auto* arr = dynamicDowncast<JSC::JSArray>(gp_val)) {
+                for (uint32_t i = 0; i < arr->length(); ++i) {
+                  JSC::JSValue v = arr->getIndex(global, i);
+                  if (gs.exception()) break;
+                  if (v.isString()) gpaths.push_back(FromWtfStr(v.toWTFString(global)));
+                }
+              }
+            }
+          }
+          if (gpaths.empty()) {
+            JSC::JSValue proc_v = global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+            if (!gs.exception() && proc_v.isObject()) {
+              JSC::JSValue ep_v = proc_v.getObject()->get(global, JSC::Identifier::fromString(vm, "execPath"_s));
+              if (!gs.exception() && ep_v.isString()) {
+                std::string ep = FromWtfStr(ep_v.toWTFString(global));
+                std::string prefix = path_dirname(path_dirname(ep));
+                if (!prefix.empty()) gpaths.push_back(path_join(prefix, "lib/node"));
+              }
+            }
+            if (const char* home = ::getenv("HOME"); home && *home) {
+              gpaths.insert(gpaths.begin(), path_join(home, ".node_libraries"));
+              gpaths.insert(gpaths.begin(), path_join(home, ".node_modules"));
+            }
+            if (const char* np = ::getenv("NODE_PATH")) {
+              std::string s(np);
+              size_t start = 0;
+              while (start <= s.size()) {
+                size_t sep = s.find(':', start);
+                std::string part = (sep == std::string::npos) ? s.substr(start) : s.substr(start, sep - start);
+                if (!part.empty()) gpaths.push_back(part);
+                if (sep == std::string::npos) break;
+                start = sep + 1;
+              }
+            }
+          }
+          if (gs.exception()) (void)gs.tryClearException();
+        }
+        bool resolved_global = false;
+        for (const auto& gp : gpaths) {
+          if (gp.empty()) continue;
+          try {
+            id = resolver_.require_resolve("./" + req, gp, opts, &dep0128_warn);
+            resolved_global = true;
+            break;
+          } catch (const ResolverError&) {}
+        }
+        if (!resolved_global) throw;
+      } else {
+        throw;
+      }
+    }
     if (!dep0128_warn.empty()) {
       auto wscope = DECLARE_CATCH_SCOPE(vm);
       JSC::JSValue proc = global->get(global, JSC::Identifier::fromString(vm, "process"_s));
