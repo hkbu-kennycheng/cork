@@ -1671,6 +1671,14 @@ class ResolverCore {
         return candidate;
       }
     }
+    if (!invalid_main.empty()) {
+      std::string main_target = path_normalize(path_join(dir, invalid_main));
+      ResolverError err("ERR_MODULE_NOT_FOUND",
+                        "Cannot find module '" + main_target +
+                            "'. Please verify that the package.json has a valid \"main\" entry");
+      err.set_url(path_to_file_url(pj));
+      throw err;
+    }
     return {};
   }
 
@@ -1703,25 +1711,30 @@ class ResolverCore {
     std::string dir = parent_dir;
     std::string first_not_found;
     while (true) {
-      std::string pkg_dir = path_join(dir, "node_modules") + "/" + name;
-      if (subpath == ".") {
-        if (file_exists(pkg_dir)) return pkg_dir;
-        for (const char* ext : {".js", ".json", ".node"}) {
-          std::string candidate = pkg_dir + ext;
-          if (file_exists(candidate)) return candidate;
+      bool is_nm_dir = (dir == "/node_modules") ||
+                       (dir.size() > 13 &&
+                        dir.compare(dir.size() - 13, 13, "/node_modules") == 0);
+      if (!is_nm_dir) {
+        std::string pkg_dir = path_join(dir, "node_modules") + "/" + name;
+        if (subpath == ".") {
+          if (file_exists(pkg_dir)) return pkg_dir;
+          for (const char* ext : {".js", ".json", ".node"}) {
+            std::string candidate = pkg_dir + ext;
+            if (file_exists(candidate)) return candidate;
+          }
         }
-      }
-      if (dir_exists(pkg_dir) || file_exists(pkg_dir)) {
-        try {
-          ResolveResult r = resolve_from_package(
-              *make_minimal_config(pkg_dir), subpath, pkg_dir,
-              path_to_file_url(path_join(parent_dir, "noop.js")));
-          return r.filename;
-        } catch (const ResolverError& e) {
-          if (first_not_found.empty()) first_not_found = e.what();
-          if (e.code() == "ERR_PACKAGE_PATH_NOT_EXPORTED") throw;
-          throw;  // CJS: first package dir found wins; deeper lookup continues
-                  // below.
+        if (dir_exists(pkg_dir) || file_exists(pkg_dir)) {
+          try {
+            ResolveResult r = resolve_from_package(
+                *make_minimal_config(pkg_dir), subpath, pkg_dir,
+                path_to_file_url(path_join(parent_dir, "noop.js")));
+            return r.filename;
+          } catch (const ResolverError& e) {
+            if (first_not_found.empty()) first_not_found = e.what();
+            if (e.code() == "ERR_PACKAGE_PATH_NOT_EXPORTED") throw;
+            throw;  // CJS: first package dir found wins; deeper lookup continues
+                    // below.
+          }
         }
       }
       std::string parent = path_dirname(dir);

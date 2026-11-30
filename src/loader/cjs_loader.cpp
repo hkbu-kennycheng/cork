@@ -327,6 +327,17 @@ std::optional<CjsSource> LoadCjsSource(const std::string& url,
   StripBom(src.source);
 
   src.format = resolver.detect_format_for_url(url);
+  if (src.format != ModuleFormat::kJson && src.source.size() >= 2 &&
+      src.source[0] == '#' && src.source[1] == '!') {
+    size_t nl = src.source.find('\n');
+    if (nl == std::string::npos) {
+      src.source.clear();
+    } else {
+      src.source.erase(0, nl + 1);
+      StripBom(src.source);
+      src.source.insert(0, 1, '\n');
+    }
+  }
   if (auto pkg = resolver.get_package_json_config(url)) {
     src.package_json_url = pkg->id;
     src.package_type = pkg->type;
@@ -1034,7 +1045,8 @@ CjsLoader* ActiveLoader(JSC::VM&) { return g_active_loader; }
 // machine-readable code ("MODULE_NOT_FOUND" / "ERR_MODULE_NOT_FOUND" / ...),
 // matching what Node's require() throws.
 JSC::JSValue MakeModuleError(JSC::JSGlobalObject* global,
-                             const ResolverError& err) {
+                             const ResolverError& err,
+                             const std::string& req_path = {}) {
   JSC::VM& vm = global->vm();
   JSC::JSObject* error = JSC::createError(global, ToWtfStr(err.message()));
   // Node uses MODULE_NOT_FOUND for CJS requires; the resolver speaks the
@@ -1048,6 +1060,15 @@ JSC::JSValue MakeModuleError(JSC::JSGlobalObject* global,
     if (!err.url().empty()) {
       obj->putDirect(vm, JSC::Identifier::fromString(vm, "url"_s),
                      JSC::jsString(vm, ToWtfStr(err.url())));
+      if (err.message().find("valid \"main\" entry") != std::string::npos &&
+          err.url().rfind("file://", 0) == 0) {
+        obj->putDirect(vm, JSC::Identifier::fromString(vm, "path"_s),
+                       JSC::jsString(vm, ToWtfStr(file_url_to_path(err.url()))));
+        if (!req_path.empty()) {
+          obj->putDirect(vm, JSC::Identifier::fromString(vm, "requestPath"_s),
+                         JSC::jsString(vm, ToWtfStr(req_path)));
+        }
+      }
     }
   }
   return error;
@@ -1107,7 +1128,7 @@ JSC_DEFINE_HOST_FUNCTION(HostRequire, (JSC::JSGlobalObject* global,
         : self->Require(global, request, parent);
     return JSC::JSValue::encode(exports);
   } catch (const ResolverError& err) {
-    JSC::throwVMError(global, scope, MakeModuleError(global, err));
+    JSC::throwVMError(global, scope, MakeModuleError(global, err, request));
     return JSC::encodedJSUndefined();
   }
 }
@@ -2000,7 +2021,7 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
     if (JSC::JSObject* mc = module_cache_obj_.get()) {
       mc->deleteProperty(global, JSC::Identifier::fromString(vm, ToWtfStr(id)));
     }
-    if (is_syntax_err && !is_main && allow_require_esm_ &&
+    if (is_syntax_err && ContainsEsmSyntax(source->source) && !is_main && allow_require_esm_ &&
         (resolved_fmt == ModuleFormat::kCommonJS || resolved_fmt == ModuleFormat::kUnknown) &&
         is_js_or_noext(id)) {
       auto pkg = resolver_.get_package_json_config(file_url);
@@ -2146,6 +2167,33 @@ JSC::JSValue CjsLoader::LoadJson(JSC::JSGlobalObject* global,
     JSC::throwException(global, scope, thrown);
     return JSC::jsUndefined();
   }
+  JSC::JSObject* parent_mod =
+      eval_stack_.empty() ? nullptr : eval_stack_.back().get();
+  JSC::JSObject* module =
+      JSC::constructEmptyObject(global, global->objectPrototype());
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "exports"_s), value);
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "id"_s),
+                    JSC::jsString(vm, ToWtfStr(source.filename)));
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "filename"_s),
+                    JSC::jsString(vm, ToWtfStr(source.filename)));
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "path"_s),
+                    JSC::jsString(vm, ToWtfStr(path_dirname(source.filename))));
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "loaded"_s),
+                    JSC::jsBoolean(true));
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "parent"_s),
+                    parent_mod ? JSC::JSValue(parent_mod) : JSC::jsNull());
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "children"_s),
+                    JSC::constructEmptyArray(global, nullptr, 0));
+  if (JSC::JSObject* mc = module_cache_obj_.get()) {
+    mc->putDirect(vm, JSC::Identifier::fromString(vm, ToWtfStr(source.filename)), module);
+  }
+  if (parent_mod) {
+    JSC::JSValue pchildren = parent_mod->getDirect(vm, JSC::Identifier::fromString(vm, "children"_s));
+    if (auto* arr = pchildren ? dynamicDowncast<JSC::JSArray>(pchildren) : nullptr) {
+      arr->push(global, module);
+      if (scope.exception()) (void)scope.tryClearException();
+    }
+  }
   return value;
 }
 
@@ -2210,13 +2258,30 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
                     parent_mod ? JSC::JSValue(parent_mod) : JSC::jsNull());
   JSC::JSArray* children = JSC::constructEmptyArray(global, nullptr, 0);
   module->putDirect(vm, JSC::Identifier::fromString(vm, "children"_s), children);
+  JSC::JSArray* mod_paths = JSC::constructEmptyArray(global, nullptr, 0);
+  if (!filename.empty() && filename.rfind("node:", 0) != 0 && filename[0] == '/') {
+    std::string dir = path_dirname(filename);
+    while (!dir.empty()) {
+      size_t slash = dir.find_last_of('/');
+      std::string base = (slash == std::string::npos) ? dir : dir.substr(slash + 1);
+      if (base != "node_modules") {
+        std::string nm = (dir == "/") ? std::string("/node_modules") : (dir + "/node_modules");
+        mod_paths->push(global, JSC::jsString(vm, ToWtfStr(nm)));
+      }
+      if (dir == "/") break;
+      dir = (slash == 0) ? std::string("/") : (slash == std::string::npos ? std::string() : dir.substr(0, slash));
+    }
+  }
+  module->putDirect(vm, JSC::Identifier::fromString(vm, "paths"_s), mod_paths);
 
   const bool is_builtin_mod = (id.rfind("node:", 0) == 0);
+  JSC::JSArray* parent_children_arr = nullptr;
   if (parent_mod && !is_builtin_mod) {
     JSC::JSValue pchildren = parent_mod->getDirect(vm, JSC::Identifier::fromString(vm, "children"_s));
     if (auto* arr = pchildren ? dynamicDowncast<JSC::JSArray>(pchildren) : nullptr) {
       arr->push(global, module);
       if (scope.exception()) (void)scope.tryClearException();
+      parent_children_arr = arr;
     }
   }
   if (is_main) {
@@ -2252,6 +2317,16 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
   WTF::NakedPtr<JSC::Exception> ex;
   JSC::JSValue fn_value = JSC::evaluate(global, code, JSC::JSValue(), ex);
   if (ex) {
+    if (parent_children_arr && parent_children_arr->length() > 0) {
+      parent_children_arr->pop(global);
+      if (scope.exception()) (void)scope.tryClearException();
+    }
+    if (cache_file) {
+      if (JSC::JSObject* mc = module_cache_obj_.get()) {
+        mc->deleteProperty(global, JSC::Identifier::fromString(vm, ToWtfStr(filename)));
+        if (scope.exception()) (void)scope.tryClearException();
+      }
+    }
     scope.throwException(global, ex.get());
     return JSC::jsUndefined();
   }
@@ -2274,6 +2349,8 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
     if (scope.exception() || !require) {
       if (scope.exception()) scope.tryClearException();
       require = JSC::jsUndefined();
+    } else {
+      module->putDirect(vm, JSC::Identifier::fromString(vm, "require"_s), require);
     }
   }
   if (!require || !require.isCallable()) {
@@ -2290,7 +2367,22 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
   argv.append(JSC::jsString(vm, ToWtfStr(path_dirname(filename))));
   JSC::ArgList args(argv);
   JSC::call(global, fn_value, call_data, exports, args);
-  if (scope.exception()) return JSC::jsUndefined();
+  if (scope.exception()) {
+    JSC::Exception* saved_ex = scope.exception();
+    (void)scope.tryClearException();
+    if (parent_children_arr && parent_children_arr->length() > 0) {
+      parent_children_arr->pop(global);
+      if (scope.exception()) (void)scope.tryClearException();
+    }
+    if (cache_file) {
+      if (JSC::JSObject* mc = module_cache_obj_.get()) {
+        mc->deleteProperty(global, JSC::Identifier::fromString(vm, ToWtfStr(filename)));
+        if (scope.exception()) (void)scope.tryClearException();
+      }
+    }
+    scope.throwException(global, saved_ex);
+    return JSC::jsUndefined();
+  }
 
   // Module evaluation is one "turn" of the Node event loop: drain the
   // nextTick + microtask checkpoint now so a module that schedules

@@ -4,37 +4,37 @@
   "archMode": "x86_64",
   "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
   "upstreamVersion": "v24.22.3",
-  "timeoutMs": 120000,
-  "elapsedSeconds": 0.15,
+  "timeoutMs": 15000.0,
+  "elapsedSeconds": 0.13,
   "summary": {
     "total": 2,
     "executed": 2,
-    "pass": 1,
-    "fail": 1,
+    "pass": 2,
+    "fail": 0,
     "skip": 0,
     "timeout": 0,
     "error": 0,
-    "passRate": 50.0
+    "passRate": 100.0
   },
   "regressions": [],
   "xpasses": [],
   "results": [
     {
       "test": "test/sequential/test-module-loading.js",
-      "status": "FAIL",
+      "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 75,
       "flags": [],
-      "stdout": "",
-      "stderr": "load test-module-loading.js\nload fixtures/b/d.js\nload package/index.js\nload fixtures/b/c.js\nload fixtures/a.js\ntest index.js modules ids and relative loading\ntest index.js in a folder with a trailing slash\nAssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  Comparison {\n    code: 'MODULE_NOT_FOUND',\n+   message: \"Cannot find module '../fixtures/packages/missing-main-no-index'\"\n-   message: /packages[/\\\\]missing-main-no-index[/\\\\]doesnotexist\\.js'\\. Please.+package\\.json.+valid \"main\"/,\n-   path: /fixtures[/\\\\]packages[/\\\\]missing-main-no-index[/\\\\]package\\.json/,\n-   requestPath: /^\\.\\.[/\\\\]fixtures[/\\\\]packages[/\\\\]missing-main-no-index$/\n  }\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/sequential/test-module-loading.js:119:14\n__corkRunMain@[native code]\nrunMain@node:module:289:34\n@node:module:303:29\n"
+      "stdout": "{ loaded: 'from child' }\n{ loaded: 'from child' }\n",
+      "stderr": "load test-module-loading.js\nload fixtures/b/d.js\nload package/index.js\nload fixtures/b/c.js\nload fixtures/a.js\ntest index.js modules ids and relative loading\ntest index.js in a folder with a trailing slash\n(node:9821) [DEP0128] DeprecationWarning: Invalid 'main' field in '/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/packages/missing-main/package.json' of 'doesnotexist.js'. Please either fix that or report it to the module author\n(Use `cork --trace-deprecation ...` to show where the warning was created)\ntest cycles containing a .. path\ntest node_modules folders\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/node_modules/foo.js\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/node_modules\n/working_dir/c_d32e0446a27d536f/cork/node_modules\n/working_dir/c_d32e0446a27d536f/node_modules\n/working_dir/node_modules\n/node_modules\n\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/node_modules/baz/index.js\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/node_modules/baz/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/node_modules\n/working_dir/c_d32e0446a27d536f/cork/node_modules\n/working_dir/c_d32e0446a27d536f/node_modules\n/working_dir/node_modules\n/node_modules\n\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/node_modules/bar.js\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/node_modules\n/working_dir/c_d32e0446a27d536f/cork/node_modules\n/working_dir/c_d32e0446a27d536f/node_modules\n/working_dir/node_modules\n/node_modules\n\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/node_modules/baz/node_modules/asdf.js\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/node_modules/baz/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node_modules\n/working_dir/c_d32e0446a27d536f/cork/tests/node_modules\n/working_dir/c_d32e0446a27d536f/cork/node_modules\n/working_dir/c_d32e0446a27d536f/node_modules\n/working_dir/node_modules\n/node_modules\n\ntest name clashes\nload custom file types with extensions\nload custom file types that return non-strings\nload order\n"
     },
     {
       "test": "test/sequential/test-require-cache-without-stat.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 58,
       "flags": [],
-      "stdout": "counterBefore = 0\ncounterAfter = 0\nb/c.js exit\n",
+      "stdout": "counterBefore = 0\ncounterAfter = 0\n",
       "stderr": "load fixtures/b/d.js\nload package/index.js\nload fixtures/b/c.js\nload fixtures/a.js\n"
     }
   ]
