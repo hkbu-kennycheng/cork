@@ -58,6 +58,8 @@ using JSC::VM;
 struct ZlibContext {
   z_stream stream{};
   int mode = 0;
+  bool stream_end = false;
+  bool trailing_input = false;
   int level = Z_DEFAULT_COMPRESSION;
   int strategy = Z_DEFAULT_STRATEGY;
   int memLevel = 8;
@@ -141,6 +143,11 @@ bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
       *err_op = ctx->is_deflate ? 1 : 2;  // 1=deflate, 2=inflate
       return false;
     }
+    if (rc == Z_STREAM_END) {
+      ctx->stream_end = true;
+      if (s->avail_in > 0) ctx->trailing_input = true;
+      break;
+    }
     bool consumed = (s->avail_in == 0);
     bool produced_full = (s->avail_out == 0);
     if (!consumed || (produced_full && rc == Z_OK)) {
@@ -153,7 +160,6 @@ bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
       s->avail_out = static_cast<uInt>(capacity - used);
       continue;
     }
-    if (rc == Z_STREAM_END) break;
     if (flush == Z_NO_FLUSH) break;  // consumed all input, deflate/inflate done
     if (consumed && (rc == Z_OK || rc == Z_BUF_ERROR)) break;
   }
@@ -331,7 +337,10 @@ EncodedJSValue js_process(JSGlobalObject* global, JSC::CallFrame* frame) {
     InvokeCallback(global, callback, {NewError(global, m), jsUndefined()});
     return JSValue::encode(jsUndefined());
   }
-  InvokeCallback(global, callback, {jsUndefined(), WrapOutput(global, out)});
+  InvokeCallback(global, callback,
+                 {jsUndefined(), WrapOutput(global, out),
+                  JSC::jsBoolean(ctx->stream_end),
+                  JSC::jsBoolean(ctx->trailing_input)});
   return JSValue::encode(jsUndefined());
 }
 
