@@ -964,7 +964,7 @@ EncodedJSValue ProvideUdp(JSC::JSGlobalObject* global, const std::string& name) 
 
 // Drain hook called from the engine loop tick (JSC lock held).
 void DrainUdp(JSC::JSGlobalObject* global) {
-  static bool draining = false;
+  thread_local bool draining = false;
   if (draining) return;
   draining = true;
   DrainUdpQueue(global);

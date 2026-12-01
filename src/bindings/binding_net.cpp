@@ -1216,7 +1216,7 @@ EncodedJSValue ProvideDns(JSC::JSGlobalObject* global, const std::string& name) 
 
 // Drain hooks called from the engine loop tick (JSC lock held).
 void DrainNet(JSC::JSGlobalObject* global) {
-  static bool draining = false;
+  thread_local bool draining = false;
   if (draining) return;
   draining = true;
   DrainAllNet(global);
@@ -1224,7 +1224,7 @@ void DrainNet(JSC::JSGlobalObject* global) {
 }
 
 void DrainDns(JSC::JSGlobalObject* global) {
-  static bool draining = false;
+  thread_local bool draining = false;
   if (draining) return;
   draining = true;
   DrainDnsQueue(global);

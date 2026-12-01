@@ -331,7 +331,7 @@ EncodedJSValue ProvideCares(JSC::JSGlobalObject* global, const std::string& name
 }  // namespace
 
 void DrainCares(JSC::JSGlobalObject* global) {
-  static bool draining = false;
+  thread_local bool draining = false;
   if (draining) return;
   draining = true;
   DrainCaresQueue(global);
