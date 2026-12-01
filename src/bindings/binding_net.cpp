@@ -840,6 +840,62 @@ void DrainAllNet(JSC::JSGlobalObject* global) { DrainAll(global, g_sockets); }
 // adoptHandle(destId, srcId): move the uv handle owned by socket srcId into
 // socket destId (net.Server.listen(boundSocket) adoption). The source socket
 // loses its handle (and its JS reference) synchronously.
+
+// detachFd(id): duplicate the underlying OS fd, close/detach the parent's uv
+// handle cleanly, and return the duplicated fd (or -1 on error).
+EncodedJSValue js_detachFd(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int32_t id = static_cast<int32_t>(frame->argument(0).toNumber(global));
+  auto it = g_sockets.find(id);
+  if (it == g_sockets.end()) return JSValue::encode(JSC::jsNumber(-1));
+  NetSocket* s = it->second.get();
+  if (!s->handle || s->closing || s->closed) return JSValue::encode(JSC::jsNumber(-1));
+  if (s->reading) {
+    s->reading = false;
+    uv_read_stop(s->handle);
+  }
+  uv_os_fd_t old_fd = -1;
+  if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &old_fd) != 0 || old_fd < 0) {
+    return JSValue::encode(JSC::jsNumber(-1));
+  }
+  int dup_fd = dup(static_cast<int>(old_fd));
+  if (dup_fd < 0) return JSValue::encode(JSC::jsNumber(-1));
+  uv_handle_t* h = reinterpret_cast<uv_handle_t*>(s->handle);
+  h->data = nullptr;
+  uv_close(h, [](uv_handle_t* closed_h) {
+    if (closed_h->type == UV_NAMED_PIPE) delete reinterpret_cast<uv_pipe_t*>(closed_h);
+    else delete reinterpret_cast<uv_tcp_t*>(closed_h);
+  });
+  s->handle = nullptr;
+  s->closed = true;
+  s->js.clear();
+  if (s->active_id != 0) {
+    UnregisterActiveResource(s->active_id);
+    s->active_id = 0;
+  }
+  return JSValue::encode(JSC::jsNumber(dup_fd));
+}
+
+// openFd(id, fd, doListen): adopt an already-duplicated OS fd into socket `id`
+// (and optionally start listening). Takes ownership of `fd`.
+EncodedJSValue js_openFd(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  if (!s || !s->handle) return JSValue::encode(JSC::jsNumber(UV_EINVAL));
+  int32_t fd = static_cast<int32_t>(frame->argument(1).toNumber(global));
+  bool do_listen = frame->argument(2).toBoolean(global);
+  if (fd < 0) return JSValue::encode(JSC::jsNumber(UV_EINVAL));
+  int rc = s->is_pipe
+      ? uv_pipe_open(reinterpret_cast<uv_pipe_t*>(s->handle), fd)
+      : uv_tcp_open(reinterpret_cast<uv_tcp_t*>(s->handle), fd);
+  if (rc != 0) {
+    close(fd);
+    return JSValue::encode(JSC::jsNumber(rc));
+  }
+  if (do_listen) {
+    rc = uv_listen(s->handle, 511, OnConnection);
+  }
+  return JSValue::encode(JSC::jsNumber(rc));
+}
+
 EncodedJSValue js_adoptHandle(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t dest_id = static_cast<int32_t>(frame->argument(0).toNumber(global));
   int32_t src_id = static_cast<int32_t>(frame->argument(1).toNumber(global));
@@ -1124,6 +1180,8 @@ EncodedJSValue ProvideNet(JSC::JSGlobalObject* global, const std::string& name) 
   add("hasPendingRead", js_hasPendingRead);
   add("setReusePort", js_setReusePort);
   add("adoptHandle", js_adoptHandle);
+  add("detachFd", js_detachFd);
+  add("openFd", js_openFd);
   add("bindClient", js_bindClient);
   add("pipeChmod", js_pipeChmod);
   add("isPipe", js_isPipe);
