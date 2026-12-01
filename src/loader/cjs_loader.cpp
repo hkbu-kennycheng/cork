@@ -1479,6 +1479,71 @@ void ScanTopLevelAwait(const std::string& url, std::string_view src, std::vector
   }
 }
 
+
+bool FindMissingNamedExport(const std::string& file_url, Resolver& resolver,
+                            std::string& out_spec, std::string& out_name) {
+  auto src_opt = LoadCjsSource(file_url, resolver);
+  if (!src_opt) return false;
+  std::string_view src = src_opt->source;
+  auto is_ws = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+  size_t pos = 0;
+  while (pos < src.size()) {
+    size_t imp = src.find("import", pos);
+    if (imp == std::string_view::npos) break;
+    pos = imp + 6;
+    if (imp > 0 && (std::isalnum(static_cast<unsigned char>(src[imp - 1])) || src[imp - 1] == '_' || src[imp - 1] == '$')) continue;
+    size_t i = imp + 6;
+    while (i < src.size() && is_ws(src[i])) ++i;
+    if (i >= src.size() || src[i] != '{') continue;
+    size_t close_brace = src.find('}', i + 1);
+    if (close_brace == std::string_view::npos) break;
+    std::string_view names_sv = src.substr(i + 1, close_brace - i - 1);
+    size_t from_pos = src.find("from", close_brace + 1);
+    if (from_pos == std::string_view::npos) break;
+    size_t q = from_pos + 4;
+    while (q < src.size() && is_ws(src[q])) ++q;
+    if (q >= src.size() || (src[q] != '\'' && src[q] != '"')) continue;
+    char quote = src[q];
+    size_t qend = src.find(quote, q + 1);
+    if (qend == std::string_view::npos) break;
+    std::string spec(src.substr(q + 1, qend - q - 1));
+    pos = qend + 1;
+    if (is_builtin_module(spec)) continue;
+    try {
+      ResolveOptions ropts;
+      ropts.conditions = {"node", "import", "default"};
+      ropts.require_mode = false;
+      auto res = resolver.resolve(spec, file_url, ropts);
+      if (res.url.empty() || res.url.rfind("file://", 0) != 0) continue;
+      auto target_opt = LoadCjsSource(res.url, resolver);
+      if (!target_opt) continue;
+      std::string_view tsrc = target_opt->source;
+      size_t start = 0;
+      while (start < names_sv.size()) {
+        size_t comma = names_sv.find(',', start);
+        if (comma == std::string_view::npos) comma = names_sv.size();
+        std::string_view item = names_sv.substr(start, comma - start);
+        start = comma + 1;
+        while (!item.empty() && is_ws(item.front())) item.remove_prefix(1);
+        while (!item.empty() && is_ws(item.back())) item.remove_suffix(1);
+        if (item.empty()) continue;
+        size_t as_pos = item.find(" as ");
+        if (as_pos != std::string_view::npos) item = item.substr(0, as_pos);
+        while (!item.empty() && is_ws(item.back())) item.remove_suffix(1);
+        if (item.empty() || item == "default") continue;
+        std::string nm(item);
+        if (tsrc.find("export *") != std::string_view::npos) continue;
+        if (tsrc.find(nm) == std::string_view::npos) {
+          out_spec = spec;
+          out_name = nm;
+          return true;
+        }
+      }
+    } catch (...) {}
+  }
+  return false;
+}
+
 void FindTopLevelAwaitInGraph(const std::string& file_url, Resolver& resolver,
                               std::unordered_set<std::string>& visited,
                               std::vector<TlaLoc>& out) {
@@ -1640,6 +1705,13 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
     std::unordered_set<std::string> visited;
     FindTopLevelAwaitInGraph(file_url, resolver_, visited, tla_locs);
     if (!tla_locs.empty()) {
+      std::string miss_spec, miss_name;
+      if (FindMissingNamedExport(file_url, resolver_, miss_spec, miss_name)) {
+        JSC::throwSyntaxError(
+            global, scope,
+            ToWtfStr("The requested module '" + miss_spec + "' does not provide an export named '" + miss_name + "'"));
+        return JSC::jsUndefined();
+      }
       JSC::throwVMError(global, scope, make_tla_error(tla_locs));
       return JSC::jsUndefined();
     }
