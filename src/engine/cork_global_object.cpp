@@ -25,6 +25,7 @@
 #include <JavaScriptCore/JSModuleRecord.h>
 #include <JavaScriptCore/JSNativeStdFunction.h>
 #include <JavaScriptCore/JSObjectInlines.h>
+#include <JavaScriptCore/runtime/JSModuleLoader.h>
 #include <JavaScriptCore/JSPromise.h>
 #include <JavaScriptCore/JSPromiseConstructor.h>
 #include <JavaScriptCore/runtime/JSPromisePrototype.h>
@@ -354,7 +355,7 @@ const JSC::GlobalObjectMethodTable* CorkGlobalObject::globalObjectMethodTable() 
       &moduleLoaderResolve,
       &moduleLoaderFetch,
       &moduleLoaderCreateImportMetaProperties,
-      nullptr,  // moduleLoaderEvaluate (default evaluateNonVirtual)
+      &moduleLoaderEvaluate,
       &promiseRejectionTracker,
       &reportUncaughtExceptionAtEventLoop,
       &currentScriptExecutionOwner,
@@ -384,6 +385,15 @@ JSC::JSPromise* CorkGlobalObject::moduleLoaderImportModule(
   RETURN_IF_EXCEPTION(scope, nullptr);
   WTF::String referrer_str =
       sourceOrigin.isNull() ? WTF::String() : sourceOrigin.string();
+  CorkVM* cork = static_cast<CorkGlobalObject*>(globalObject)->cork_vm();
+  if (cork && cork->cjs_loader()) {
+    std::string resolved_url, resolve_err;
+    if (cork->EsmResolve(FromWtf(specifier), FromWtf(referrer_str), &resolved_url, &resolve_err)) {
+      if (resolved_url.rfind("file://", 0) == 0) {
+        cork->cjs_loader()->MarkAsyncImportInFlight(resolved_url);
+      }
+    }
+  }
   return JSC::importModule(
       globalObject, JSC::Identifier::fromString(vm, specifier),
       JSC::Identifier::fromString(vm, referrer_str), WTF::move(parameters),
@@ -509,6 +519,32 @@ JSC::JSObject* CorkGlobalObject::moduleLoaderCreateImportMetaProperties(
   meta->putDirect(vm, JSC::Identifier::fromString(vm, "dirname"_s),
                   JSC::jsString(vm, ToWtf(dirname)));
   return meta;
+}
+
+
+JSC::JSValue CorkGlobalObject::moduleLoaderEvaluate(
+    JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader* loader,
+    JSC::JSValue key, JSC::JSValue moduleRecordValue,
+    WTF::RefPtr<JSC::ScriptFetcher> scriptFetcher,
+    JSC::JSValue sentValue, JSC::JSValue resumeMode) {
+  JSC::VM& vm = globalObject->vm();
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
+  std::string url;
+  if (key.isString()) {
+    url = FromWtf(key.toWTFString(globalObject));
+    RETURN_IF_EXCEPTION(scope, JSC::jsUndefined());
+  }
+  CorkVM* cork = static_cast<CorkGlobalObject*>(globalObject)->cork_vm();
+  loader::CjsLoader* cjs = cork ? cork->cjs_loader() : nullptr;
+  if (cjs && !url.empty()) cjs->EnterEsmEval(url);
+  struct Guard {
+    loader::CjsLoader* cjs;
+    std::string url;
+    ~Guard() { if (cjs && !url.empty()) cjs->LeaveEsmEval(url); }
+  } guard{cjs, url};
+  RELEASE_AND_RETURN(scope, loader->evaluateNonVirtual(
+      globalObject, key, moduleRecordValue, WTF::move(scriptFetcher),
+      sentValue, resumeMode));
 }
 
 // Promise rejection tracking -------------------------------------------------

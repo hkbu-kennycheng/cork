@@ -203,6 +203,9 @@ class CjsLoader {
   // synchronous checkpoint boundary. Set once at bootstrap.
   using DrainHook = std::function<void()>;
   void SetDrainHook(DrainHook hook) { drain_hook_ = std::move(hook); }
+  void EnterEsmEval(const std::string& file_url);
+  void LeaveEsmEval(const std::string& file_url);
+  void MarkAsyncImportInFlight(const std::string& file_url);
 
  private:
   JSC::JSValue RequireInternal(JSC::JSGlobalObject* global,
@@ -233,6 +236,10 @@ class CjsLoader {
   std::vector<JSC::Strong<JSC::JSObject>> eval_stack_;
   std::vector<std::string> require_stack_;
   std::unordered_set<std::string> evaluating_esm_;
+  std::unordered_map<std::string, int32_t> evaluating_esm_counts_;
+  std::unordered_map<std::string, std::string> esm_require_parent_;
+  std::unordered_set<std::string> evaluating_cjs_;
+  std::unordered_set<std::string> async_import_in_flight_;
   DrainHook drain_hook_;
 };
 

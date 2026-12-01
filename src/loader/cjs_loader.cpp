@@ -1101,6 +1101,15 @@ JSC::JSObject* ThrowNodeCodeError(JSC::JSGlobalObject* global,
   JSC::JSObject* err = JSC::createError(global, ToWtfStr(message));
   err->putDirect(vm, JSC::Identifier::fromString(vm, "code"_s),
                  JSC::jsString(vm, ToWtfStr(code)));
+  if (code == "ERR_REQUIRE_CYCLE_MODULE") {
+    auto cs = DECLARE_CATCH_SCOPE(vm);
+    JSC::JSValue st = err->get(global, JSC::Identifier::fromString(vm, "stack"_s));
+    std::string st_str = (!cs.exception() && st.isString()) ? FromWtfStr(st.toWTFString(global)) : "";
+    if (cs.exception()) (void)cs.tryClearException();
+    std::string full = "Error [" + code + "]: " + message + (st_str.empty() ? "" : ("\n" + st_str));
+    err->putDirect(vm, JSC::Identifier::fromString(vm, "stack"_s),
+                   JSC::jsString(vm, ToWtfStr(full)));
+  }
   return err;
 }
 
@@ -1544,6 +1553,83 @@ bool FindMissingNamedExport(const std::string& file_url, Resolver& resolver,
   return false;
 }
 
+
+struct CycleHit {
+  bool is_cjs = false;
+  std::string spec;
+  std::string from_url;
+};
+
+bool FindCycleInEsmGraph(
+    const std::string& file_url, Resolver& resolver,
+    const std::unordered_set<std::string>& eval_esm,
+    const std::unordered_set<std::string>& eval_cjs,
+    std::unordered_set<std::string>& visited,
+    CycleHit& hit) {
+  if (!visited.insert(file_url).second) return false;
+  auto src_opt = LoadCjsSource(file_url, resolver);
+  if (!src_opt) return false;
+  std::vector<std::string> specs;
+  CollectStaticImports(src_opt->source, specs);
+  for (const auto& spec : specs) {
+    if (is_builtin_module(spec)) continue;
+    try {
+      ResolveOptions ropts;
+      ropts.conditions = {"node", "import", "default"};
+      ropts.require_mode = false;
+      auto res = resolver.resolve(spec, file_url, ropts);
+      if (res.url.empty() || res.url.rfind("file://", 0) != 0) continue;
+      if (eval_esm.count(res.url)) {
+        hit = {false, spec, file_url};
+        return true;
+      }
+      if (eval_cjs.count(res.url)) {
+        hit = {true, spec, file_url};
+        return true;
+      }
+      bool is_esm = false;
+      if (res.url.size() >= 4 && res.url.compare(res.url.size() - 4, 4, ".mjs") == 0) {
+        is_esm = true;
+      } else if (res.url.size() >= 3 && res.url.compare(res.url.size() - 3, 3, ".js") == 0) {
+        auto pkg = resolver.get_package_json_config(res.url);
+        if (pkg && pkg->type == "module") is_esm = true;
+      }
+      if (is_esm && FindCycleInEsmGraph(res.url, resolver, eval_esm, eval_cjs, visited, hit)) {
+        return true;
+      }
+    } catch (...) {}
+  }
+  return false;
+}
+
+void MarkGraphInFlight(const std::string& file_url, Resolver& resolver,
+                       std::unordered_set<std::string>& in_flight,
+                       std::unordered_set<std::string>& visited) {
+  if (!visited.insert(file_url).second) return;
+  in_flight.insert(file_url);
+  std::optional<CjsSource> src_opt;
+  try {
+    src_opt = LoadCjsSource(file_url, resolver);
+  } catch (...) {
+    return;
+  }
+  if (!src_opt) return;
+  std::vector<std::string> specs;
+  CollectStaticImports(src_opt->source, specs);
+  for (const auto& spec : specs) {
+    if (is_builtin_module(spec)) continue;
+    try {
+      ResolveOptions ropts;
+      ropts.conditions = {"node", "import", "default"};
+      ropts.require_mode = false;
+      auto res = resolver.resolve(spec, file_url, ropts);
+      if (!res.url.empty() && res.url.rfind("file://", 0) == 0) {
+        MarkGraphInFlight(res.url, resolver, in_flight, visited);
+      }
+    } catch (...) {}
+  }
+}
+
 void FindTopLevelAwaitInGraph(const std::string& file_url, Resolver& resolver,
                               std::unordered_set<std::string>& visited,
                               std::vector<TlaLoc>& out) {
@@ -1577,6 +1663,30 @@ void FindTopLevelAwaitInGraph(const std::string& file_url, Resolver& resolver,
 }
 }  // namespace
 
+
+void CjsLoader::EnterEsmEval(const std::string& file_url) {
+  evaluating_esm_counts_[file_url]++;
+  evaluating_esm_.insert(file_url);
+  async_import_in_flight_.erase(file_url);
+}
+
+void CjsLoader::LeaveEsmEval(const std::string& file_url) {
+  auto it = evaluating_esm_counts_.find(file_url);
+  if (it != evaluating_esm_counts_.end()) {
+    if (--it->second <= 0) {
+      evaluating_esm_counts_.erase(it);
+      evaluating_esm_.erase(file_url);
+    }
+  } else {
+    evaluating_esm_.erase(file_url);
+  }
+}
+
+void CjsLoader::MarkAsyncImportInFlight(const std::string& file_url) {
+  std::unordered_set<std::string> visited;
+  MarkGraphInFlight(file_url, resolver_, async_import_in_flight_, visited);
+}
+
 JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
                                     const std::string& file_url,
                                     const std::string& parent_url,
@@ -1603,12 +1713,39 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
                                 : parent_url;
 
   if (!is_main && evaluating_esm_.count(file_url)) {
+    std::string from_disp = parent_disp;
+    if (auto pit = esm_require_parent_.find(file_url); pit != esm_require_parent_.end()) {
+      from_disp = pit->second;
+    }
     JSC::throwVMError(
         global, scope,
         ThrowNodeCodeError(
             global, "ERR_REQUIRE_CYCLE_MODULE",
-            "Cannot require() ES Module " + disp + " in a cycle. (from " + parent_disp + ")"));
+            "Cannot require() ES Module " + disp + " in a cycle. (from " + from_disp + ")"));
     return JSC::jsUndefined();
+  }
+  if (!is_main && async_import_in_flight_.count(file_url)) {
+    JSC::throwVMError(
+        global, scope,
+        ThrowNodeCodeError(
+            global, "ERR_REQUIRE_ESM_RACE_CONDITION",
+            "Cannot require() ES Module " + disp + " because it is currently being loaded asynchronously"));
+    return JSC::jsUndefined();
+  }
+  if (!is_main) {
+    std::unordered_set<std::string> cvisited;
+    CycleHit hit;
+    if (FindCycleInEsmGraph(file_url, resolver_, evaluating_esm_, evaluating_cjs_, cvisited, hit)) {
+      std::string from_path = (hit.from_url.compare(0, 7, "file://") == 0)
+                                  ? file_url_to_path(hit.from_url)
+                                  : hit.from_url;
+      std::string msg = hit.is_cjs
+                            ? ("Cannot import CommonJS Module " + hit.spec + " in a cycle. (from " + from_path + ")")
+                            : ("Cannot import Module " + hit.spec + " in a cycle. (from " + from_path + ")");
+      JSC::throwVMError(global, scope,
+                        ThrowNodeCodeError(global, "ERR_REQUIRE_CYCLE_MODULE", msg));
+      return JSC::jsUndefined();
+    }
   }
 
   auto make_tla_error = [&](const std::vector<TlaLoc>& locs) {
@@ -1717,12 +1854,21 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
     }
   }
 
-  evaluating_esm_.insert(file_url);
+  EnterEsmEval(file_url);
+  bool added_req_parent = false;
+  if (!is_main && !parent_disp.empty() && !esm_require_parent_.count(file_url)) {
+    esm_require_parent_[file_url] = parent_disp;
+    added_req_parent = true;
+  }
   struct EvalEsmGuard {
-    std::unordered_set<std::string>& set;
+    CjsLoader* self;
     std::string key;
-    ~EvalEsmGuard() { set.erase(key); }
-  } eval_esm_guard{evaluating_esm_, file_url};
+    bool clear_parent;
+    ~EvalEsmGuard() {
+      self->LeaveEsmEval(key);
+      if (clear_parent) self->esm_require_parent_.erase(key);
+    }
+  } eval_esm_guard{this, file_url, added_req_parent};
 
   std::string ref = parent_url.empty() ? file_url : parent_url;
   JSC::JSPromise* promise = JSC::importModule(
@@ -1970,7 +2116,7 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
   if (is_builtin_module(id))
     return LoadBuiltin(global, normalize_builtin_specifier(id));
 
-  if (!is_main) {
+  if (!is_main && !evaluating_esm_.count(path_to_file_url(id))) {
     if (JSC::JSObject* mc = module_cache_obj_.get()) {
       auto catchScope = DECLARE_CATCH_SCOPE(vm);
       JSC::Identifier key = JSC::Identifier::fromString(vm, ToWtfStr(id));
@@ -2317,6 +2463,16 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
                                          const std::string& filename,
                                          const std::string& id,
                                          bool is_main) {
+  std::string cjs_url;
+  if (!filename.empty() && filename[0] == '/') {
+    cjs_url = path_to_file_url(filename);
+    evaluating_cjs_.insert(cjs_url);
+  }
+  struct EvalCjsGuard {
+    std::unordered_set<std::string>& set;
+    std::string key;
+    ~EvalCjsGuard() { if (!key.empty()) set.erase(key); }
+  } eval_cjs_guard{evaluating_cjs_, cjs_url};
   JSC::VM& vm = global->vm();
   JSC::JSLockHolder lock(vm);
   JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);

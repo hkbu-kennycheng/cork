@@ -130,6 +130,10 @@ class CorkGlobalObject final : public JSC::JSGlobalObject {
   static JSC::JSObject* moduleLoaderCreateImportMetaProperties(
       JSC::JSGlobalObject*, JSC::JSModuleLoader*, JSC::JSValue key,
       JSC::JSModuleRecord*, WTF::RefPtr<JSC::ScriptFetcher>);
+  static JSC::JSValue moduleLoaderEvaluate(
+      JSC::JSGlobalObject*, JSC::JSModuleLoader*, JSC::JSValue key,
+      JSC::JSValue moduleRecordValue, WTF::RefPtr<JSC::ScriptFetcher>,
+      JSC::JSValue sentValue, JSC::JSValue resumeMode);
 
   // promiseRejectionTracker: emit unhandledRejection / rejectionHandled and
   // (by default) terminate the process with the unhandled rejection.
