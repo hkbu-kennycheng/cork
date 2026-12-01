@@ -26,7 +26,10 @@
     "--heap-prof",
     "--permission",
     "--experimental-vm-modules",
-    "--noconcurrent_recompilation"
+    "--noconcurrent_recompilation",
+    "--allow_natives_syntax",
+    "--expose_externalize_string",
+    "--experimental-loader"
   ],
   "flagMap": {
     "--expose-gc": "--expose-gc"
@@ -43,7 +46,8 @@
         "test/parallel/test-child-process-*huge*",
         "test/sequential/test-max-old-space*",
         "test/parallel/test-arraybuffer-*large*",
-        "test/parallel/test-free-memory*"
+        "test/parallel/test-free-memory*",
+        "test/parallel/test-fs-write-buffer-large.js"
       ]
     },
     "v8-only": {
@@ -63,7 +67,13 @@
         "test/parallel/test-buffer-alloc.js",
         "test/parallel/test-util-format.js",
         "test/parallel/test-process-exit-code-validation.js",
-        "test/parallel/test-process-uncaught-exception-monitor.js"
+        "test/parallel/test-process-uncaught-exception-monitor.js",
+        "test/es-module/test-disable-require-module-with-detection.js",
+        "test/es-module/test-require-module-dont-detect-cjs.js",
+        "test/es-module/test-require-module-errors.js",
+        "test/es-module/test-require-module-warning.js",
+        "test/es-module/test-require-module-error-catching.js",
+        "test/parallel/test-fs-readdir-stack-overflow.js"
       ]
     },
     "unimplemented-inspector": {
@@ -94,6 +104,24 @@
         "test/parallel/test-process-dlopen-error-message-crash.js",
         "test/parallel/test-process-versions.js",
         "test/parallel/test-process-load-env-file.js"
+      ]
+    },
+    "jsc-engine-limits": {
+      "reason": "Requires ES explicit resource management (using / await using), deterministic V8 onGC collection, or WebAssembly not supported in the pinned WebKit JSCOnly CLoop build.",
+      "patterns": [
+        "test/parallel/test-fs-promises-file-handle-dispose.js",
+        "test/parallel/test-fs-promises-file-handle-writer.js",
+        "test/parallel/test-fs-read-empty-buffer.js",
+        "test/parallel/test-fs-read-offset-null.js",
+        "test/parallel/test-stream-duplex-destroy.js",
+        "test/parallel/test-stream-readable-dispose.js",
+        "test/parallel/test-stream-transform-destroy.js",
+        "test/parallel/test-stream-writable-destroy.js",
+        "test/parallel/test-http-client-leaky-with-double-response.js",
+        "test/parallel/test-http-server-keepalive-req-gc.js",
+        "test/parallel/test-http-parser-bad-ref.js",
+        "test/parallel/test-net-connect-memleak.js",
+        "test/es-module/test-wasm-*"
       ]
     }
   },

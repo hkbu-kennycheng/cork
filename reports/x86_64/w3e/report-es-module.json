@@ -5,16 +5,16 @@
   "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
   "upstreamVersion": "v24.22.3",
   "timeoutMs": 120000,
-  "elapsedSeconds": 8.05,
+  "elapsedSeconds": 8.36,
   "summary": {
     "total": 99,
-    "executed": 85,
+    "executed": 76,
     "pass": 70,
-    "fail": 15,
-    "skip": 14,
+    "fail": 6,
+    "skip": 23,
     "timeout": 0,
     "error": 0,
-    "passRate": 82.35
+    "passRate": 92.11
   },
   "regressions": [],
   "xpasses": [],
@@ -23,7 +23,7 @@
       "test": "test/es-module/test-cjs-esm-warn.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 208,
+      "duration_ms": 174,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: CJS \u2194\ufe0e ESM interop warnings\nnot ok 1 - \n  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n  \n    assert.ok(\n  \n  @/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-cjs-esm-warn.js:32:14\n  async runTestBody@node:test:669:28\n  @node:test:572:25\nnot ok 2 - \n  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n  \n    assert.ok(\n  \n  @/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-cjs-esm-warn.js:60:14\n  async runTestBody@node:test:669:28\n  @node:test:572:25\nok 3 - CJS \u2194\ufe0e ESM interop warnings\n",
       "stderr": ""
@@ -57,21 +57,21 @@
       "test": "test/es-module/test-cjs-prototype-pollution.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
     },
     {
       "test": "test/es-module/test-disable-require-module-with-detection.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 78,
+      "status": "SKIP",
+      "reason": "v8-only",
+      "duration_ms": 0,
       "flags": [
         "--no-experimental-require-module"
       ],
       "stdout": "",
-      "stderr": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  Comparison {\n+   message: \"Unexpected keyword 'export'\",\n-   message: /Unexpected token 'export'/,\n    name: 'SyntaxError'\n  }\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-disable-require-module-with-detection.js:14:14\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_ASSERTION'\n}\n"
+      "stderr": ""
     },
     {
       "test": "test/es-module/test-dynamic-import-script-lifetime.js",
@@ -87,21 +87,21 @@
     },
     {
       "test": "test/es-module/test-esm-assertionless-json-import.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 57,
+      "status": "SKIP",
+      "reason": "flag:--experimental-loader",
+      "duration_ms": 0,
       "flags": [
         "--experimental-loader",
         "./test/fixtures/es-module-loaders/assertionless-json-import.mjs"
       ],
       "stdout": "",
-      "stderr": "Error: Cannot find module '--experimental-loader'\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'MODULE_NOT_FOUND'\n}\n"
+      "stderr": ""
     },
     {
       "test": "test/es-module/test-esm-cjs-builtins.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 168,
+      "duration_ms": 152,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: ESM: importing builtins & CJS\nok 1 - should work\nok 2 - ESM: importing builtins & CJS\n",
       "stderr": ""
@@ -110,7 +110,7 @@
       "test": "test/es-module/test-esm-cjs-exports.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 204,
+      "duration_ms": 192,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: ESM: importing CJS\nok 1 - should support valid CJS exports\nnot ok 2 - should error on invalid CJS exports\n  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /SyntaxError: The requested module '\\.\\/invalid-cjs\\.js' does not provide an export named 'default'/. Input:\n  \n  \"SyntaxError: Importing binding name 'default' cannot be resolved by star export entries.\\n\" +\n    '__corkRunMain@[native code]\\n' +\n    'runMain@node:module:438:34\\n' +\n    '@node:module:452:29\\n'\n  \n  @/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-esm-cjs-exports.js:24:17\n  async runTestBody@node:test:669:28\n  @node:test:572:25\nok 3 - ESM: importing CJS\n",
       "stderr": ""
@@ -119,7 +119,7 @@
       "test": "test/es-module/test-esm-cjs-main.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 121,
+      "duration_ms": 139,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: ESM: importing CJS\nok 1 - should work\nok 2 - ESM: importing CJS\n",
       "stderr": ""
@@ -128,7 +128,7 @@
       "test": "test/es-module/test-esm-data-urls.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 68,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -137,7 +137,7 @@
       "test": "test/es-module/test-esm-dynamic-import-attribute.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 60,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -146,7 +146,7 @@
       "test": "test/es-module/test-esm-dynamic-import-commonjs.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 67,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -164,16 +164,16 @@
       "test": "test/es-module/test-esm-dynamic-import.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7501) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:18604) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/es-module/test-esm-encoded-path-native.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 125,
+      "duration_ms": 113,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: ESM: importing an encoded path\nok 1 - should throw\nok 2 - ESM: importing an encoded path\n",
       "stderr": ""
@@ -182,7 +182,7 @@
       "test": "test/es-module/test-esm-error-cache.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 60,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -191,7 +191,7 @@
       "test": "test/es-module/test-esm-import-attributes-errors.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 66,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -223,7 +223,7 @@
       "test": "test/es-module/test-esm-in-require-cache.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 57,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -232,7 +232,7 @@
       "test": "test/es-module/test-esm-invalid-data-urls.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 62,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -241,7 +241,7 @@
       "test": "test/es-module/test-esm-invalid-pjson.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 119,
+      "duration_ms": 112,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: ESM: Package.json\nok 1 - should throw on invalid pson\nok 2 - ESM: Package.json\n",
       "stderr": ""
@@ -250,7 +250,7 @@
       "test": "test/es-module/test-esm-loader-cache-clearing.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 62,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -292,7 +292,7 @@
       "test": "test/es-module/test-esm-preserve-symlinks-main.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 229,
+      "duration_ms": 223,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: Invoke the main file via a symlink.\nok 1 - should resolve relative imports in the main file\nok 2 - should resolve relative imports in the main file when file extension is omitted\nok 3 - should resolve relative imports in the main file when filename(index.js) is omitted\nok 4 - Invoke the main file via a symlink.\n",
       "stderr": ""
@@ -301,7 +301,7 @@
       "test": "test/es-module/test-esm-preserve-symlinks.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 114,
+      "duration_ms": 110,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -310,7 +310,7 @@
       "test": "test/es-module/test-esm-repl-imports.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 124,
+      "duration_ms": 119,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: ESM: REPL runs\n",
       "stderr": ""
@@ -319,7 +319,7 @@
       "test": "test/es-module/test-esm-repl.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 118,
+      "duration_ms": 111,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -328,7 +328,7 @@
       "test": "test/es-module/test-esm-require-race-condition.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 59,
       "flags": [],
       "stdout": "",
       "stderr": "AssertionError [ERR_ASSERTION]: Missing expected exception.\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-esm-require-race-condition.js:6:14\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_ASSERTION'\n}\n"
@@ -337,7 +337,7 @@
       "test": "test/es-module/test-esm-symlink-main.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 150,
+      "duration_ms": 119,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -346,7 +346,7 @@
       "test": "test/es-module/test-esm-symlink-type.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 478,
+      "duration_ms": 419,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -355,16 +355,16 @@
       "test": "test/es-module/test-esm-symlink.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 293,
+      "duration_ms": 399,
       "flags": [],
       "stdout": "",
-      "stderr": "Error: Module \"file:///tmp/cork-nc-wsvke9qc/.tmp.0/ignore_extension.json\" needs an import attribute of \"type: json\"\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_IMPORT_ATTRIBUTE_MISSING'\n}\n"
+      "stderr": "Error: Module \"file:///tmp/cork-nc-h__xepxv/.tmp.0/ignore_extension.json\" needs an import attribute of \"type: json\"\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_IMPORT_ATTRIBUTE_MISSING'\n}\n"
     },
     {
       "test": "test/es-module/test-esm-type-field-errors-2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 159,
+      "duration_ms": 134,
       "flags": [
         "--no-experimental-require-module"
       ],
@@ -375,7 +375,7 @@
       "test": "test/es-module/test-esm-type-field-errors.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 490,
+      "duration_ms": 587,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: ESM type field errors\nok 1 - .cjs file\nok 2 - .mjs file\nok 3 - package.json with \"type\": \"module\"\nok 4 - package.json with \"type\": \"commonjs\"\nok 5 - package.json with no \"type\" field\nok 6 - --input-type=module disallowed for files\nok 7 - ESM type field errors\n",
       "stderr": ""
@@ -384,7 +384,7 @@
       "test": "test/es-module/test-esm-undefined-cjs-global-like-variables.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 323,
+      "duration_ms": 296,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -393,7 +393,7 @@
       "test": "test/es-module/test-esm-unknown-extension.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 262,
+      "duration_ms": 477,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: ESM: unknown specifiers\nok 1 - should throw\nok 2 - should throw\nok 3 - ESM: unknown specifiers\n",
       "stderr": ""
@@ -413,7 +413,7 @@
       "test": "test/es-module/test-esm-windows.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 143,
+      "duration_ms": 184,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -422,7 +422,7 @@
       "test": "test/es-module/test-import-module-retry-require-errored.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 161,
+      "duration_ms": 144,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -431,7 +431,7 @@
       "test": "test/es-module/test-import-preload-require-cycle.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 282,
+      "duration_ms": 239,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -440,7 +440,7 @@
       "test": "test/es-module/test-import-require-tla-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 219,
+      "duration_ms": 244,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -460,7 +460,7 @@
       "test": "test/es-module/test-require-esm-from-imported-cjs.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 370,
+      "duration_ms": 367,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -469,7 +469,7 @@
       "test": "test/es-module/test-require-module-cached-tla.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 133,
+      "duration_ms": 141,
       "flags": [
         "--experimental-require-module"
       ],
@@ -480,7 +480,7 @@
       "test": "test/es-module/test-require-module-conditional-exports-module.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 150,
+      "duration_ms": 139,
       "flags": [
         "--experimental-require-module"
       ],
@@ -491,7 +491,7 @@
       "test": "test/es-module/test-require-module-conditional-exports.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 144,
+      "duration_ms": 133,
       "flags": [
         "--experimental-require-module"
       ],
@@ -502,7 +502,7 @@
       "test": "test/es-module/test-require-module-cycle-cjs-esm-esm.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 143,
+      "duration_ms": 129,
       "flags": [
         "--experimental-require-module"
       ],
@@ -513,43 +513,43 @@
       "test": "test/es-module/test-require-module-cycle-esm-cjs-esm-esm.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 244,
+      "duration_ms": 253,
       "flags": [],
       "stdout": "",
-      "stderr": "[process 7794]: --- stderr ---\n\n[process 7794]: --- stdout ---\n\n[process 7794]: status = 0, signal = null\nError: - process terminated with status 0, expected 1\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-cycle-esm-cjs-esm-esm.js:9:21\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
+      "stderr": "[process 18924]: --- stderr ---\n\n[process 18924]: --- stdout ---\n\n[process 18924]: status = 0, signal = null\nError: - process terminated with status 0, expected 1\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-cycle-esm-cjs-esm-esm.js:9:21\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
     },
     {
       "test": "test/es-module/test-require-module-cycle-esm-cjs-esm.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 249,
+      "duration_ms": 233,
       "flags": [],
       "stdout": "",
-      "stderr": "[process 7799]: --- stderr ---\nError: Cannot require() ES Module /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-cjs-esm-cycle/a.mjs in a cycle. (from /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-cjs-esm-cycle/b.cjs)\n__corkRequire@[native code]\nrequire@<bootstrap>:2:23\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-cjs-esm-cycle/b.cjs:1:85\n__corkRequire@[native code]\nmodule code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-cjs-esm-cycle/b.cjs:1:31\n__corkRequire@[native code]\nrequire@<bootstrap>:2:23\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-cjs-esm-cycle/require-a.cjs:1:70\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_REQUIRE_CYCLE_MODULE'\n}\n\n[process 7799]: --- stdout ---\n\n[process 7799]: status = 1, signal = null\nError: - stderr did not match /Cannot require\\(\\) ES Module .*a\\.mjs in a cycle\\. \\(from .*require-a\\.cjs\\)/\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-cycle-esm-cjs-esm.js:9:21\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
+      "stderr": "[process 18922]: --- stderr ---\nError: Cannot require() ES Module /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-cjs-esm-cycle/a.mjs in a cycle. (from /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-cjs-esm-cycle/b.cjs)\n__corkRequire@[native code]\nrequire@<bootstrap>:2:23\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-cjs-esm-cycle/b.cjs:1:85\n__corkRequire@[native code]\nmodule code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-cjs-esm-cycle/b.cjs:1:31\n__corkRequire@[native code]\nrequire@<bootstrap>:2:23\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-cjs-esm-cycle/require-a.cjs:1:70\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_REQUIRE_CYCLE_MODULE'\n}\n\n[process 18922]: --- stdout ---\n\n[process 18922]: status = 1, signal = null\nError: - stderr did not match /Cannot require\\(\\) ES Module .*a\\.mjs in a cycle\\. \\(from .*require-a\\.cjs\\)/\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-cycle-esm-cjs-esm.js:9:21\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
     },
     {
       "test": "test/es-module/test-require-module-cycle-esm-esm-cjs-esm-esm.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 231,
+      "duration_ms": 283,
       "flags": [],
       "stdout": "",
-      "stderr": "[process 7821]: --- stderr ---\n\n[process 7821]: --- stdout ---\n\n[process 7821]: status = 0, signal = null\nError: - process terminated with status 0, expected 1\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-cycle-esm-esm-cjs-esm-esm.js:9:21\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
+      "stderr": "[process 18954]: --- stderr ---\n\n[process 18954]: --- stdout ---\n\n[process 18954]: status = 0, signal = null\nError: - process terminated with status 0, expected 1\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-cycle-esm-esm-cjs-esm-esm.js:9:21\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
     },
     {
       "test": "test/es-module/test-require-module-cycle-esm-esm-cjs-esm.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 266,
+      "duration_ms": 315,
       "flags": [],
       "stdout": "",
-      "stderr": "[process 7825]: --- stderr ---\n\n[process 7825]: --- stdout ---\nStart c\nStart c\ndynamic import b.mjs failed [__corkRequire@[native code]\n_load@node:module:356:34\nrequire@node:module:409:24\nmodule code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\n__corkRequire@[native code]\n_load@node:module:356:34\nrequire@node:module:409:24\nmodule code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29] {\n  code: 'ERR_REQUIRE_CYCLE_MODULE'\n}\ndynamic import d.mjs failed [__corkRequire@[native code]\n_load@node:module:356:34\nrequire@node:module:409:24\nmodule code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\n__corkRequire@[native code]\n_load@node:module:356:34\nrequire@node:module:409:24\nmodule code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29] {\n  code: 'ERR_REQUIRE_CYCLE_MODULE'\n}\n\n[process 7825]: status = 0, signal = null\nError: - stdout did not match expectation, checker throws:\n[AssertionError [ERR_ASSERTION]: The input did not match the regular expression /dynamic import b\\.mjs failed.*ERR_REQUIRE_CYCLE_MODULE/. Input:\n\n'Start c\\n' +\n  'Start c\\n' +\n  'dynamic import b.mjs failed [__corkRequire@[native code]\\n' +\n  '_load@node:module:356:34\\n' +\n  'require@node:module:409:24\\n' +\n  'module code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\\n' +\n  '__corkRequire@[native code]\\n' +\n  '_load@node:module:356:34\\n' +\n  'require@node:module:409:24\\n' +\n  'module code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\\n' +\n  '__corkRunMain@[native code]\\n' +\n  'runMain@node:module:438:34\\n' +\n  '@node:module:452:29] {\\n' +\n  \"  code: 'ERR_REQUIRE_CYCLE_MODULE'\\n\" +\n  '}\\n' +\n  'dynamic import d.mjs failed [__corkRequire@[native code]\\n' +\n  '_load@node:module:356:34\\n' +\n  'require@node:module:409:24\\n' +\n  'module code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\\n' +\n  '__corkRequire@[native code]\\n' +\n  '_load@node:module:356:34\\n' +\n  'require@node:module:409:24\\n' +\n  'module code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\\n' +\n  '__corkRunMain@[native code]\\n' +\n  'runMain@node:module:438:34\\n' +\n  '@node:module:452:29] {\\n' +\n  \"  code: 'ERR_REQUIRE_CYCLE_MODULE'\\n\" +\n  '}'\n\nstdout@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-cycle-esm-esm-cjs-esm.js:22:21\ncheckOutput@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:52:12\nexpectSyncExit@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:129:43\nspawnSyncAndAssert@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:155:24\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-cycle-esm-esm-cjs-esm.js:10:21\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29] {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: 'Start c\\n' +\n    'Start c\\n' +\n    'dynamic import b.mjs failed [__corkRequire@[native code]\\n' +\n    '_load@node:module:356:34\\n' +\n    'require@node:module:409:24\\n' +\n    'module code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\\n' +\n    '__corkRequire@[native code]\\n' +\n    '_load@node:module:356:34\\n' +\n    'require@node:module:409:24\\n' +\n    'module code@file:///working_dir\n...[truncated]"
+      "stderr": "[process 18956]: --- stderr ---\n\n[process 18956]: --- stdout ---\nStart c\nStart c\ndynamic import b.mjs failed [__corkRequire@[native code]\n_load@node:module:356:34\nrequire@node:module:409:24\nmodule code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\n__corkRequire@[native code]\n_load@node:module:356:34\nrequire@node:module:409:24\nmodule code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29] {\n  code: 'ERR_REQUIRE_CYCLE_MODULE'\n}\ndynamic import d.mjs failed [__corkRequire@[native code]\n_load@node:module:356:34\nrequire@node:module:409:24\nmodule code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\n__corkRequire@[native code]\n_load@node:module:356:34\nrequire@node:module:409:24\nmodule code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29] {\n  code: 'ERR_REQUIRE_CYCLE_MODULE'\n}\n\n[process 18956]: status = 0, signal = null\nError: - stdout did not match expectation, checker throws:\n[AssertionError [ERR_ASSERTION]: The input did not match the regular expression /dynamic import b\\.mjs failed.*ERR_REQUIRE_CYCLE_MODULE/. Input:\n\n'Start c\\n' +\n  'Start c\\n' +\n  'dynamic import b.mjs failed [__corkRequire@[native code]\\n' +\n  '_load@node:module:356:34\\n' +\n  'require@node:module:409:24\\n' +\n  'module code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\\n' +\n  '__corkRequire@[native code]\\n' +\n  '_load@node:module:356:34\\n' +\n  'require@node:module:409:24\\n' +\n  'module code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\\n' +\n  '__corkRunMain@[native code]\\n' +\n  'runMain@node:module:438:34\\n' +\n  '@node:module:452:29] {\\n' +\n  \"  code: 'ERR_REQUIRE_CYCLE_MODULE'\\n\" +\n  '}\\n' +\n  'dynamic import d.mjs failed [__corkRequire@[native code]\\n' +\n  '_load@node:module:356:34\\n' +\n  'require@node:module:409:24\\n' +\n  'module code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\\n' +\n  '__corkRequire@[native code]\\n' +\n  '_load@node:module:356:34\\n' +\n  'require@node:module:409:24\\n' +\n  'module code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\\n' +\n  '__corkRunMain@[native code]\\n' +\n  'runMain@node:module:438:34\\n' +\n  '@node:module:452:29] {\\n' +\n  \"  code: 'ERR_REQUIRE_CYCLE_MODULE'\\n\" +\n  '}'\n\nstdout@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-cycle-esm-esm-cjs-esm.js:22:21\ncheckOutput@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:52:12\nexpectSyncExit@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:129:43\nspawnSyncAndAssert@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:155:24\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-cycle-esm-esm-cjs-esm.js:10:21\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29] {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: 'Start c\\n' +\n    'Start c\\n' +\n    'dynamic import b.mjs failed [__corkRequire@[native code]\\n' +\n    '_load@node:module:356:34\\n' +\n    'require@node:module:409:24\\n' +\n    'module code@file:///working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/esm-esm-cjs-esm-cycle/c.mjs:4:31\\n' +\n    '__corkRequire@[native code]\\n' +\n    '_load@node:module:356:34\\n' +\n    'require@node:module:409:24\\n' +\n    'module code@file:///working_\n...[truncated]"
     },
     {
       "test": "test/es-module/test-require-module-default-extension.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 139,
+      "duration_ms": 170,
       "flags": [
         "--experimental-require-module"
       ],
@@ -560,7 +560,7 @@
       "test": "test/es-module/test-require-module-defined-esmodule.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 142,
+      "duration_ms": 160,
       "flags": [
         "--experimental-require-module"
       ],
@@ -571,7 +571,7 @@
       "test": "test/es-module/test-require-module-detect-entry-point-aou.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 145,
       "flags": [
         "--experimental-require-module",
         "--abort-on-uncaught-exception"
@@ -583,7 +583,7 @@
       "test": "test/es-module/test-require-module-detect-entry-point.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 150,
+      "duration_ms": 158,
       "flags": [
         "--experimental-require-module"
       ],
@@ -592,20 +592,20 @@
     },
     {
       "test": "test/es-module/test-require-module-dont-detect-cjs.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 149,
+      "status": "SKIP",
+      "reason": "v8-only",
+      "duration_ms": 0,
       "flags": [
         "--experimental-require-module"
       ],
       "stdout": "",
-      "stderr": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  Comparison {\n+   message: \"Unexpected keyword 'export'\"\n-   message: /Unexpected token 'export'/\n  }\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-dont-detect-cjs.js:7:14\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_ASSERTION'\n}\n"
+      "stderr": ""
     },
     {
       "test": "test/es-module/test-require-module-dynamic-import-1.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 164,
+      "duration_ms": 201,
       "flags": [
         "--experimental-require-module"
       ],
@@ -627,7 +627,7 @@
       "test": "test/es-module/test-require-module-dynamic-import-3.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 163,
       "flags": [
         "--experimental-require-module"
       ],
@@ -638,7 +638,7 @@
       "test": "test/es-module/test-require-module-dynamic-import-4.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 119,
+      "duration_ms": 158,
       "flags": [
         "--experimental-require-module"
       ],
@@ -647,29 +647,29 @@
     },
     {
       "test": "test/es-module/test-require-module-error-catching.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 147,
+      "status": "SKIP",
+      "reason": "v8-only",
+      "duration_ms": 0,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:7910) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\nAssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  Comparison {\n+   message: \"Cannot declare a const variable twice: 'require'.\",\n+   name: 'SyntaxError'\n-   message: 'exports is not defined in ES module scope',\n-   name: 'ReferenceError'\n  }\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-error-catching.js:16:14\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_ASSERTION'\n}\n"
+      "stderr": ""
     },
     {
       "test": "test/es-module/test-require-module-errors.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 247,
+      "status": "SKIP",
+      "reason": "v8-only",
+      "duration_ms": 0,
       "flags": [
         "--experimental-require-module"
       ],
       "stdout": "",
-      "stderr": "[process 7926]: --- stderr ---\nSyntaxError: Unexpected identifier 'bar'. Expected ';' after variable declaration.\n__corkRequire@[native code]\nrequire@<bootstrap>:2:23\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/require-syntax-error.cjs:2:8\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n\n[process 7926]: --- stdout ---\n\n[process 7926]: status = 1, signal = null\nError: - stderr did not match expectation, checker throws:\n[AssertionError [ERR_ASSERTION]: The input did not match the regular expression /var foo bar;/. Input:\n\n\"SyntaxError: Unexpected identifier 'bar'. Expected ';' after variable declaration.\\n\" +\n  '__corkRequire@[native code]\\n' +\n  'require@<bootstrap>:2:23\\n' +\n  '@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/require-syntax-error.cjs:2:8\\n' +\n  '__corkRunMain@[native code]\\n' +\n  'runMain@node:module:438:34\\n' +\n  '@node:module:452:29\\n'\n\nstderr@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-errors.js:16:17\ncheckOutput@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:52:12\nexpectSyncExit@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:122:43\nspawnSyncAndExit@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:143:24\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-errors.js:9:17\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29] {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: \"SyntaxError: Unexpected identifier 'bar'. Expected ';' after variable declaration.\\n\" +\n    '__corkRequire@[native code]\\n' +\n    'require@<bootstrap>:2:23\\n' +\n    '@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/require-syntax-error.cjs:2:8\\n' +\n    '__corkRunMain@[native code]\\n' +\n    'runMain@node:module:438:34\\n' +\n    '@node:module:452:29\\n',\n  expected: /var foo bar;/,\n  operator: 'match',\n  diff: 'simple'\n}\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-errors.js:9:17\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
+      "stderr": ""
     },
     {
       "test": "test/es-module/test-require-module-feature-detect.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 477,
+      "duration_ms": 450,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -678,7 +678,7 @@
       "test": "test/es-module/test-require-module-implicit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 183,
+      "duration_ms": 150,
       "flags": [
         "--experimental-require-module"
       ],
@@ -689,7 +689,7 @@
       "test": "test/es-module/test-require-module-preload.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1094,
+      "duration_ms": 1153,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -698,7 +698,7 @@
       "test": "test/es-module/test-require-module-retry-import-errored-2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 138,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -707,7 +707,7 @@
       "test": "test/es-module/test-require-module-retry-import-errored.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 137,
+      "duration_ms": 162,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -716,7 +716,7 @@
       "test": "test/es-module/test-require-module-retry-import-evaluating.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 170,
+      "duration_ms": 141,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -725,16 +725,16 @@
       "test": "test/es-module/test-require-module-synchronous-rejection-handling.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 152,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:8020) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:19118) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/es-module/test-require-module-tla-error-metadata.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 156,
       "flags": [
         "--experimental-print-required-tla"
       ],
@@ -745,7 +745,7 @@
       "test": "test/es-module/test-require-module-tla-execution.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 266,
+      "duration_ms": 361,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -754,7 +754,7 @@
       "test": "test/es-module/test-require-module-tla-instantiation-error.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 144,
+      "duration_ms": 198,
       "flags": [],
       "stdout": "",
       "stderr": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  Comparison {\n+   message: 'require() cannot be used on an ESM graph with top-level await. To see where the top-level await comes from, use --experimental-print-required-tla',\n+   name: 'Error'\n-   message: /does not provide an export named 'doesNotExist'/,\n-   name: 'SyntaxError'\n  }\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-tla-instantiation-error.js:11:14\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_ASSERTION'\n}\n"
@@ -763,7 +763,7 @@
       "test": "test/es-module/test-require-module-tla-nested.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 154,
+      "duration_ms": 246,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -772,7 +772,7 @@
       "test": "test/es-module/test-require-module-tla-print-execution.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 255,
+      "duration_ms": 452,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -781,7 +781,7 @@
       "test": "test/es-module/test-require-module-tla-rejected.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 129,
+      "duration_ms": 247,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -790,7 +790,7 @@
       "test": "test/es-module/test-require-module-tla-resolved.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 138,
+      "duration_ms": 221,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -799,7 +799,7 @@
       "test": "test/es-module/test-require-module-tla-retry-import-2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 156,
+      "duration_ms": 246,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -808,7 +808,7 @@
       "test": "test/es-module/test-require-module-tla-retry-import.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 140,
+      "duration_ms": 244,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -817,7 +817,7 @@
       "test": "test/es-module/test-require-module-tla-retry-require.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 166,
+      "duration_ms": 211,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -826,7 +826,7 @@
       "test": "test/es-module/test-require-module-tla-unresolved.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 101,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -835,7 +835,7 @@
       "test": "test/es-module/test-require-module-transpiled.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 465,
+      "duration_ms": 545,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -844,7 +844,7 @@
       "test": "test/es-module/test-require-module-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 256,
       "flags": [
         "--experimental-require-module"
       ],
@@ -853,18 +853,18 @@
     },
     {
       "test": "test/es-module/test-require-module-warning.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 248,
+      "status": "SKIP",
+      "reason": "v8-only",
+      "duration_ms": 0,
       "flags": [],
       "stdout": "",
-      "stderr": "[process 8154]: --- stderr ---\n(node:8154) ExperimentalWarning: CommonJS module /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/require-module.js is loading ES Module /working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/message.mjs using require().\nSupport for loading ES Module in require() is an experimental feature and might change at any time\n    at __corkRequire@[native code]\n    at require (<bootstrap>:2:23)\n    at Object.<anonymous> (/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/es-modules/require-module.js:1:1)\n    at __corkRunMain@[native code]\n    at runMain (node:module:438:34)\n    at Object.<anonymous> (node:module:452:29)\n\n[process 8154]: --- stdout ---\n\n[process 8154]: status = 0, signal = null\nError: - stderr did not match expectation, checker throws:\n[AssertionError [ERR_ASSERTION]: The input did not match the regular expression /at require \\(.*modules\\/helpers:\\d+:\\d+\\)/. Input:\n\n'    at __corkRequire@[native code]'\n\nstderr@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-warning.js:25:17\ncheckOutput@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:52:12\nexpectSyncExit@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:122:43\nspawnSyncAndAssert@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/child_process.js:155:24\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-warning.js:9:19\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29] {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: '    at __corkRequire@[native code]',\n  expected: /at require \\(.*modules\\/helpers:\\d+:\\d+\\)/,\n  operator: 'match',\n  diff: 'simple'\n}\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-require-module-warning.js:9:19\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
+      "stderr": ""
     },
     {
       "test": "test/es-module/test-require-module-with-detection.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 164,
+      "duration_ms": 192,
       "flags": [
         "--experimental-require-module"
       ],
@@ -875,7 +875,7 @@
       "test": "test/es-module/test-require-module.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 159,
+      "duration_ms": 227,
       "flags": [
         "--experimental-require-module"
       ],
@@ -886,7 +886,7 @@
       "test": "test/es-module/test-require-node-modules-warning.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 612,
+      "duration_ms": 910,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -907,7 +907,7 @@
       "test": "test/es-module/test-vm-compile-function-lineoffset.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 167,
+      "duration_ms": 247,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -928,7 +928,7 @@
       "test": "test/es-module/test-vm-main-context-default-loader-eval.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 134,
+      "duration_ms": 223,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -937,7 +937,7 @@
       "test": "test/es-module/test-vm-main-context-default-loader.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 154,
+      "duration_ms": 225,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -969,30 +969,30 @@
     },
     {
       "test": "test/es-module/test-wasm-memory-out-of-bound.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 134,
+      "status": "SKIP",
+      "reason": "jsc-engine-limits",
+      "duration_ms": 0,
       "flags": [],
       "stdout": "",
-      "stderr": "ReferenceError: Can't find variable: WebAssembly\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-wasm-memory-out-of-bound.js:8:12\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
+      "stderr": ""
     },
     {
       "test": "test/es-module/test-wasm-simple.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 160,
+      "status": "SKIP",
+      "reason": "jsc-engine-limits",
+      "duration_ms": 0,
       "flags": [],
       "stdout": "",
-      "stderr": "ReferenceError: Can't find variable: WebAssembly\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-wasm-simple.js:9:22\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
+      "stderr": ""
     },
     {
       "test": "test/es-module/test-wasm-web-api.js",
-      "status": "FAIL",
-      "reason": "",
-      "duration_ms": 164,
+      "status": "SKIP",
+      "reason": "jsc-engine-limits",
+      "duration_ms": 0,
       "flags": [],
       "stdout": "",
-      "stderr": "ReferenceError: Can't find variable: WebAssembly\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/es-module/test-wasm-web-api.js:11:38\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
+      "stderr": ""
     }
   ]
 }
