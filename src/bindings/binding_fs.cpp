@@ -1907,9 +1907,12 @@ struct WatchSlot {
   std::vector<JSC::Strong<JSC::Unknown>> listeners;
   uv_stat_t prev{};
   bool has_prev = false;
+  bool prev_existed = false;
+  bool reported_initial_enoent = false;
   struct Pending {
     uv_stat_t stat{};
     bool has_prev = false;
+    bool existed = false;
     uv_stat_t prev{};
     std::string event;   // "rename"/"change" for fs.watch; empty for stat-poll
     std::string fname;   // event filename ("" for stat-poll)
@@ -1944,18 +1947,40 @@ void UvWatchTick(uv_timer_t* handle) {
   if (rc == 0) {
     p.stat = req.statbuf;
     p.has_prev = slot->has_prev;
+    p.existed = true;
     p.prev = slot->prev;
     // Node compares mtimeMs/size; a file that did not exist before counts
     // as a change (prev is all-zero).
-    changed = !slot->has_prev ||
+    changed = !slot->has_prev || !slot->prev_existed ||
               p.stat.st_mtim.tv_sec != slot->prev.st_mtim.tv_sec ||
               p.stat.st_mtim.tv_nsec != slot->prev.st_mtim.tv_nsec ||
-              p.stat.st_size != slot->prev.st_size;
-  } else if (slot->has_prev) {
+              p.stat.st_size != slot->prev.st_size ||
+              p.stat.st_ino != slot->prev.st_ino;
+    if (changed) {
+      slot->prev = p.stat;
+      slot->has_prev = true;
+      slot->prev_existed = true;
+    }
+  } else if (slot->prev_existed) {
     // File disappeared: Node reports an all-zero curr stat.
     p.stat = uv_stat_t{};
     p.has_prev = true;
+    p.existed = false;
     p.prev = slot->prev;
+    slot->prev = uv_stat_t{};
+    slot->has_prev = true;
+    slot->prev_existed = false;
+    changed = true;
+  } else if (!slot->reported_initial_enoent) {
+    // Initial poll of a non-existent file: Node invokes listener once with
+    // all-zero curr and prev stats.
+    slot->reported_initial_enoent = true;
+    p.stat = uv_stat_t{};
+    p.has_prev = false;
+    p.existed = false;
+    slot->prev = uv_stat_t{};
+    slot->has_prev = true;
+    slot->prev_existed = false;
     changed = true;
   }
   uv_fs_req_cleanup(&req);
@@ -1987,7 +2012,8 @@ EncodedJSValue js_watchFile(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (options.isObject()) {
     JSObject* o = dynamicDowncast<JSC::JSObject>(options);
     interval = PropInt(global, o, "interval", 5007);
-    if (interval <= 0) interval = 5007;
+    if (interval < 0) interval = 5007;
+    else if (interval == 0) interval = 1;
     JSValue pv = GetProperty(global, o, "persistent");
     if (pv.isBoolean()) persistent = pv.asBoolean();
   }
@@ -2007,6 +2033,7 @@ EncodedJSValue js_watchFile(JSGlobalObject* global, JSC::CallFrame* frame) {
     uv_fs_t init_req;
     if (uv_fs_stat(event_loop(), &init_req, filename.c_str(), nullptr) == 0) {
       slot->has_prev = true;
+      slot->prev_existed = true;
       slot->prev = init_req.statbuf;
     }
     uv_fs_req_cleanup(&init_req);
