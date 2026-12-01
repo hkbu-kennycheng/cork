@@ -5,16 +5,16 @@
   "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
   "upstreamVersion": "v24.22.3",
   "timeoutMs": 120000,
-  "elapsedSeconds": 152.09,
+  "elapsedSeconds": 155.72,
   "summary": {
     "total": 606,
     "executed": 562,
-    "pass": 541,
-    "fail": 19,
+    "pass": 542,
+    "fail": 18,
     "skip": 44,
     "timeout": 2,
     "error": 0,
-    "passRate": 96.26
+    "passRate": 96.44
   },
   "regressions": [
     {
@@ -7000,6 +7000,11 @@
       "now": "PASS"
     },
     {
+      "test": "test/parallel/test-stream-readable-compose.js",
+      "was": "FAIL",
+      "now": "PASS"
+    },
+    {
       "test": "test/parallel/test-stream-readable-constructor-set-methods.js",
       "was": "FAIL",
       "now": "PASS"
@@ -7456,7 +7461,7 @@
       "test": "test/parallel/test-fs-append-file-flush.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 190,
+      "duration_ms": 233,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - validation\nok 2 - performs flush\nok 3 - does not perform flush\nok 4 - synchronous version\nok 5 - validation\nok 6 - performs flush\nok 7 - does not perform flush\nok 8 - callback version\nok 9 - validation\nok 10 - success path\nok 11 - promise based version\n",
       "stderr": ""
@@ -7465,7 +7470,7 @@
       "test": "test/parallel/test-fs-append-file-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 195,
+      "duration_ms": 180,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7474,7 +7479,7 @@
       "test": "test/parallel/test-fs-append-file.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 174,
+      "duration_ms": 227,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7483,7 +7488,7 @@
       "test": "test/parallel/test-fs-assert-encoding-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 177,
+      "duration_ms": 170,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7492,7 +7497,7 @@
       "test": "test/parallel/test-fs-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 223,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7501,7 +7506,7 @@
       "test": "test/parallel/test-fs-buffertype-writesync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 171,
+      "duration_ms": 229,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7510,7 +7515,7 @@
       "test": "test/parallel/test-fs-chmod-mask.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 165,
+      "duration_ms": 250,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7519,7 +7524,7 @@
       "test": "test/parallel/test-fs-chmod.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 181,
+      "duration_ms": 98,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7528,7 +7533,7 @@
       "test": "test/parallel/test-fs-chown-negative-one.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 157,
+      "duration_ms": 175,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7537,7 +7542,7 @@
       "test": "test/parallel/test-fs-chown-type-check.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 138,
+      "duration_ms": 171,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7546,7 +7551,7 @@
       "test": "test/parallel/test-fs-close-errors.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 159,
+      "duration_ms": 193,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7555,7 +7560,7 @@
       "test": "test/parallel/test-fs-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 157,
+      "duration_ms": 186,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7564,16 +7569,16 @@
       "test": "test/parallel/test-fs-constants.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 154,
+      "duration_ms": 165,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:13610) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23302) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-copyfile-respect-permissions.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 178,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7593,7 +7598,7 @@
       "test": "test/parallel/test-fs-cp-sync-dereference.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 150,
+      "duration_ms": 194,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7602,7 +7607,7 @@
       "test": "test/parallel/test-fs-empty-readStream.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 202,
+      "duration_ms": 259,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7622,16 +7627,16 @@
       "test": "test/parallel/test-fs-exists.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 207,
+      "duration_ms": 188,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:13626) [DEP0187] DeprecationWarning: Passing invalid argument types to fs.existsSync is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23312) [DEP0187] DeprecationWarning: Passing invalid argument types to fs.existsSync is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-existssync-false.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 196,
+      "duration_ms": 151,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7652,7 +7657,7 @@
       "test": "test/parallel/test-fs-fchmod.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 126,
+      "duration_ms": 190,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7661,7 +7666,7 @@
       "test": "test/parallel/test-fs-fchown-negative-one.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 150,
+      "duration_ms": 220,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7670,7 +7675,7 @@
       "test": "test/parallel/test-fs-fchown.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 156,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7679,7 +7684,7 @@
       "test": "test/parallel/test-fs-filehandle-use-after-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 210,
+      "duration_ms": 192,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7701,7 +7706,7 @@
       "test": "test/parallel/test-fs-fmap.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 183,
+      "duration_ms": 185,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7710,7 +7715,7 @@
       "test": "test/parallel/test-fs-fsync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 159,
+      "duration_ms": 180,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7719,7 +7724,7 @@
       "test": "test/parallel/test-fs-internal-assertencoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 159,
+      "duration_ms": 183,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7728,7 +7733,7 @@
       "test": "test/parallel/test-fs-lchmod.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 173,
       "flags": [],
       "stdout": "1..0 # Skipped: lchmod is only available on macOS\n",
       "stderr": ""
@@ -7737,7 +7742,7 @@
       "test": "test/parallel/test-fs-lchown-negative-one.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 177,
+      "duration_ms": 176,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7746,7 +7751,7 @@
       "test": "test/parallel/test-fs-lchown.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 223,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7755,7 +7760,7 @@
       "test": "test/parallel/test-fs-link.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 190,
+      "duration_ms": 159,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7764,7 +7769,7 @@
       "test": "test/parallel/test-fs-long-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 126,
+      "duration_ms": 146,
       "flags": [],
       "stdout": "1..0 # Skipped: this test is Windows-specific.\n",
       "stderr": ""
@@ -7773,7 +7778,7 @@
       "test": "test/parallel/test-fs-make-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 126,
+      "duration_ms": 210,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7782,7 +7787,7 @@
       "test": "test/parallel/test-fs-makeStatsCallback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 190,
+      "duration_ms": 219,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7791,7 +7796,7 @@
       "test": "test/parallel/test-fs-mkdir-mode-mask.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 199,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7800,7 +7805,7 @@
       "test": "test/parallel/test-fs-mkdir-recursive-eaccess.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 136,
+      "duration_ms": 154,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7809,7 +7814,7 @@
       "test": "test/parallel/test-fs-mkdir-rmdir.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 212,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7818,7 +7823,7 @@
       "test": "test/parallel/test-fs-mkdir.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 249,
+      "duration_ms": 173,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7827,7 +7832,7 @@
       "test": "test/parallel/test-fs-mkdtemp-prefix-check.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 128,
+      "duration_ms": 139,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7836,31 +7841,13 @@
       "test": "test/parallel/test-fs-mkdtemp.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 219,
+      "duration_ms": 214,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:13716) Warning: mkdtemp() templates ending with X are not portable. For details see: https://nodejs.org/api/fs.html\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+      "stderr": "(node:23408) Warning: mkdtemp() templates ending with X are not portable. For details see: https://nodejs.org/api/fs.html\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-mkdtempDisposableSync.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 125,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-fs-negative-zero.js",
-      "status": "PASS",
-      "reason": "",
-      "duration_ms": 482,
-      "flags": [],
-      "stdout": "",
-      "stderr": ""
-    },
-    {
-      "test": "test/parallel/test-fs-non-number-arguments-throw.js",
       "status": "PASS",
       "reason": "",
       "duration_ms": 152,
@@ -7869,10 +7856,28 @@
       "stderr": ""
     },
     {
+      "test": "test/parallel/test-fs-negative-zero.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 580,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/parallel/test-fs-non-number-arguments-throw.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 222,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
       "test": "test/parallel/test-fs-null-bytes.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 271,
+      "duration_ms": 236,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7892,7 +7897,7 @@
       "test": "test/parallel/test-fs-open-mode-mask.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 204,
+      "duration_ms": 186,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7901,16 +7906,16 @@
       "test": "test/parallel/test-fs-open-no-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 197,
       "flags": [],
-      "stdout": "12/1/2026, 2:54:51 AM waiting for callback\n12/1/2026, 2:54:51 AM fs open() callback\n",
+      "stdout": "12/1/2026, 3:44:43 AM waiting for callback\n12/1/2026, 3:44:43 AM fs open() callback\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-fs-open-numeric-flags.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 206,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7919,7 +7924,7 @@
       "test": "test/parallel/test-fs-open.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 189,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7928,7 +7933,7 @@
       "test": "test/parallel/test-fs-opendir.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 226,
+      "duration_ms": 171,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7937,7 +7942,7 @@
       "test": "test/parallel/test-fs-operations-with-surrogate-pairs.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 201,
+      "duration_ms": 160,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: File operations with filenames containing surrogate pairs\nok 1 - should write, read, and delete a file with surrogate pairs in the filename\nok 2 - File operations with filenames containing surrogate pairs\n",
       "stderr": ""
@@ -7946,7 +7951,7 @@
       "test": "test/parallel/test-fs-options-immutable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 229,
+      "duration_ms": 247,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7955,7 +7960,7 @@
       "test": "test/parallel/test-fs-promises-appendfile.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 708,
+      "duration_ms": 1008,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7964,7 +7969,7 @@
       "test": "test/parallel/test-fs-promises-exists.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 161,
+      "duration_ms": 186,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7984,7 +7989,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-append-file.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 854,
+      "duration_ms": 1073,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7993,7 +7998,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-chmod.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 182,
+      "duration_ms": 193,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8013,7 +8018,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 157,
+      "duration_ms": 245,
       "flags": [
         "--expose-gc",
         "--no-warnings"
@@ -8025,7 +8030,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-dispose.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 155,
+      "duration_ms": 120,
       "flags": [],
       "stdout": "",
       "stderr": "SyntaxError: Unexpected identifier 'openHandle'\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -8045,7 +8050,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-pull.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 257,
+      "duration_ms": 290,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -8056,7 +8061,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-pullsync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1380,
+      "duration_ms": 1878,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -8067,7 +8072,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-read-worker.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 160,
+      "duration_ms": 208,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8076,7 +8081,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-read.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 278,
+      "duration_ms": 213,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8085,7 +8090,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-readFile.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 203,
+      "duration_ms": 288,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8094,7 +8099,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-stat.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 166,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8103,7 +8108,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-stream.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 172,
+      "duration_ms": 193,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8112,7 +8117,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 135,
+      "duration_ms": 200,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8121,7 +8126,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-truncate.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 168,
+      "duration_ms": 171,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8130,7 +8135,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 156,
+      "duration_ms": 167,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8139,7 +8144,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-writeFile.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 785,
+      "duration_ms": 841,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8148,7 +8153,7 @@
       "test": "test/parallel/test-fs-promises-file-handle-writer.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 113,
+      "duration_ms": 90,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -8159,7 +8164,7 @@
       "test": "test/parallel/test-fs-promises-mkdtempDisposable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 171,
+      "duration_ms": 146,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8179,7 +8184,7 @@
       "test": "test/parallel/test-fs-promises-readfile-empty.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 151,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8188,7 +8193,7 @@
       "test": "test/parallel/test-fs-promises-readfile-with-fd.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 162,
+      "duration_ms": 163,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8208,7 +8213,7 @@
       "test": "test/parallel/test-fs-promises-statfs-validate-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 159,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8217,7 +8222,7 @@
       "test": "test/parallel/test-fs-promises-watch-iterator.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 460,
+      "duration_ms": 481,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8226,7 +8231,7 @@
       "test": "test/parallel/test-fs-promises-watch.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 257,
+      "duration_ms": 253,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8235,7 +8240,7 @@
       "test": "test/parallel/test-fs-promises-write-optional-params.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 241,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8244,7 +8249,7 @@
       "test": "test/parallel/test-fs-promises-writefile.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 745,
+      "duration_ms": 941,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8253,7 +8258,7 @@
       "test": "test/parallel/test-fs-promises.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 115,
+      "duration_ms": 336,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8262,7 +8267,7 @@
       "test": "test/parallel/test-fs-promisified.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 113,
+      "duration_ms": 233,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8271,7 +8276,7 @@
       "test": "test/parallel/test-fs-read-empty-buffer.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 128,
+      "duration_ms": 121,
       "flags": [],
       "stdout": "",
       "stderr": "SyntaxError: Unexpected identifier 'filehandle'\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -8280,7 +8285,7 @@
       "test": "test/parallel/test-fs-read-file-assert-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 192,
+      "duration_ms": 249,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8289,7 +8294,7 @@
       "test": "test/parallel/test-fs-read-file-sync-hostname.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 155,
+      "duration_ms": 234,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8298,7 +8303,7 @@
       "test": "test/parallel/test-fs-read-file-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 160,
+      "duration_ms": 234,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8307,7 +8312,7 @@
       "test": "test/parallel/test-fs-read-offset-null.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 108,
+      "duration_ms": 146,
       "flags": [],
       "stdout": "",
       "stderr": "SyntaxError: Unexpected identifier 'filehandle'\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -8316,7 +8321,7 @@
       "test": "test/parallel/test-fs-read-optional-params.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 180,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8325,7 +8330,7 @@
       "test": "test/parallel/test-fs-read-promises-optional-params.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 171,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8334,7 +8339,7 @@
       "test": "test/parallel/test-fs-read-stream-autoClose.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 199,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8343,7 +8348,7 @@
       "test": "test/parallel/test-fs-read-stream-concurrent-reads.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 5963,
+      "duration_ms": 6321,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8352,7 +8357,7 @@
       "test": "test/parallel/test-fs-read-stream-double-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 185,
+      "duration_ms": 112,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8361,7 +8366,7 @@
       "test": "test/parallel/test-fs-read-stream-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 230,
+      "duration_ms": 253,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8370,7 +8375,7 @@
       "test": "test/parallel/test-fs-read-stream-err.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 160,
+      "duration_ms": 130,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8379,7 +8384,7 @@
       "test": "test/parallel/test-fs-read-stream-fd-leak.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 687,
+      "duration_ms": 781,
       "flags": [],
       "stdout": "testing for leaks from fs.createReadStream().close()...\ntesting for leaks from fs.createReadStream().destroy()...\n",
       "stderr": ""
@@ -8388,7 +8393,7 @@
       "test": "test/parallel/test-fs-read-stream-fd.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 239,
+      "duration_ms": 237,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8397,7 +8402,7 @@
       "test": "test/parallel/test-fs-read-stream-file-handle.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 186,
+      "duration_ms": 322,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8406,7 +8411,7 @@
       "test": "test/parallel/test-fs-read-stream-inherit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 209,
+      "duration_ms": 181,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8415,16 +8420,16 @@
       "test": "test/parallel/test-fs-read-stream-patch-open.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 173,
+      "duration_ms": 235,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:13954) [DEP0135] DeprecationWarning: ReadStream.prototype.open() is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23653) [DEP0135] DeprecationWarning: ReadStream.prototype.open() is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-read-stream-pos.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 408,
+      "duration_ms": 312,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8433,7 +8438,7 @@
       "test": "test/parallel/test-fs-read-stream-resume.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 280,
+      "duration_ms": 299,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8442,7 +8447,7 @@
       "test": "test/parallel/test-fs-read-stream-throw-type-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 175,
+      "duration_ms": 235,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8451,7 +8456,7 @@
       "test": "test/parallel/test-fs-read-stream.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 314,
+      "duration_ms": 337,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8460,7 +8465,7 @@
       "test": "test/parallel/test-fs-read-type.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 207,
+      "duration_ms": 295,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8469,7 +8474,7 @@
       "test": "test/parallel/test-fs-read-zero-length.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 192,
+      "duration_ms": 238,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8478,7 +8483,7 @@
       "test": "test/parallel/test-fs-read.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 201,
+      "duration_ms": 217,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8487,7 +8492,7 @@
       "test": "test/parallel/test-fs-readSync-optional-params.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 190,
+      "duration_ms": 192,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8496,7 +8501,7 @@
       "test": "test/parallel/test-fs-readdir-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 177,
+      "duration_ms": 230,
       "flags": [],
       "stdout": "1..0 # Skipped: this tests works only on MacOS\n",
       "stderr": ""
@@ -8505,7 +8510,7 @@
       "test": "test/parallel/test-fs-readdir-pipe.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 171,
+      "duration_ms": 185,
       "flags": [],
       "stdout": "1..0 # Skipped: This test is specific to Windows to test enumerate pipes\n",
       "stderr": ""
@@ -8514,7 +8519,7 @@
       "test": "test/parallel/test-fs-readdir-recursive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 212,
+      "duration_ms": 211,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - readdir should not recurse into Unix domain sockets\n",
       "stderr": ""
@@ -8523,7 +8528,7 @@
       "test": "test/parallel/test-fs-readdir-stack-overflow.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 6154,
+      "duration_ms": 8136,
       "flags": [],
       "stdout": "",
       "stderr": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  Comparison {\n+   message: 'Maximum call stack size exceeded.',\n-   message: 'Maximum call stack size exceeded',\n    name: 'RangeError'\n  }\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-fs-readdir-stack-overflow.js:13:14\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_ASSERTION'\n}\n"
@@ -8532,7 +8537,7 @@
       "test": "test/parallel/test-fs-readdir-types-symlinks.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 169,
+      "duration_ms": 211,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8552,7 +8557,7 @@
       "test": "test/parallel/test-fs-readdir-ucs2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 238,
+      "duration_ms": 275,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8561,7 +8566,7 @@
       "test": "test/parallel/test-fs-readdir.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 183,
+      "duration_ms": 237,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8581,7 +8586,7 @@
       "test": "test/parallel/test-fs-readfile-empty.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 206,
+      "duration_ms": 180,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8590,7 +8595,7 @@
       "test": "test/parallel/test-fs-readfile-eof.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 733,
+      "duration_ms": 717,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8599,7 +8604,7 @@
       "test": "test/parallel/test-fs-readfile-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 445,
+      "duration_ms": 352,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8608,7 +8613,7 @@
       "test": "test/parallel/test-fs-readfile-fd.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 255,
+      "duration_ms": 140,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8617,7 +8622,7 @@
       "test": "test/parallel/test-fs-readfile-flags.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 249,
+      "duration_ms": 214,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8626,7 +8631,7 @@
       "test": "test/parallel/test-fs-readfile-pipe-large.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 610,
+      "duration_ms": 645,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -8635,7 +8640,7 @@
       "test": "test/parallel/test-fs-readfile-pipe.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 509,
+      "duration_ms": 518,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -8644,7 +8649,7 @@
       "test": "test/parallel/test-fs-readfile-unlink.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 275,
+      "duration_ms": 245,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8653,7 +8658,7 @@
       "test": "test/parallel/test-fs-readfile-zero-byte-liar.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 236,
+      "duration_ms": 266,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8662,16 +8667,16 @@
       "test": "test/parallel/test-fs-readfile.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 10969,
+      "duration_ms": 11126,
       "flags": [],
-      "stdout": "Validating readFile on file /tmp/cork-nc-8_sbxwxd/.tmp.0/.removeme-fs-readfile-14083-1K.txt of length 1024\nValidating readFile on file /tmp/cork-nc-8_sbxwxd/.tmp.0/.removeme-fs-readfile-14083-64K.txt of length 65536\nValidating readFile on file /tmp/cork-nc-8_sbxwxd/.tmp.0/.removeme-fs-readfile-14083-64KLessOne.txt of length 65535\nValidating readFile on file /tmp/cork-nc-8_sbxwxd/.tmp.0/.removeme-fs-readfile-14083-1M.txt of length 1048576\nValidating readFile on file /tmp/cork-nc-8_sbxwxd/.tmp.0/.removeme-fs-readfile-14083-1MPlusOne.txt of length 1048577\n",
+      "stdout": "Validating readFile on file /tmp/cork-nc-l4dfr25b/.tmp.0/.removeme-fs-readfile-23778-1K.txt of length 1024\nValidating readFile on file /tmp/cork-nc-l4dfr25b/.tmp.0/.removeme-fs-readfile-23778-64K.txt of length 65536\nValidating readFile on file /tmp/cork-nc-l4dfr25b/.tmp.0/.removeme-fs-readfile-23778-64KLessOne.txt of length 65535\nValidating readFile on file /tmp/cork-nc-l4dfr25b/.tmp.0/.removeme-fs-readfile-23778-1M.txt of length 1048576\nValidating readFile on file /tmp/cork-nc-l4dfr25b/.tmp.0/.removeme-fs-readfile-23778-1MPlusOne.txt of length 1048577\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-fs-readfilesync-enoent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 200,
+      "duration_ms": 231,
       "flags": [],
       "stdout": "1..0 # Skipped: Windows specific test.\n",
       "stderr": ""
@@ -8680,7 +8685,7 @@
       "test": "test/parallel/test-fs-readfilesync-pipe-large.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 638,
+      "duration_ms": 627,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -8689,7 +8694,7 @@
       "test": "test/parallel/test-fs-readfilesync-utf8-sizes.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2829,
+      "duration_ms": 3031,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8698,7 +8703,7 @@
       "test": "test/parallel/test-fs-readlink-type-check.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 132,
+      "duration_ms": 142,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8707,7 +8712,7 @@
       "test": "test/parallel/test-fs-readv-promises.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 159,
+      "duration_ms": 156,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8716,7 +8721,7 @@
       "test": "test/parallel/test-fs-readv-promisify.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 131,
+      "duration_ms": 144,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8734,7 +8739,7 @@
       "test": "test/parallel/test-fs-readv.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 140,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8743,7 +8748,7 @@
       "test": "test/parallel/test-fs-ready-event-stream.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 131,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8752,7 +8757,7 @@
       "test": "test/parallel/test-fs-realpath-async-stale-stat-values.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 137,
+      "duration_ms": 155,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8761,7 +8766,7 @@
       "test": "test/parallel/test-fs-realpath-buffer-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 136,
+      "duration_ms": 156,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8770,7 +8775,7 @@
       "test": "test/parallel/test-fs-realpath-namespaced-drive-win.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 121,
+      "duration_ms": 145,
       "flags": [],
       "stdout": "1..0 # Skipped: This test is Windows-specific.\n",
       "stderr": ""
@@ -8779,7 +8784,7 @@
       "test": "test/parallel/test-fs-realpath-native.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 129,
+      "duration_ms": 141,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8788,7 +8793,7 @@
       "test": "test/parallel/test-fs-realpath-on-substed-drive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 121,
+      "duration_ms": 141,
       "flags": [],
       "stdout": "1..0 # Skipped: Test for Windows only\n",
       "stderr": ""
@@ -8797,7 +8802,7 @@
       "test": "test/parallel/test-fs-realpath-pipe.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 339,
+      "duration_ms": 351,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8817,16 +8822,16 @@
       "test": "test/parallel/test-fs-realpath.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 186,
+      "duration_ms": 183,
       "flags": [],
-      "stdout": "test_simple_relative_symlink\nfs.symlinkSync(\"../.tmp.0/cycles/root.js\", \"/tmp/cork-nc-j_s_prv1/.tmp.0/symlink\", \"file\")\ntest_simple_relative_symlink\nfs.symlinkSync(\"../.tmp.0/cycles/root.js\", \"/tmp/cork-nc-j_s_prv1/.tmp.0/symlink\", \"file\")\ntest_simple_absolute_symlink\nusing type=dir\ntest_simple_absolute_symlink\nusing type=dir\ntest_deep_relative_file_symlink\ntest_deep_relative_file_symlink\ntest_deep_relative_dir_symlink\ntest_deep_relative_dir_symlink\ntest_cyclic_link_protection\ntest_cyclic_link_protection\ntest_cyclic_link_overprotection\ntest_cyclic_link_overprotection\ntest_relative_input_cwd\nfs.symlinkSync(\"../cycles/realpath-3b\", \"../../../../../../tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3a\", \"dir\")\nfs.symlinkSync(\"../cycles/realpath-3c\", \"/tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3b\", \"dir\")\nfs.symlinkSync(\"root.js\", \"/tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3c\", \"file\")\ntest_relative_input_cwd\nfs.symlinkSync(\"../cycles/realpath-3b\", \"../../../../../../tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3a\", \"dir\")\nfs.symlinkSync(\"../cycles/realpath-3c\", \"/tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3b\", \"dir\")\nfs.symlinkSync(\"root.js\", \"/tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3c\", \"file\")\ntest_deep_symlink_mix\ntest_deep_symlink_mix\ntest_non_symlinks\ntest_non_symlinks\ntest_escape_cwd\ntest_escape_cwd\ntest_upone_actual\ntest_upone_actual\ntest_abs_with_kids\nusing type=dir\nmkdir /tmp/cork-nc-j_s_prv1/.tmp.0/node-test-realpath-abs-kids\nmkdir /tmp/cork-nc-j_s_prv1/.tmp.0/node-test-realpath-abs-kids/a\nmkdir /tmp/cork-nc-j_s_prv1/.tmp.0/node-test-realpath-abs-kids/a/b\nmkdir /tmp/cork-nc-j_s_prv1/.tmp.0/node-test-realpath-abs-kids/a/b/c\ntest_abs_with_kids\nusing type=dir\nmkdir /tmp/cork-nc-j_s_prv1/.tmp.0/node-test-realpath-abs-kids\nmkdir /tmp/cork-nc-j_s_prv1/.tmp.0/node-test-realpath-abs-kids/a\nmkdir /tmp/cork-nc-j_s_prv1/.tmp.0/node-test-realpath-abs-kids/a/b\nmkdir /tmp/cork-nc-j_s_prv1/.tmp.0/node-test-realpath-abs-kids/a/b/c\n18 subtests completed OK for fs.realpath\n",
-      "stderr": "start tests\nfs.symlinkSync(\"/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/nested-index/one\", \"/tmp/cork-nc-j_s_prv1/.tmp.0/symlink\", \"dir\")\nfs.symlinkSync(\"/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/nested-index/one\", \"/tmp/cork-nc-j_s_prv1/.tmp.0/symlink\", \"dir\")\nfn=\"../../../../../../tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3a\"\nfn=\"/tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3b\"\nfn=\"/tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3c\"\nfn=\"../../../../../../tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3a\"\nfn=\"/tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3b\"\nfn=\"/tmp/cork-nc-j_s_prv1/.tmp.0/cycles/realpath-3c\"\ntest_up_multiple\ntest_up_multiple\ntest_up_multiple\ntest_up_multiple\n"
+      "stdout": "test_simple_relative_symlink\nfs.symlinkSync(\"../.tmp.0/cycles/root.js\", \"/tmp/cork-nc-5z3azut_/.tmp.0/symlink\", \"file\")\ntest_simple_relative_symlink\nfs.symlinkSync(\"../.tmp.0/cycles/root.js\", \"/tmp/cork-nc-5z3azut_/.tmp.0/symlink\", \"file\")\ntest_simple_absolute_symlink\nusing type=dir\ntest_simple_absolute_symlink\nusing type=dir\ntest_deep_relative_file_symlink\ntest_deep_relative_file_symlink\ntest_deep_relative_dir_symlink\ntest_deep_relative_dir_symlink\ntest_cyclic_link_protection\ntest_cyclic_link_protection\ntest_cyclic_link_overprotection\ntest_cyclic_link_overprotection\ntest_relative_input_cwd\nfs.symlinkSync(\"../cycles/realpath-3b\", \"../../../../../../tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3a\", \"dir\")\nfs.symlinkSync(\"../cycles/realpath-3c\", \"/tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3b\", \"dir\")\nfs.symlinkSync(\"root.js\", \"/tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3c\", \"file\")\ntest_relative_input_cwd\nfs.symlinkSync(\"../cycles/realpath-3b\", \"../../../../../../tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3a\", \"dir\")\nfs.symlinkSync(\"../cycles/realpath-3c\", \"/tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3b\", \"dir\")\nfs.symlinkSync(\"root.js\", \"/tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3c\", \"file\")\ntest_deep_symlink_mix\ntest_deep_symlink_mix\ntest_non_symlinks\ntest_non_symlinks\ntest_escape_cwd\ntest_escape_cwd\ntest_upone_actual\ntest_upone_actual\ntest_abs_with_kids\nusing type=dir\nmkdir /tmp/cork-nc-5z3azut_/.tmp.0/node-test-realpath-abs-kids\nmkdir /tmp/cork-nc-5z3azut_/.tmp.0/node-test-realpath-abs-kids/a\nmkdir /tmp/cork-nc-5z3azut_/.tmp.0/node-test-realpath-abs-kids/a/b\nmkdir /tmp/cork-nc-5z3azut_/.tmp.0/node-test-realpath-abs-kids/a/b/c\ntest_abs_with_kids\nusing type=dir\nmkdir /tmp/cork-nc-5z3azut_/.tmp.0/node-test-realpath-abs-kids\nmkdir /tmp/cork-nc-5z3azut_/.tmp.0/node-test-realpath-abs-kids/a\nmkdir /tmp/cork-nc-5z3azut_/.tmp.0/node-test-realpath-abs-kids/a/b\nmkdir /tmp/cork-nc-5z3azut_/.tmp.0/node-test-realpath-abs-kids/a/b/c\n18 subtests completed OK for fs.realpath\n",
+      "stderr": "start tests\nfs.symlinkSync(\"/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/nested-index/one\", \"/tmp/cork-nc-5z3azut_/.tmp.0/symlink\", \"dir\")\nfs.symlinkSync(\"/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/nested-index/one\", \"/tmp/cork-nc-5z3azut_/.tmp.0/symlink\", \"dir\")\nfn=\"../../../../../../tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3a\"\nfn=\"/tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3b\"\nfn=\"/tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3c\"\nfn=\"../../../../../../tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3a\"\nfn=\"/tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3b\"\nfn=\"/tmp/cork-nc-5z3azut_/.tmp.0/cycles/realpath-3c\"\ntest_up_multiple\ntest_up_multiple\ntest_up_multiple\ntest_up_multiple\n"
     },
     {
       "test": "test/parallel/test-fs-rename-type-check.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 127,
+      "duration_ms": 144,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8846,7 +8851,7 @@
       "test": "test/parallel/test-fs-rmSync-eperm-retries.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 137,
+      "duration_ms": 116,
       "flags": [],
       "stdout": "1..0 # Skipped: Windows-specific: EPERM sharing-violation retry in rmSync\n",
       "stderr": ""
@@ -8855,7 +8860,7 @@
       "test": "test/parallel/test-fs-rmSync-special-char-additional-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 136,
+      "duration_ms": 201,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8864,7 +8869,7 @@
       "test": "test/parallel/test-fs-rmSync-special-char.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 130,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8873,55 +8878,55 @@
       "test": "test/parallel/test-fs-rmdir-recursive-sync-warns-not-found.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 127,
+      "duration_ms": 89,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14183) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23879) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-rmdir-recursive-sync-warns-on-file.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 132,
+      "duration_ms": 166,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14186) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23882) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-rmdir-recursive-throws-not-found.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 150,
+      "duration_ms": 166,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14187) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23883) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-rmdir-recursive-throws-on-file.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 136,
+      "duration_ms": 179,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14191) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23893) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-rmdir-recursive-warns-not-found.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 161,
+      "duration_ms": 138,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14196) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23894) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-rmdir-recursive-warns-on-file.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 143,
+      "duration_ms": 149,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14202) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23903) [DEP0147] DeprecationWarning: In future versions of Node.js, fs.rmdir(path, { recursive: true }) will be removed. Use fs.rm(path, { recursive: true }) instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-rmdir-recursive.js",
@@ -8938,7 +8943,7 @@
       "test": "test/parallel/test-fs-rmdir-type-check.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 190,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8947,7 +8952,7 @@
       "test": "test/parallel/test-fs-sir-writes-alot.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 613,
+      "duration_ms": 506,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8956,7 +8961,7 @@
       "test": "test/parallel/test-fs-stat-abort-test.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 195,
+      "duration_ms": 215,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - fs.stat should throw AbortError when called with an already aborted AbortSignal\n",
       "stderr": ""
@@ -8965,7 +8970,7 @@
       "test": "test/parallel/test-fs-stat-bigint.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 204,
+      "duration_ms": 233,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8974,16 +8979,16 @@
       "test": "test/parallel/test-fs-stat.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 237,
+      "duration_ms": 126,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14235) [DEP0180] DeprecationWarning: fs.Stats constructor is deprecated.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23932) [DEP0180] DeprecationWarning: fs.Stats constructor is deprecated.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-statfs.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 220,
+      "duration_ms": 241,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -8992,7 +8997,7 @@
       "test": "test/parallel/test-fs-stream-construct-compat-error-read.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 177,
+      "duration_ms": 106,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9001,16 +9006,16 @@
       "test": "test/parallel/test-fs-stream-construct-compat-error-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 203,
+      "duration_ms": 214,
       "flags": [],
-      "stdout": "12/1/2026, 2:55:03 AM start test\n12/1/2026, 2:55:03 AM waiting for callbacks\n12/1/2026, 2:55:03 AM fs open() callback\n12/1/2026, 2:55:03 AM WriteStream constructor\n12/1/2026, 2:55:03 AM WriteStream open() callback\n12/1/2026, 2:55:03 AM closed 12\n12/1/2026, 2:55:03 AM inner fs open() callback\n12/1/2026, 2:55:03 AM error event callback\n12/1/2026, 2:55:03 AM close event callback\n",
+      "stdout": "12/1/2026, 3:44:56 AM start test\n12/1/2026, 3:44:56 AM waiting for callbacks\n12/1/2026, 3:44:56 AM fs open() callback\n12/1/2026, 3:44:56 AM WriteStream constructor\n12/1/2026, 3:44:56 AM WriteStream open() callback\n12/1/2026, 3:44:56 AM closed 12\n12/1/2026, 3:44:56 AM inner fs open() callback\n12/1/2026, 3:44:56 AM error event callback\n12/1/2026, 3:44:56 AM close event callback\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-fs-stream-construct-compat-graceful-fs.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 170,
+      "duration_ms": 184,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9019,7 +9024,7 @@
       "test": "test/parallel/test-fs-stream-construct-compat-old-node.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 193,
+      "duration_ms": 125,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9028,7 +9033,7 @@
       "test": "test/parallel/test-fs-stream-destroy-emit-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 176,
+      "duration_ms": 235,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9037,7 +9042,7 @@
       "test": "test/parallel/test-fs-stream-double-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 168,
+      "duration_ms": 134,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9046,16 +9051,16 @@
       "test": "test/parallel/test-fs-stream-fs-options.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 189,
+      "duration_ms": 117,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14266) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:23965) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-stream-options.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 128,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9064,7 +9069,7 @@
       "test": "test/parallel/test-fs-stream-windows-handle.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 116,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9073,7 +9078,7 @@
       "test": "test/parallel/test-fs-symlink-buffer-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 159,
+      "duration_ms": 217,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9082,7 +9087,7 @@
       "test": "test/parallel/test-fs-symlink-dir-junction-relative.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 117,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9091,7 +9096,7 @@
       "test": "test/parallel/test-fs-symlink-dir-junction.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 154,
+      "duration_ms": 134,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9100,7 +9105,7 @@
       "test": "test/parallel/test-fs-symlink-dir.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 123,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9109,7 +9114,7 @@
       "test": "test/parallel/test-fs-symlink-longpath.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 139,
+      "duration_ms": 217,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9118,7 +9123,7 @@
       "test": "test/parallel/test-fs-symlink.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 164,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9138,7 +9143,7 @@
       "test": "test/parallel/test-fs-syncwritestream.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 308,
+      "duration_ms": 286,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9147,7 +9152,7 @@
       "test": "test/parallel/test-fs-timestamp-parsing-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 119,
+      "duration_ms": 136,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9156,7 +9161,7 @@
       "test": "test/parallel/test-fs-truncate-clear-file-zero.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 177,
+      "duration_ms": 210,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9165,7 +9170,7 @@
       "test": "test/parallel/test-fs-truncate-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 170,
+      "duration_ms": 140,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9174,7 +9179,7 @@
       "test": "test/parallel/test-fs-truncate.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 167,
+      "duration_ms": 182,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9183,7 +9188,7 @@
       "test": "test/parallel/test-fs-unlink-type-check.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 135,
+      "duration_ms": 205,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9214,7 +9219,7 @@
       "test": "test/parallel/test-fs-utimes-y2K38.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 169,
+      "duration_ms": 158,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9223,7 +9228,7 @@
       "test": "test/parallel/test-fs-utimes.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 164,
+      "duration_ms": 167,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9243,7 +9248,7 @@
       "test": "test/parallel/test-fs-watch-close-when-destroyed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 235,
+      "duration_ms": 280,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9252,7 +9257,7 @@
       "test": "test/parallel/test-fs-watch-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 250,
+      "duration_ms": 316,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9272,7 +9277,7 @@
       "test": "test/parallel/test-fs-watch-file-enoent-after-deletion.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 126,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9281,7 +9286,7 @@
       "test": "test/parallel/test-fs-watch-ignore-function.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 104,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9290,7 +9295,7 @@
       "test": "test/parallel/test-fs-watch-ignore-glob.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 155,
+      "duration_ms": 237,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9299,7 +9304,7 @@
       "test": "test/parallel/test-fs-watch-ignore-invalid.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 129,
+      "duration_ms": 216,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9308,7 +9313,7 @@
       "test": "test/parallel/test-fs-watch-ignore-mixed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 158,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9317,7 +9322,7 @@
       "test": "test/parallel/test-fs-watch-ignore-recursive-glob-subdirectories.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 170,
+      "duration_ms": 184,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9326,7 +9331,7 @@
       "test": "test/parallel/test-fs-watch-ignore-recursive-glob.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 161,
+      "duration_ms": 168,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9335,7 +9340,7 @@
       "test": "test/parallel/test-fs-watch-ignore-recursive-mixed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 161,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9344,7 +9349,7 @@
       "test": "test/parallel/test-fs-watch-ignore-recursive-regexp.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 213,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9353,7 +9358,7 @@
       "test": "test/parallel/test-fs-watch-ignore-regexp.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 121,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9362,7 +9367,7 @@
       "test": "test/parallel/test-fs-watch-recursive-add-file-to-existing-subfolder.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 361,
+      "duration_ms": 348,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9371,7 +9376,7 @@
       "test": "test/parallel/test-fs-watch-recursive-add-file-to-new-folder.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 326,
+      "duration_ms": 282,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9380,7 +9385,7 @@
       "test": "test/parallel/test-fs-watch-recursive-add-file-with-url.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 187,
+      "duration_ms": 217,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9389,7 +9394,7 @@
       "test": "test/parallel/test-fs-watch-recursive-add-file.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 290,
+      "duration_ms": 349,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9398,7 +9403,7 @@
       "test": "test/parallel/test-fs-watch-recursive-add-folder.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 197,
+      "duration_ms": 246,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9418,7 +9423,7 @@
       "test": "test/parallel/test-fs-watch-recursive-assert-leaks.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 503,
+      "duration_ms": 548,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9438,7 +9443,7 @@
       "test": "test/parallel/test-fs-watch-recursive-delete.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 605,
+      "duration_ms": 647,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9447,7 +9452,7 @@
       "test": "test/parallel/test-fs-watch-recursive-linux-directory-watchers.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120110,
+      "duration_ms": 120106,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9456,7 +9461,7 @@
       "test": "test/parallel/test-fs-watch-recursive-linux-parallel-remove.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1214,
+      "duration_ms": 967,
       "flags": [],
       "stdout": "a rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na rename\na change\na rename\na re\n...[truncated]",
       "stderr": ""
@@ -9465,7 +9470,7 @@
       "test": "test/parallel/test-fs-watch-recursive-prefix-sibling.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1018,
+      "duration_ms": 937,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9474,7 +9479,7 @@
       "test": "test/parallel/test-fs-watch-recursive-promise.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 706,
+      "duration_ms": 576,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9538,7 +9543,7 @@
       "test": "test/parallel/test-fs-watch-recursive-symlink.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 364,
+      "duration_ms": 300,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9547,7 +9552,7 @@
       "test": "test/parallel/test-fs-watch-recursive-sync-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 414,
+      "duration_ms": 331,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9556,7 +9561,7 @@
       "test": "test/parallel/test-fs-watch-recursive-update-file.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 368,
+      "duration_ms": 335,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9565,7 +9570,7 @@
       "test": "test/parallel/test-fs-watch-recursive-validate.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 135,
+      "duration_ms": 103,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9585,7 +9590,7 @@
       "test": "test/parallel/test-fs-watch-recursive-watch-file.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 133,
+      "duration_ms": 189,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9594,7 +9599,7 @@
       "test": "test/parallel/test-fs-watch-ref-unref.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 298,
+      "duration_ms": 210,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9603,7 +9608,7 @@
       "test": "test/parallel/test-fs-watch-stop-async.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 189,
+      "duration_ms": 88,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9612,7 +9617,7 @@
       "test": "test/parallel/test-fs-watch-stop-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 135,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9621,7 +9626,7 @@
       "test": "test/parallel/test-fs-watch.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 321,
+      "duration_ms": 254,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9641,7 +9646,7 @@
       "test": "test/parallel/test-fs-watchfile-ref-unref.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 322,
+      "duration_ms": 202,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9650,16 +9655,16 @@
       "test": "test/parallel/test-fs-watchfile.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 209,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14463) [DEP0180] DeprecationWarning: fs.Stats constructor is deprecated.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:24161) [DEP0180] DeprecationWarning: fs.Stats constructor is deprecated.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-whatwg-url.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 203,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9668,7 +9673,7 @@
       "test": "test/parallel/test-fs-write-buffer-large.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 188,
+      "duration_ms": 98,
       "flags": [],
       "stdout": "",
       "stderr": "RangeError: Buffer size limit exceeded\ncreateBuffer@node:buffer:478:45\nallocUnsafe@node:buffer:98:24\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-fs-write-buffer-large.js:15:27\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_BUFFER_SIZE_LIMIT_EXCEEDED'\n}\n"
@@ -9677,7 +9682,7 @@
       "test": "test/parallel/test-fs-write-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 187,
+      "duration_ms": 142,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9686,7 +9691,7 @@
       "test": "test/parallel/test-fs-write-file-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 214,
+      "duration_ms": 94,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9695,7 +9700,7 @@
       "test": "test/parallel/test-fs-write-file-flush.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 208,
+      "duration_ms": 162,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - validation\nok 2 - performs flush\nok 3 - does not perform flush\nok 4 - synchronous version\nok 5 - validation\nok 6 - performs flush\nok 7 - does not perform flush\nok 8 - callback version\nok 9 - validation\nok 10 - success path\nok 11 - promise based version\n",
       "stderr": ""
@@ -9704,7 +9709,7 @@
       "test": "test/parallel/test-fs-write-file-invalid-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 163,
+      "duration_ms": 126,
       "flags": [],
       "stdout": "1..0 # Skipped: This test is for Windows only.\n",
       "stderr": ""
@@ -9713,7 +9718,7 @@
       "test": "test/parallel/test-fs-write-file-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 251,
+      "duration_ms": 176,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9722,7 +9727,7 @@
       "test": "test/parallel/test-fs-write-file-typedarrays.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 272,
+      "duration_ms": 117,
       "flags": [],
       "stdout": "Sync test for  Int8Array\nSync test for  Uint8Array\nSync test for  Uint8ClampedArray\nSync test for  Int16Array\nSync test for  Uint16Array\nSync test for  Int32Array\nSync test for  Uint32Array\nSync test for  Float16Array\nSync test for  Float32Array\nSync test for  Float64Array\nSync test for  BigInt64Array\nSync test for  BigUint64Array\nSync test for  DataView\nAsync test for  Int8Array\nAsync test for  Uint8Array\nAsync test for  Uint8ClampedArray\nAsync test for  Int16Array\nAsync test for  Uint16Array\nAsync test for  Int32Array\nAsync test for  Uint32Array\nAsync test for  Float16Array\nAsync test for  Float32Array\nAsync test for  Float64Array\nAsync test for  BigInt64Array\nAsync test for  BigUint64Array\nAsync test for  DataView\n",
       "stderr": ""
@@ -9731,7 +9736,7 @@
       "test": "test/parallel/test-fs-write-file.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 108,
+      "duration_ms": 140,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9740,7 +9745,7 @@
       "test": "test/parallel/test-fs-write-negativeoffset.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 203,
+      "duration_ms": 122,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9749,7 +9754,7 @@
       "test": "test/parallel/test-fs-write-no-fd.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 189,
+      "duration_ms": 156,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9758,7 +9763,7 @@
       "test": "test/parallel/test-fs-write-optional-params.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 264,
+      "duration_ms": 139,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9767,7 +9772,7 @@
       "test": "test/parallel/test-fs-write-reuse-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1428,
+      "duration_ms": 1102,
       "flags": [
         "--expose-gc"
       ],
@@ -9778,7 +9783,7 @@
       "test": "test/parallel/test-fs-write-sigxfsz.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 368,
+      "duration_ms": 320,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9787,7 +9792,7 @@
       "test": "test/parallel/test-fs-write-stream-autoclose-option.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 172,
+      "duration_ms": 101,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9796,7 +9801,7 @@
       "test": "test/parallel/test-fs-write-stream-change-open.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 195,
+      "duration_ms": 142,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9805,7 +9810,7 @@
       "test": "test/parallel/test-fs-write-stream-close-without-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 170,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9814,7 +9819,7 @@
       "test": "test/parallel/test-fs-write-stream-double-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 179,
+      "duration_ms": 155,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9823,7 +9828,7 @@
       "test": "test/parallel/test-fs-write-stream-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 192,
+      "duration_ms": 184,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9832,7 +9837,7 @@
       "test": "test/parallel/test-fs-write-stream-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 175,
+      "duration_ms": 160,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9841,7 +9846,7 @@
       "test": "test/parallel/test-fs-write-stream-err.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 173,
+      "duration_ms": 163,
       "flags": [],
       "stdout": "",
       "stderr": "first write\nfirst cb\nsecond write\nsecond cb\nfs.close 12 12\nerror handler\n"
@@ -9850,7 +9855,7 @@
       "test": "test/parallel/test-fs-write-stream-file-handle-2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 226,
+      "duration_ms": 162,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9859,7 +9864,7 @@
       "test": "test/parallel/test-fs-write-stream-file-handle.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 202,
+      "duration_ms": 160,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9877,7 +9882,7 @@
       "test": "test/parallel/test-fs-write-stream-fs.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 169,
+      "duration_ms": 155,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9886,16 +9891,16 @@
       "test": "test/parallel/test-fs-write-stream-patch-open.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 298,
+      "duration_ms": 305,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14581) [DEP0135] DeprecationWarning: WriteStream.prototype.open() is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:24276) [DEP0135] DeprecationWarning: WriteStream.prototype.open() is deprecated\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-fs-write-stream-throw-type-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 109,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9904,7 +9909,7 @@
       "test": "test/parallel/test-fs-write-stream.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 122,
+      "duration_ms": 159,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9913,7 +9918,7 @@
       "test": "test/parallel/test-fs-write-sync-optional-params.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 154,
+      "duration_ms": 65,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9922,7 +9927,7 @@
       "test": "test/parallel/test-fs-write-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 137,
+      "duration_ms": 108,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9931,7 +9936,7 @@
       "test": "test/parallel/test-fs-write.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 116,
+      "duration_ms": 98,
       "flags": [
         "--expose_externalize_string"
       ],
@@ -9942,7 +9947,7 @@
       "test": "test/parallel/test-fs-writefile-with-fd.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 154,
+      "duration_ms": 104,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9951,7 +9956,7 @@
       "test": "test/parallel/test-fs-writestream-open-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 118,
+      "duration_ms": 153,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9960,16 +9965,16 @@
       "test": "test/parallel/test-fs-writesync-crash.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 155,
+      "duration_ms": 107,
       "flags": [],
-      "stdout": "/tmp/cork-nc-60bej2ym/.tmp.0\n",
+      "stdout": "/tmp/cork-nc-dq2zo_ca/.tmp.0\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-fs-writev-promises.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 113,
+      "duration_ms": 158,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9978,7 +9983,7 @@
       "test": "test/parallel/test-fs-writev-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 138,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9987,7 +9992,7 @@
       "test": "test/parallel/test-fs-writev.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 132,
+      "duration_ms": 110,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -9996,7 +10001,7 @@
       "test": "test/parallel/test-module-builtin.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 134,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10005,7 +10010,7 @@
       "test": "test/parallel/test-module-cache.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 140,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10014,7 +10019,7 @@
       "test": "test/parallel/test-module-children.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 139,
+      "duration_ms": 99,
       "flags": [
         "--no-deprecation"
       ],
@@ -10025,7 +10030,7 @@
       "test": "test/parallel/test-module-circular-dependency-warning.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 124,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10034,7 +10039,7 @@
       "test": "test/parallel/test-module-circular-symlinks.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 122,
+      "duration_ms": 85,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10043,7 +10048,7 @@
       "test": "test/parallel/test-module-create-require-multibyte.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 142,
+      "duration_ms": 125,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10061,7 +10066,7 @@
       "test": "test/parallel/test-module-globalpaths-nodepath.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 106,
+      "duration_ms": 139,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10070,7 +10075,7 @@
       "test": "test/parallel/test-module-isBuiltin.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 61,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10079,16 +10084,16 @@
       "test": "test/parallel/test-module-loading-deprecated.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 167,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:14646) [DEP0128] DeprecationWarning: Invalid 'main' field in '/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/packages/missing-main/package.json' of 'doesnotexist.js'. Please either fix that or report it to the module author\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:24344) [DEP0128] DeprecationWarning: Invalid 'main' field in '/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/fixtures/packages/missing-main/package.json' of 'doesnotexist.js'. Please either fix that or report it to the module author\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-module-loading-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 103,
+      "duration_ms": 153,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10097,16 +10102,16 @@
       "test": "test/parallel/test-module-loading-globalpaths.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 244,
+      "duration_ms": 166,
       "flags": [],
       "stdout": "",
-      "stderr": "AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Cannot find module '\\x66oo'/. Input:\n\n'Error: spawnSync /tmp/cork-nc-kp_vvxlb/.tmp.0/install/bin/cork Permission denied'\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-module-loading-globalpaths.js:52:16\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_ASSERTION'\n}\n"
+      "stderr": "AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Cannot find module '\\x66oo'/. Input:\n\n'Error: spawnSync /tmp/cork-nc-oc6_t1fo/.tmp.0/install/bin/cork Permission denied'\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-module-loading-globalpaths.js:52:16\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_ASSERTION'\n}\n"
     },
     {
       "test": "test/parallel/test-module-main-extension-lookup.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 300,
+      "duration_ms": 279,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10115,7 +10120,7 @@
       "test": "test/parallel/test-module-main-fail.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 486,
+      "duration_ms": 377,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10124,7 +10129,7 @@
       "test": "test/parallel/test-module-main-preserve-symlinks-fail.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 506,
+      "duration_ms": 588,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10133,9 +10138,9 @@
       "test": "test/parallel/test-module-multi-extensions.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 205,
+      "duration_ms": 131,
       "flags": [],
-      "stdout": "/tmp/cork-nc-hbbtjrlf/.tmp.0/.bar\n",
+      "stdout": "/tmp/cork-nc-r4pj03gb/.tmp.0/.bar\n",
       "stderr": ""
     },
     {
@@ -10153,7 +10158,7 @@
       "test": "test/parallel/test-module-nodemodulepaths.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 133,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10162,29 +10167,29 @@
       "test": "test/parallel/test-module-parent-deprecation.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 126,
+      "duration_ms": 135,
       "flags": [
         "--pending-deprecation"
       ],
       "stdout": "",
-      "stderr": "(node:14695) [DEP0144] DeprecationWarning: module.parent is deprecated due to accuracy issues. Please use require.main to find program entry point instead.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:24392) [DEP0144] DeprecationWarning: module.parent is deprecated due to accuracy issues. Please use require.main to find program entry point instead.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-module-parent-setter-deprecation.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 120,
+      "duration_ms": 138,
       "flags": [
         "--pending-deprecation"
       ],
       "stdout": "",
-      "stderr": "(node:14706) [DEP0144] DeprecationWarning: module.parent is deprecated due to accuracy issues. Please use require.main to find program entry point instead.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:24402) [DEP0144] DeprecationWarning: module.parent is deprecated due to accuracy issues. Please use require.main to find program entry point instead.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-module-prototype-mutation.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 119,
+      "duration_ms": 149,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10193,7 +10198,7 @@
       "test": "test/parallel/test-module-readonly.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 136,
+      "duration_ms": 122,
       "flags": [],
       "stdout": "1..0 # Skipped: test only runs on Windows\n",
       "stderr": ""
@@ -10202,7 +10207,7 @@
       "test": "test/parallel/test-module-relative-lookup.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 127,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10211,7 +10216,7 @@
       "test": "test/parallel/test-module-run-main-monkey-patch.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 182,
+      "duration_ms": 336,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10220,7 +10225,7 @@
       "test": "test/parallel/test-module-setsourcemapssupport.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 136,
+      "duration_ms": 186,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10229,7 +10234,7 @@
       "test": "test/parallel/test-module-stat.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 133,
+      "duration_ms": 121,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10238,7 +10243,7 @@
       "test": "test/parallel/test-module-strip-types.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 136,
+      "duration_ms": 146,
       "flags": [],
       "stdout": "1..0 # Skipped: Requires Amaro\n",
       "stderr": ""
@@ -10247,7 +10252,7 @@
       "test": "test/parallel/test-module-subpath-import-long-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 132,
+      "duration_ms": 176,
       "flags": [],
       "stdout": "1..0 # Skipped: this test is Windows-specific.\n",
       "stderr": ""
@@ -10256,7 +10261,7 @@
       "test": "test/parallel/test-module-symlinked-peer-modules.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 128,
+      "duration_ms": 167,
       "flags": [
         "--preserve-symlinks"
       ],
@@ -10267,7 +10272,7 @@
       "test": "test/parallel/test-module-unreadable-package-json.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 294,
+      "duration_ms": 460,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10276,7 +10281,7 @@
       "test": "test/parallel/test-module-version.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 198,
+      "duration_ms": 154,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10285,7 +10290,7 @@
       "test": "test/parallel/test-module-wrap.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 236,
+      "duration_ms": 343,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10294,7 +10299,7 @@
       "test": "test/parallel/test-module-wrapper.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 289,
+      "duration_ms": 254,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10303,7 +10308,7 @@
       "test": "test/parallel/test-path-basename.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 168,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10312,7 +10317,7 @@
       "test": "test/parallel/test-path-dirname.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 182,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10321,7 +10326,7 @@
       "test": "test/parallel/test-path-extname.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 134,
+      "duration_ms": 179,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10330,7 +10335,7 @@
       "test": "test/parallel/test-path-glob.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 100,
+      "duration_ms": 211,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10339,7 +10344,7 @@
       "test": "test/parallel/test-path-isabsolute.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 188,
+      "duration_ms": 161,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10348,7 +10353,7 @@
       "test": "test/parallel/test-path-join.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 163,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10357,7 +10362,7 @@
       "test": "test/parallel/test-path-makelong.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 173,
+      "duration_ms": 203,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10366,7 +10371,7 @@
       "test": "test/parallel/test-path-normalize.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 154,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10375,7 +10380,7 @@
       "test": "test/parallel/test-path-parse-format.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 179,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10384,7 +10389,7 @@
       "test": "test/parallel/test-path-posix-exists.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 142,
+      "duration_ms": 169,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10393,7 +10398,7 @@
       "test": "test/parallel/test-path-posix-relative-on-windows.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 142,
+      "duration_ms": 163,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10402,7 +10407,7 @@
       "test": "test/parallel/test-path-relative.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 75,
+      "duration_ms": 194,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10411,7 +10416,7 @@
       "test": "test/parallel/test-path-resolve.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 80,
+      "duration_ms": 182,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10420,7 +10425,7 @@
       "test": "test/parallel/test-path-win32-exists.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 107,
+      "duration_ms": 163,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10429,7 +10434,7 @@
       "test": "test/parallel/test-path-win32-normalize-device-names.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 123,
+      "duration_ms": 197,
       "flags": [],
       "stdout": "1..0 # Skipped: Windows only\n",
       "stderr": ""
@@ -10438,7 +10443,7 @@
       "test": "test/parallel/test-path-zero-length-strings.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 130,
+      "duration_ms": 140,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10447,7 +10452,7 @@
       "test": "test/parallel/test-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 123,
+      "duration_ms": 145,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10456,7 +10461,7 @@
       "test": "test/parallel/test-querystring-escape.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 113,
+      "duration_ms": 236,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10465,7 +10470,7 @@
       "test": "test/parallel/test-querystring-maxKeys-non-finite.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 226,
+      "duration_ms": 251,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10474,7 +10479,7 @@
       "test": "test/parallel/test-querystring-multichar-separator.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 104,
+      "duration_ms": 139,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10483,7 +10488,7 @@
       "test": "test/parallel/test-querystring.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 162,
+      "duration_ms": 190,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10492,7 +10497,7 @@
       "test": "test/parallel/test-readline-async-iterators-backpressure.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 144,
+      "duration_ms": 277,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10501,7 +10506,7 @@
       "test": "test/parallel/test-readline-async-iterators-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 192,
+      "duration_ms": 235,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10510,7 +10515,7 @@
       "test": "test/parallel/test-readline-async-iterators.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 453,
+      "duration_ms": 751,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10519,7 +10524,7 @@
       "test": "test/parallel/test-readline-carriage-return-between-chunks.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 119,
+      "duration_ms": 207,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10539,7 +10544,7 @@
       "test": "test/parallel/test-readline-emit-keypress-events.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 157,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10548,7 +10553,7 @@
       "test": "test/parallel/test-readline-input-onerror.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 142,
+      "duration_ms": 234,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10557,7 +10562,7 @@
       "test": "test/parallel/test-readline-interface-escapecodetimeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 186,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10566,7 +10571,7 @@
       "test": "test/parallel/test-readline-interface-no-trailing-newline.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 163,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10575,7 +10580,7 @@
       "test": "test/parallel/test-readline-interface-recursive-writes.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 152,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10595,7 +10600,7 @@
       "test": "test/parallel/test-readline-keys.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 3948,
+      "duration_ms": 4033,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10604,7 +10609,7 @@
       "test": "test/parallel/test-readline-line-separators.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 102,
+      "duration_ms": 187,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10646,7 +10651,7 @@
       "test": "test/parallel/test-readline-reopen.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 120,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10655,7 +10660,7 @@
       "test": "test/parallel/test-readline-set-raw-mode.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 88,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10675,7 +10680,7 @@
       "test": "test/parallel/test-readline-undefined-columns.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 202,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10684,7 +10689,7 @@
       "test": "test/parallel/test-require-cache.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 89,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10693,7 +10698,7 @@
       "test": "test/parallel/test-require-delete-array-iterator.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 75,
+      "duration_ms": 91,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10702,7 +10707,7 @@
       "test": "test/parallel/test-require-dot.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 182,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10711,7 +10716,7 @@
       "test": "test/parallel/test-require-empty-main.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 98,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10720,7 +10725,7 @@
       "test": "test/parallel/test-require-enoent-dir.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 188,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10729,7 +10734,7 @@
       "test": "test/parallel/test-require-exceptions.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 168,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10738,7 +10743,7 @@
       "test": "test/parallel/test-require-extension-over-directory.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 157,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10747,7 +10752,7 @@
       "test": "test/parallel/test-require-extensions-main.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 158,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10756,7 +10761,7 @@
       "test": "test/parallel/test-require-extensions-same-filename-as-dir-trailing-slash.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 116,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10765,7 +10770,7 @@
       "test": "test/parallel/test-require-extensions-same-filename-as-dir.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 55,
+      "duration_ms": 142,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10774,7 +10779,7 @@
       "test": "test/parallel/test-require-invalid-main-no-exports.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 122,
+      "duration_ms": 256,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10783,7 +10788,7 @@
       "test": "test/parallel/test-require-invalid-package.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 56,
+      "duration_ms": 100,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10792,7 +10797,7 @@
       "test": "test/parallel/test-require-json.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 60,
+      "duration_ms": 115,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10801,7 +10806,7 @@
       "test": "test/parallel/test-require-long-path.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 98,
       "flags": [],
       "stdout": "1..0 # Skipped: this test is Windows-specific.\n",
       "stderr": ""
@@ -10810,7 +10815,7 @@
       "test": "test/parallel/test-require-mjs.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 133,
       "flags": [
         "--no-experimental-require-module"
       ],
@@ -10821,7 +10826,7 @@
       "test": "test/parallel/test-require-node-prefix.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 145,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10830,7 +10835,7 @@
       "test": "test/parallel/test-require-nul.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 112,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10839,7 +10844,7 @@
       "test": "test/parallel/test-require-package-map.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 974,
+      "duration_ms": 1422,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: CJS: --experimental-package-map\n# Subtest: basic resolution\n# Subtest: resolution boundaries\n# Subtest: error handling\n# Subtest: conditional exports\n# Subtest: disabled by default\n# Subtest: path containment edge cases\n# Subtest: external package paths\n# Subtest: same request resolves to different versions\n# Subtest: longest path wins\n# Subtest: symlink in ancestor of package map\nok 1 - CJS: --experimental-package-map\nnot ok 2 - resolves require() through package map\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  + actual - expected\n  \n  + \"Error: Cannot find module '--experimental-package-map'\\n\" +\n  +   '__corkRunMain@[native code]\\n' +\n  +   'runMain@node:module:438:34\\n' +\n  +   '@node:module:452:29\\n' +\n  +   '{\\n' +\n  +   \"  code: 'MODULE_NOT_FOUND'\\n\" +\n  +   '}\\n'\n  - ''\n  \n  @/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-require-package-map.js:46:25\n  runTestBody@node:test:669:28\n  runSubtest@node:test:605:21\n  @node:test:572:25\nnot ok 3 - resolves subpath require()\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  + actual - expected\n  \n  + \"Error: Cannot find module '--experimental-package-map'\\n\" +\n  +   '__corkRunMain@[native code]\\n' +\n  +   'runMain@node:module:438:34\\n' +\n  +   '@node:module:452:29\\n' +\n  +   '{\\n' +\n  +   \"  code: 'MODULE_NOT_FOUND'\\n\" +\n  +   '}\\n'\n  - ''\n  \n  @/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-require-package-map.js:62:25\n  runTestBody@node:test:669:28\n  runSubtest@node:test:605:21\n  @node:test:572:25\nnot ok 4 - resolves transitive dependencies\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  + actual - expected\n  \n  + \"Error: Cannot find module '--experimental-package-map'\\n\" +\n  +   '__corkRunMain@[native code]\\n' +\n  +   'runMain@node:module:438:34\\n' +\n  +   '@node:module:452:29\\n' +\n  +   '{\\n' +\n  +   \"  code: 'MODULE_NOT_FOUND'\\n\" +\n  +   '}\\n'\n  - ''\n  \n  @/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-require-package-map.js:78:25\n  runTestBody@node:test:669:28\n  runSubtest@node:test:605:21\n  @node:test:572:25\nok 5 - basic resolution\nnot ok 6 - falls back for builtin modules\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  + actual - expected\n  \n  + \"Error: Cannot find module '--experimental-package-map'\\n\" +\n  +   '__corkRunMain@[native code]\\n' +\n  +   'runMain@node:module:438:34\\n' +\n  +   '@node:module:452:29\\n' +\n  +   '{\\n' +\n  +   \"  code: 'MODULE_NOT_FOUND'\\n\" +\n  +   '}\\n'\n  - ''\n  \n  @/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-require-package-map.js:96:25\n  runTestBody@node:test:669:28\n  runSubtest@node:test:605:21\n  @node:test:572:25\nnot ok 7 - throws when parent not in map\n  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /ERR_PACKAGE_MAP_EXTERNAL_FILE/. Input:\n  \n  \"Error: Cannot find module '--experimental-package-map'\\n\" +\n    '__corkRunMain@[native code]\\n' +\n    'runMain@node:module:438:34\\n' +\n    '@node:module:452:29\\n' +\n    '{\\n' +\n    \"  code: 'MODULE_NOT_FOUND'\\n\" +\n    '}\\n'\n  \n  @/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-require-package-map.js:112:19\n  runTestBody@node:test:669:28\n  runSubtest@node:test:605:21\n  @node:test:572:25\nok 8 - resolution boundaries\nnot ok 9 - throws for invalid JSON\n  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /ERR_PACKAGE_MAP_INVALID/. Input:\n  \n  \"Error: Cannot find module '--experimental-package-map'\\n\" +\n    '__corkRunMain@[native code]\\n' +\n    'runMain@node:module:438:34\\n' +\n    '@node:module:452:29\\n' +\n    '{\\n' +\n    \"  code: 'MODULE_NOT_FOUND'\\n\" +\n    '}\\n'\n  \n  @/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-require-package-map.js:130:19\n  runTestBody@node:test:669:28\n  runSubtest@node:test:605:21\n  @node:test:572:25\nnot ok 10 - throws for missing\n...[truncated]",
       "stderr": ""
@@ -10848,7 +10853,7 @@
       "test": "test/parallel/test-require-process.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 141,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10857,7 +10862,7 @@
       "test": "test/parallel/test-require-resolve-invalid-paths.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 213,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10866,7 +10871,7 @@
       "test": "test/parallel/test-require-resolve-opts-paths-relative.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 166,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10875,7 +10880,7 @@
       "test": "test/parallel/test-require-resolve.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 131,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10884,7 +10889,7 @@
       "test": "test/parallel/test-require-symlink.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 195,
+      "duration_ms": 419,
       "flags": [
         "--preserve-symlinks"
       ],
@@ -10895,7 +10900,7 @@
       "test": "test/parallel/test-require-unicode.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 91,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10915,7 +10920,7 @@
       "test": "test/parallel/test-stream-aliases-legacy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 81,
+      "duration_ms": 85,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10924,7 +10929,7 @@
       "test": "test/parallel/test-stream-auto-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 95,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10933,7 +10938,7 @@
       "test": "test/parallel/test-stream-await-drain-writers-in-synchronously-recursion-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 87,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10942,7 +10947,7 @@
       "test": "test/parallel/test-stream-backpressure.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 105,
+      "duration_ms": 135,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10962,7 +10967,7 @@
       "test": "test/parallel/test-stream-big-packet.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 67,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10971,7 +10976,7 @@
       "test": "test/parallel/test-stream-big-push.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10980,7 +10985,7 @@
       "test": "test/parallel/test-stream-catch-rejections.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 103,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10989,7 +10994,7 @@
       "test": "test/parallel/test-stream-compose.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 93,
+      "duration_ms": 101,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -10998,7 +11003,7 @@
       "test": "test/parallel/test-stream-construct.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 119,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11007,7 +11012,7 @@
       "test": "test/parallel/test-stream-consumers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 91,
       "flags": [
         "--no-warnings"
       ],
@@ -11018,7 +11023,7 @@
       "test": "test/parallel/test-stream-decoder-objectmode.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 61,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11027,7 +11032,7 @@
       "test": "test/parallel/test-stream-destroy-event-order.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 100,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11036,7 +11041,7 @@
       "test": "test/parallel/test-stream-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 111,
+      "duration_ms": 107,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11045,7 +11050,7 @@
       "test": "test/parallel/test-stream-drop-take.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 104,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11054,7 +11059,7 @@
       "test": "test/parallel/test-stream-duplex-destroy.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 49,
+      "duration_ms": 54,
       "flags": [],
       "stdout": "",
       "stderr": "SyntaxError: Unexpected identifier 'duplex'\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -11063,7 +11068,7 @@
       "test": "test/parallel/test-stream-duplex-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 108,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11072,7 +11077,7 @@
       "test": "test/parallel/test-stream-duplex-from.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 95,
+      "duration_ms": 86,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11081,7 +11086,7 @@
       "test": "test/parallel/test-stream-duplex-props.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 54,
+      "duration_ms": 57,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11090,7 +11095,7 @@
       "test": "test/parallel/test-stream-duplex-readable-end.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 95,
       "flags": [],
       "stdout": "",
       "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert.ok(src.isPaused())\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-stream-duplex-readable-end.js:30:12\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:stream:1174:18\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -11099,7 +11104,7 @@
       "test": "test/parallel/test-stream-duplex-readable-writable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 64,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11108,7 +11113,7 @@
       "test": "test/parallel/test-stream-duplex-writable-finished.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 85,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11117,7 +11122,7 @@
       "test": "test/parallel/test-stream-duplex.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 85,
+      "duration_ms": 92,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11126,7 +11131,7 @@
       "test": "test/parallel/test-stream-duplexpair.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 80,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11135,7 +11140,7 @@
       "test": "test/parallel/test-stream-end-of-streams.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 79,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11144,7 +11149,7 @@
       "test": "test/parallel/test-stream-end-paused.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11153,7 +11158,7 @@
       "test": "test/parallel/test-stream-err-multiple-callback-construction.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11162,7 +11167,7 @@
       "test": "test/parallel/test-stream-error-once.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 104,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11171,7 +11176,7 @@
       "test": "test/parallel/test-stream-event-names.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 97,
       "flags": [],
       "stdout": "",
       "stderr": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'foo',\n+   'data',\n    'error',\n-   'data',\n-   'foo'\n  ]\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-stream-event-names.js:17:25\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_ASSERTION'\n}\n"
@@ -11180,7 +11185,7 @@
       "test": "test/parallel/test-stream-events-prepend.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 156,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11189,7 +11194,7 @@
       "test": "test/parallel/test-stream-filter.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 88,
+      "duration_ms": 164,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11209,7 +11214,7 @@
       "test": "test/parallel/test-stream-flatMap.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 105,
+      "duration_ms": 259,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11218,7 +11223,7 @@
       "test": "test/parallel/test-stream-forEach.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 88,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11227,7 +11232,7 @@
       "test": "test/parallel/test-stream-inheritance.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 172,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11236,7 +11241,7 @@
       "test": "test/parallel/test-stream-ispaused.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11245,7 +11250,7 @@
       "test": "test/parallel/test-stream-iter-broadcast-backpressure.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 101,
+      "duration_ms": 182,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11256,7 +11261,7 @@
       "test": "test/parallel/test-stream-iter-broadcast-basic.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 128,
+      "duration_ms": 200,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11267,7 +11272,7 @@
       "test": "test/parallel/test-stream-iter-broadcast-coverage.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 137,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11278,7 +11283,7 @@
       "test": "test/parallel/test-stream-iter-broadcast-from.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 136,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11289,7 +11294,7 @@
       "test": "test/parallel/test-stream-iter-consumers-bytes.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 162,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11300,7 +11305,7 @@
       "test": "test/parallel/test-stream-iter-consumers-merge.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 184,
+      "duration_ms": 286,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11311,7 +11316,7 @@
       "test": "test/parallel/test-stream-iter-consumers-tap.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 130,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11322,7 +11327,7 @@
       "test": "test/parallel/test-stream-iter-consumers-text.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 88,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11333,7 +11338,7 @@
       "test": "test/parallel/test-stream-iter-cross-realm.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 135,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11344,7 +11349,7 @@
       "test": "test/parallel/test-stream-iter-disabled.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 170,
+      "duration_ms": 271,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11353,7 +11358,7 @@
       "test": "test/parallel/test-stream-iter-duplex.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 64,
+      "duration_ms": 229,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11364,7 +11369,7 @@
       "test": "test/parallel/test-stream-iter-from-async.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 187,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11375,7 +11380,7 @@
       "test": "test/parallel/test-stream-iter-from-coverage.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 174,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11386,7 +11391,7 @@
       "test": "test/parallel/test-stream-iter-from-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 103,
+      "duration_ms": 131,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11397,7 +11402,7 @@
       "test": "test/parallel/test-stream-iter-from-writable-cache-options.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 57,
+      "duration_ms": 154,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11408,7 +11413,7 @@
       "test": "test/parallel/test-stream-iter-namespace.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 58,
+      "duration_ms": 111,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11419,7 +11424,7 @@
       "test": "test/parallel/test-stream-iter-pipeto-edge.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 187,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11430,7 +11435,7 @@
       "test": "test/parallel/test-stream-iter-pipeto-signal.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 1066,
+      "duration_ms": 1188,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11441,7 +11446,7 @@
       "test": "test/parallel/test-stream-iter-pipeto-writev.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 66,
+      "duration_ms": 84,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11452,7 +11457,7 @@
       "test": "test/parallel/test-stream-iter-pipeto.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 67,
+      "duration_ms": 103,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11463,7 +11468,7 @@
       "test": "test/parallel/test-stream-iter-pull-async.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 81,
+      "duration_ms": 150,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11474,7 +11479,7 @@
       "test": "test/parallel/test-stream-iter-pull-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 75,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11485,7 +11490,7 @@
       "test": "test/parallel/test-stream-iter-push-backpressure.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 112,
+      "duration_ms": 124,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11496,7 +11501,7 @@
       "test": "test/parallel/test-stream-iter-push-basic.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 97,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11518,7 +11523,7 @@
       "test": "test/parallel/test-stream-iter-readable-interop-disabled.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 165,
+      "duration_ms": 194,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11527,7 +11532,7 @@
       "test": "test/parallel/test-stream-iter-readable-interop.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 260,
+      "duration_ms": 373,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11538,7 +11543,7 @@
       "test": "test/parallel/test-stream-iter-share-async.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 95,
+      "duration_ms": 105,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11549,7 +11554,7 @@
       "test": "test/parallel/test-stream-iter-share-coverage.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 85,
+      "duration_ms": 92,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11560,7 +11565,7 @@
       "test": "test/parallel/test-stream-iter-share-from.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 106,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11571,7 +11576,7 @@
       "test": "test/parallel/test-stream-iter-share-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 82,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11582,7 +11587,7 @@
       "test": "test/parallel/test-stream-iter-sharedarraybuffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 80,
+      "duration_ms": 114,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11593,7 +11598,7 @@
       "test": "test/parallel/test-stream-iter-to-readable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 480,
+      "duration_ms": 495,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11604,7 +11609,7 @@
       "test": "test/parallel/test-stream-iter-transform-compat.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 130,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11615,7 +11620,7 @@
       "test": "test/parallel/test-stream-iter-transform-coverage.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 125,
+      "duration_ms": 242,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11626,7 +11631,7 @@
       "test": "test/parallel/test-stream-iter-transform-errors.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 157,
+      "duration_ms": 160,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11637,7 +11642,7 @@
       "test": "test/parallel/test-stream-iter-transform-output.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 195,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11648,7 +11653,7 @@
       "test": "test/parallel/test-stream-iter-transform-params.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 130,
+      "duration_ms": 153,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11659,7 +11664,7 @@
       "test": "test/parallel/test-stream-iter-transform-roundtrip.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 328,
+      "duration_ms": 241,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11670,7 +11675,7 @@
       "test": "test/parallel/test-stream-iter-transform-sync.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 331,
+      "duration_ms": 389,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11681,7 +11686,7 @@
       "test": "test/parallel/test-stream-iter-validation.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 87,
+      "duration_ms": 187,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11692,7 +11697,7 @@
       "test": "test/parallel/test-stream-iter-writable-from.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 206,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11703,7 +11708,7 @@
       "test": "test/parallel/test-stream-iter-writable-interop.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 131,
+      "duration_ms": 144,
       "flags": [
         "--experimental-stream-iter"
       ],
@@ -11714,7 +11719,7 @@
       "test": "test/parallel/test-stream-map.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 130,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11723,7 +11728,7 @@
       "test": "test/parallel/test-stream-objectmode-undefined.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 130,
+      "duration_ms": 164,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11732,7 +11737,7 @@
       "test": "test/parallel/test-stream-once-readable-pipe.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 186,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11741,7 +11746,7 @@
       "test": "test/parallel/test-stream-passthrough-drain.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 119,
+      "duration_ms": 94,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11750,7 +11755,7 @@
       "test": "test/parallel/test-stream-pipe-after-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 85,
+      "duration_ms": 192,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11759,7 +11764,7 @@
       "test": "test/parallel/test-stream-pipe-await-drain-manual-resume.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 94,
+      "duration_ms": 187,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11768,7 +11773,7 @@
       "test": "test/parallel/test-stream-pipe-await-drain-push-while-write.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 104,
+      "duration_ms": 88,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11777,7 +11782,7 @@
       "test": "test/parallel/test-stream-pipe-await-drain.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 141,
+      "duration_ms": 136,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11786,7 +11791,7 @@
       "test": "test/parallel/test-stream-pipe-cleanup-pause.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 129,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11795,7 +11800,7 @@
       "test": "test/parallel/test-stream-pipe-cleanup.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 102,
+      "duration_ms": 145,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11804,7 +11809,7 @@
       "test": "test/parallel/test-stream-pipe-deadlock.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 139,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11813,7 +11818,7 @@
       "test": "test/parallel/test-stream-pipe-error-handling.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 112,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11822,7 +11827,7 @@
       "test": "test/parallel/test-stream-pipe-error-unhandled.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 174,
+      "duration_ms": 236,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11831,7 +11836,7 @@
       "test": "test/parallel/test-stream-pipe-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 143,
+      "duration_ms": 131,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11840,7 +11845,7 @@
       "test": "test/parallel/test-stream-pipe-flow-after-unpipe.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 137,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11849,7 +11854,7 @@
       "test": "test/parallel/test-stream-pipe-flow.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 161,
+      "duration_ms": 189,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11858,7 +11863,7 @@
       "test": "test/parallel/test-stream-pipe-manual-resume.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 135,
+      "duration_ms": 336,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11867,16 +11872,16 @@
       "test": "test/parallel/test-stream-pipe-multiple-pipes.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 164,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:15329) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 end listeners added to [Readable]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+      "stderr": "(node:25043) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 end listeners added to [Readable]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-stream-pipe-needDrain.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 82,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11885,7 +11890,7 @@
       "test": "test/parallel/test-stream-pipe-objectmode-to-non-objectmode.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 131,
+      "duration_ms": 186,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11894,7 +11899,7 @@
       "test": "test/parallel/test-stream-pipe-same-destination-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 104,
+      "duration_ms": 87,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11903,7 +11908,7 @@
       "test": "test/parallel/test-stream-pipe-unpipe-streams.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 162,
+      "duration_ms": 114,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11912,7 +11917,7 @@
       "test": "test/parallel/test-stream-pipe-without-listenerCount.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 128,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11921,7 +11926,7 @@
       "test": "test/parallel/test-stream-pipeline-async-iterator.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 121,
+      "duration_ms": 125,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11930,7 +11935,7 @@
       "test": "test/parallel/test-stream-pipeline-duplex.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 189,
+      "duration_ms": 146,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11939,7 +11944,7 @@
       "test": "test/parallel/test-stream-pipeline-http2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 136,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -11948,7 +11953,7 @@
       "test": "test/parallel/test-stream-pipeline-listeners.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 284,
+      "duration_ms": 267,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11957,7 +11962,7 @@
       "test": "test/parallel/test-stream-pipeline-process.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 175,
+      "duration_ms": 224,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11966,7 +11971,7 @@
       "test": "test/parallel/test-stream-pipeline-queued-end-in-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 112,
+      "duration_ms": 94,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11975,7 +11980,7 @@
       "test": "test/parallel/test-stream-pipeline-uncaught.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 83,
+      "duration_ms": 117,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11984,7 +11989,7 @@
       "test": "test/parallel/test-stream-pipeline-with-empty-string.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 96,
+      "duration_ms": 120,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -11993,7 +11998,7 @@
       "test": "test/parallel/test-stream-pipeline.js",
       "status": "TIMEOUT",
       "reason": "",
-      "duration_ms": 120309,
+      "duration_ms": 120335,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12002,7 +12007,7 @@
       "test": "test/parallel/test-stream-preprocess.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 164,
+      "duration_ms": 133,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12011,7 +12016,7 @@
       "test": "test/parallel/test-stream-promises.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 123,
+      "duration_ms": 223,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12020,7 +12025,7 @@
       "test": "test/parallel/test-stream-push-order.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 120,
+      "duration_ms": 191,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12029,7 +12034,7 @@
       "test": "test/parallel/test-stream-push-strings.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 200,
+      "duration_ms": 222,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12038,7 +12043,7 @@
       "test": "test/parallel/test-stream-readable-aborted.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 92,
+      "duration_ms": 129,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12047,7 +12052,7 @@
       "test": "test/parallel/test-stream-readable-add-chunk-during-data.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 84,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12056,7 +12061,7 @@
       "test": "test/parallel/test-stream-readable-async-iter-half-open-duplex.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 160,
+      "duration_ms": 167,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12065,25 +12070,25 @@
       "test": "test/parallel/test-stream-readable-async-iterators.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 344,
+      "duration_ms": 351,
       "flags": [],
       "stdout": "",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-stream-readable-compose.js",
-      "status": "FAIL",
+      "status": "PASS",
       "reason": "",
-      "duration_ms": 196,
+      "duration_ms": 185,
       "flags": [],
       "stdout": "",
-      "stderr": "Uncaught Exception:\nError: boom\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-stream-readable-compose.js:111:20\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
+      "stderr": ""
     },
     {
       "test": "test/parallel/test-stream-readable-constructor-set-methods.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 131,
+      "duration_ms": 157,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12092,7 +12097,7 @@
       "test": "test/parallel/test-stream-readable-data.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 177,
+      "duration_ms": 150,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12101,7 +12106,7 @@
       "test": "test/parallel/test-stream-readable-default-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 170,
+      "duration_ms": 130,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12110,7 +12115,7 @@
       "test": "test/parallel/test-stream-readable-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 114,
+      "duration_ms": 167,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12119,7 +12124,7 @@
       "test": "test/parallel/test-stream-readable-didRead.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 189,
+      "duration_ms": 140,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12128,7 +12133,7 @@
       "test": "test/parallel/test-stream-readable-dispose.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 82,
+      "duration_ms": 99,
       "flags": [],
       "stdout": "",
       "stderr": "SyntaxError: Unexpected identifier 'read'\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -12137,7 +12142,7 @@
       "test": "test/parallel/test-stream-readable-emit-readable-short-stream.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 196,
+      "duration_ms": 155,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12146,7 +12151,7 @@
       "test": "test/parallel/test-stream-readable-emittedReadable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 120,
+      "duration_ms": 147,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12155,7 +12160,7 @@
       "test": "test/parallel/test-stream-readable-end-destroyed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 135,
+      "duration_ms": 144,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12164,7 +12169,7 @@
       "test": "test/parallel/test-stream-readable-ended.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 142,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12173,7 +12178,7 @@
       "test": "test/parallel/test-stream-readable-error-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 95,
+      "duration_ms": 141,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12182,7 +12187,7 @@
       "test": "test/parallel/test-stream-readable-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 183,
+      "duration_ms": 147,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12191,7 +12196,7 @@
       "test": "test/parallel/test-stream-readable-flow-recursion.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 172,
+      "duration_ms": 259,
       "flags": [],
       "stdout": "flow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): exit\nflow(0): e\n...[truncated]",
       "stderr": ""
@@ -12200,7 +12205,7 @@
       "test": "test/parallel/test-stream-readable-from-web-termination.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 163,
+      "duration_ms": 161,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12209,7 +12214,7 @@
       "test": "test/parallel/test-stream-readable-hwm-0-async.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 184,
+      "duration_ms": 118,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12218,7 +12223,7 @@
       "test": "test/parallel/test-stream-readable-hwm-0-no-flow-data.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 108,
+      "duration_ms": 224,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12227,7 +12232,7 @@
       "test": "test/parallel/test-stream-readable-hwm-0.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 180,
+      "duration_ms": 83,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12236,7 +12241,7 @@
       "test": "test/parallel/test-stream-readable-infinite-read.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 105,
+      "duration_ms": 90,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12245,7 +12250,7 @@
       "test": "test/parallel/test-stream-readable-invalid-chunk.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 143,
+      "duration_ms": 192,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12254,7 +12259,7 @@
       "test": "test/parallel/test-stream-readable-needReadable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 187,
+      "duration_ms": 119,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12263,7 +12268,7 @@
       "test": "test/parallel/test-stream-readable-next-no-null.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 144,
+      "duration_ms": 155,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12272,7 +12277,7 @@
       "test": "test/parallel/test-stream-readable-no-unneeded-readable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 150,
+      "duration_ms": 163,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12281,16 +12286,16 @@
       "test": "test/parallel/test-stream-readable-object-multi-push-async.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 206,
+      "duration_ms": 217,
       "flags": [],
-      "stdout": ">> READ\n>> READ\n>> READ\ndata emitted aaa\npushing\nreadable emitted\n>> READ\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9\npushing\ndata emitted 0\ndata emitted 1\ndata emitted 2\ndata emitted 3\ndata emitted 4\ndata emitted 5\ndata emitted 6\ndata emitted 7\ndata emitted 8\ndata emitted 9\npushing\ndata emitted 0\ndata emitted 1\ndata emitted 2\ndata emitted 3\ndata emitted 4\ndata emitted 5\ndata emitted 6\ndata emitted 7\ndata emitted 8\ndata emitted 9\n>> READ\n>> READ\npushing\nreadable emitted\n>> READ\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\npushing\ndata emitted 10\ndata emitted 11\ndata emitted 12\ndata emitted 13\ndata emitted 14\ndata emitted 15\ndata emitted 16\ndata emitted 17\ndata emitted 18\ndata emitted 19\npushing\ndata emitted 10\ndata emitted 11\ndata emitted 12\ndata emitted 13\ndata emitted 14\ndata emitted 15\ndata emitted 16\ndata emitted 17\ndata emitted 18\ndata emitted 19\n>> READ\n>> READ\npushing\nreadable emitted\n>> READ\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\npushing\ndata emitted 20\ndata emitted 21\ndata emitted 22\ndata emitted 23\ndata emitted 24\ndata emitted 25\ndata emitted 26\ndata emitted 27\ndata emitted 28\ndata emitted 29\npushing\ndata emitted 20\ndata emitted 21\ndata emitted 22\ndata emitted 23\ndata emitted 24\ndata emitted 25\ndata emitted 26\ndata emitted 27\ndata emitted 28\ndata emitted 29\n>> READ\n>> READ\npushing\nreadable emitted\n>> READ\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\npushing\ndata emitted 30\ndata emitted 31\ndata emitted 32\ndata emitted 33\ndata emitted 34\ndata emitted 35\ndata emitted 36\ndata emitted 37\ndata emitted 38\ndata emitted 39\npushing\ndata emitted 30\ndata emitted 31\ndata emitted 32\ndata emitted 33\ndata emitted 34\ndata emitted 35\ndata emitted 36\ndata emitted 37\ndata emitted 38\ndata emitted 39\n>> READ\n>> READ\npushing\nreadable emitted\n>> READ\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\npushing\ndata emitted 40\ndata emitted 41\ndata emitted 42\ndata emitted 43\ndata emitted 44\ndata emitted 45\ndata emitted 46\ndata emitted 47\ndata emitted 48\ndata emitted 49\npushing\ndata emitted 40\ndata emitted 41\ndata emitted 42\ndata emitted 43\ndata emitted 44\ndata emitted 45\ndata emitted 46\ndata emitted 47\ndata emitted 48\ndata emitted 49\npushing null\n>> READ\npushing null\nreadable emitted\npushing null\n",
+      "stdout": ">> READ\n>> READ\n>> READ\ndata emitted aaa\npushing\npushing\ndata emitted 0\ndata emitted 1\ndata emitted 2\ndata emitted 3\ndata emitted 4\ndata emitted 5\ndata emitted 6\ndata emitted 7\ndata emitted 8\ndata emitted 9\npushing\ndata emitted 0\ndata emitted 1\ndata emitted 2\ndata emitted 3\ndata emitted 4\ndata emitted 5\ndata emitted 6\ndata emitted 7\ndata emitted 8\ndata emitted 9\nreadable emitted\n>> READ\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n>> READ\n>> READ\npushing\npushing\ndata emitted 10\ndata emitted 11\ndata emitted 12\ndata emitted 13\ndata emitted 14\ndata emitted 15\ndata emitted 16\ndata emitted 17\ndata emitted 18\ndata emitted 19\npushing\ndata emitted 10\ndata emitted 11\ndata emitted 12\ndata emitted 13\ndata emitted 14\ndata emitted 15\ndata emitted 16\ndata emitted 17\ndata emitted 18\ndata emitted 19\nreadable emitted\n>> READ\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n>> READ\n>> READ\npushing\npushing\ndata emitted 20\ndata emitted 21\ndata emitted 22\ndata emitted 23\ndata emitted 24\ndata emitted 25\ndata emitted 26\ndata emitted 27\ndata emitted 28\ndata emitted 29\npushing\ndata emitted 20\ndata emitted 21\ndata emitted 22\ndata emitted 23\ndata emitted 24\ndata emitted 25\ndata emitted 26\ndata emitted 27\ndata emitted 28\ndata emitted 29\nreadable emitted\n>> READ\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n>> READ\n>> READ\npushing\npushing\ndata emitted 30\ndata emitted 31\ndata emitted 32\ndata emitted 33\ndata emitted 34\ndata emitted 35\ndata emitted 36\ndata emitted 37\ndata emitted 38\ndata emitted 39\npushing\ndata emitted 30\ndata emitted 31\ndata emitted 32\ndata emitted 33\ndata emitted 34\ndata emitted 35\ndata emitted 36\ndata emitted 37\ndata emitted 38\ndata emitted 39\nreadable emitted\n>> READ\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n>> READ\n>> READ\npushing\npushing\ndata emitted 40\ndata emitted 41\ndata emitted 42\ndata emitted 43\ndata emitted 44\ndata emitted 45\ndata emitted 46\ndata emitted 47\ndata emitted 48\ndata emitted 49\npushing\ndata emitted 40\ndata emitted 41\ndata emitted 42\ndata emitted 43\ndata emitted 44\ndata emitted 45\ndata emitted 46\ndata emitted 47\ndata emitted 48\ndata emitted 49\npushing null\nreadable emitted\n>> READ\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n>> READ\npushing null\npushing null\nreadable emitted\n",
       "stderr": ""
     },
     {
       "test": "test/parallel/test-stream-readable-pause-and-resume.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 114,
+      "duration_ms": 110,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12299,7 +12304,7 @@
       "test": "test/parallel/test-stream-readable-readable-then-resume.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 124,
+      "duration_ms": 121,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12308,7 +12313,7 @@
       "test": "test/parallel/test-stream-readable-readable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 133,
+      "duration_ms": 163,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12317,7 +12322,7 @@
       "test": "test/parallel/test-stream-readable-reading-readingMore.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 138,
+      "duration_ms": 191,
       "flags": [],
       "stdout": "",
       "stderr": "Uncaught Exception:\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\nfalse !== true\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-stream-readable-reading-readingMore.js:38:23\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\nemitReadable_@node:stream:1049:16\nprocessTicks@node:process:457:26\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -12326,7 +12331,7 @@
       "test": "test/parallel/test-stream-readable-resume-hwm.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 104,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12335,7 +12340,7 @@
       "test": "test/parallel/test-stream-readable-resumeScheduled.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 135,
+      "duration_ms": 136,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12344,7 +12349,7 @@
       "test": "test/parallel/test-stream-readable-setEncoding-existing-buffers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 137,
+      "duration_ms": 92,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12353,7 +12358,7 @@
       "test": "test/parallel/test-stream-readable-setEncoding-null.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 137,
+      "duration_ms": 96,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12362,7 +12367,7 @@
       "test": "test/parallel/test-stream-readable-strategy-option.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 137,
+      "duration_ms": 144,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12371,7 +12376,7 @@
       "test": "test/parallel/test-stream-readable-to-web-byob.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 542,
+      "duration_ms": 516,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12380,7 +12385,7 @@
       "test": "test/parallel/test-stream-readable-to-web-termination-byob.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 151,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12389,7 +12394,7 @@
       "test": "test/parallel/test-stream-readable-to-web-termination.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 277,
+      "duration_ms": 294,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12398,7 +12403,7 @@
       "test": "test/parallel/test-stream-readable-unobserved-eof-readable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 180,
+      "duration_ms": 192,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12407,7 +12412,7 @@
       "test": "test/parallel/test-stream-readable-unpipe-resume.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 2274,
+      "duration_ms": 2217,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12416,7 +12421,7 @@
       "test": "test/parallel/test-stream-readable-unshift.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 176,
+      "duration_ms": 190,
       "flags": [],
       "stdout": "1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n",
       "stderr": ""
@@ -12425,7 +12430,7 @@
       "test": "test/parallel/test-stream-readable-with-unimplemented-_read.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 206,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12434,7 +12439,7 @@
       "test": "test/parallel/test-stream-readableListening-state.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 139,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12443,7 +12448,7 @@
       "test": "test/parallel/test-stream-reduce.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 201,
+      "duration_ms": 166,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12452,7 +12457,7 @@
       "test": "test/parallel/test-stream-set-default-hwm.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 215,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12461,7 +12466,7 @@
       "test": "test/parallel/test-stream-toArray.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 173,
+      "duration_ms": 189,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12470,7 +12475,7 @@
       "test": "test/parallel/test-stream-toWeb-allows-server-response.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 237,
+      "duration_ms": 273,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12479,7 +12484,7 @@
       "test": "test/parallel/test-stream-transform-callback-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 136,
+      "duration_ms": 246,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12488,7 +12493,7 @@
       "test": "test/parallel/test-stream-transform-constructor-set-methods.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 129,
+      "duration_ms": 209,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12497,7 +12502,7 @@
       "test": "test/parallel/test-stream-transform-destroy.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 109,
+      "duration_ms": 101,
       "flags": [],
       "stdout": "",
       "stderr": "SyntaxError: Unexpected identifier 'transform'\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -12506,7 +12511,7 @@
       "test": "test/parallel/test-stream-transform-final-sync.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 171,
+      "duration_ms": 167,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12515,7 +12520,7 @@
       "test": "test/parallel/test-stream-transform-final.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 265,
+      "duration_ms": 311,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12524,7 +12529,7 @@
       "test": "test/parallel/test-stream-transform-flush-data.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 205,
+      "duration_ms": 165,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12533,7 +12538,7 @@
       "test": "test/parallel/test-stream-transform-hwm0.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 126,
+      "duration_ms": 97,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12542,7 +12547,7 @@
       "test": "test/parallel/test-stream-transform-objectmode-falsey-value.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 165,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12551,7 +12556,7 @@
       "test": "test/parallel/test-stream-transform-split-highwatermark.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 115,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12560,7 +12565,7 @@
       "test": "test/parallel/test-stream-transform-split-objectmode.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 135,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12569,7 +12574,7 @@
       "test": "test/parallel/test-stream-typedarray.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 145,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12578,7 +12583,7 @@
       "test": "test/parallel/test-stream-uint8array.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 158,
+      "duration_ms": 129,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12587,7 +12592,7 @@
       "test": "test/parallel/test-stream-unpipe-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 168,
+      "duration_ms": 144,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12596,7 +12601,7 @@
       "test": "test/parallel/test-stream-unshift-empty-chunk.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 160,
+      "duration_ms": 135,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -12605,7 +12610,7 @@
       "test": "test/parallel/test-stream-unshift-read-race.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 164,
+      "duration_ms": 156,
       "flags": [],
       "stdout": "",
       "stderr": "0: asdfasdfas\n1: 1234dfasdf\n2: 1234asdfas\n3: 1234dfasdf\n4: 1234asdfas\n5: 1234dfasdf\n6: 1234asdfas\n7: 1234dfasdf\n8: 1234asdfas\n9: 1234dfasdf\na: 1234asdfas\nb: 1234dfasdf\nc: 1234asdfas\nd: 1234dfasdf\ne: 1234asdfas\nf: 1234dfasdf\n"
@@ -12647,7 +12652,7 @@
       "test": "test/parallel/test-stream-writable-aborted.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 134,
+      "duration_ms": 115,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12656,7 +12661,7 @@
       "test": "test/parallel/test-stream-writable-change-default-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 111,
+      "duration_ms": 127,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12665,7 +12670,7 @@
       "test": "test/parallel/test-stream-writable-clear-buffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 139,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12674,7 +12679,7 @@
       "test": "test/parallel/test-stream-writable-constructor-set-methods.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 122,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12683,7 +12688,7 @@
       "test": "test/parallel/test-stream-writable-decoded-encoding.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 80,
+      "duration_ms": 100,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12692,7 +12697,7 @@
       "test": "test/parallel/test-stream-writable-destroy.js",
       "status": "FAIL",
       "reason": "",
-      "duration_ms": 102,
+      "duration_ms": 125,
       "flags": [],
       "stdout": "",
       "stderr": "SyntaxError: Unexpected identifier 'write'\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n"
@@ -12701,7 +12706,7 @@
       "test": "test/parallel/test-stream-writable-end-cb-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 125,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12710,7 +12715,7 @@
       "test": "test/parallel/test-stream-writable-end-cb-uncaught.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 124,
+      "duration_ms": 160,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12719,7 +12724,7 @@
       "test": "test/parallel/test-stream-writable-end-multiple.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 182,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12728,7 +12733,7 @@
       "test": "test/parallel/test-stream-writable-ended-state.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 160,
+      "duration_ms": 145,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12737,7 +12742,7 @@
       "test": "test/parallel/test-stream-writable-final-async.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 106,
+      "duration_ms": 199,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12746,7 +12751,7 @@
       "test": "test/parallel/test-stream-writable-final-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 135,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12755,7 +12760,7 @@
       "test": "test/parallel/test-stream-writable-final-throw.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 143,
+      "duration_ms": 159,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12764,7 +12769,7 @@
       "test": "test/parallel/test-stream-writable-finish-destroyed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12773,7 +12778,7 @@
       "test": "test/parallel/test-stream-writable-finished-state.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 132,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12782,7 +12787,7 @@
       "test": "test/parallel/test-stream-writable-finished.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 183,
+      "duration_ms": 96,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12791,7 +12796,7 @@
       "test": "test/parallel/test-stream-writable-invalid-chunk.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 168,
+      "duration_ms": 131,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12800,7 +12805,7 @@
       "test": "test/parallel/test-stream-writable-needdrain-state.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 144,
+      "duration_ms": 142,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12809,7 +12814,7 @@
       "test": "test/parallel/test-stream-writable-null.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 148,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12818,7 +12823,7 @@
       "test": "test/parallel/test-stream-writable-properties.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 173,
+      "duration_ms": 88,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12827,7 +12832,7 @@
       "test": "test/parallel/test-stream-writable-samecb-singletick.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 136,
+      "duration_ms": 128,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12836,7 +12841,7 @@
       "test": "test/parallel/test-stream-writable-writable.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 174,
+      "duration_ms": 123,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12845,7 +12850,7 @@
       "test": "test/parallel/test-stream-writable-write-cb-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 139,
+      "duration_ms": 172,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12854,7 +12859,7 @@
       "test": "test/parallel/test-stream-writable-write-cb-twice.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 140,
+      "duration_ms": 171,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12863,7 +12868,7 @@
       "test": "test/parallel/test-stream-writable-write-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 171,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12872,7 +12877,7 @@
       "test": "test/parallel/test-stream-writable-write-writev-finish.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 70,
+      "duration_ms": 190,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12881,7 +12886,7 @@
       "test": "test/parallel/test-stream-writableState-ending.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 82,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12890,7 +12895,7 @@
       "test": "test/parallel/test-stream-writableState-uncorked-bufferedRequestCount.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 65,
+      "duration_ms": 160,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12899,7 +12904,7 @@
       "test": "test/parallel/test-stream-write-destroy.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12908,7 +12913,7 @@
       "test": "test/parallel/test-stream-write-drain.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 120,
+      "duration_ms": 167,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12917,7 +12922,7 @@
       "test": "test/parallel/test-stream-write-final.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 215,
+      "duration_ms": 256,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -12926,7 +12931,7 @@
       "test": "test/parallel/test-stream-writev.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 89,
+      "duration_ms": 124,
       "flags": [],
       "stdout": "# decode=true uncork=true multi=true\n# decode=true uncork=true multi=false\n# decode=true uncork=false multi=true\n# decode=true uncork=false multi=false\n# decode=false uncork=true multi=true\n# decode=false uncork=true multi=false\n# decode=false uncork=false multi=true\n# decode=false uncork=false multi=false\nok\n",
       "stderr": ""
@@ -12935,7 +12940,7 @@
       "test": "test/parallel/test-url-domain-ascii-unicode.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 111,
+      "duration_ms": 153,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - domainToASCII and domainToUnicode # SKIP\n",
       "stderr": ""
@@ -12944,7 +12949,7 @@
       "test": "test/parallel/test-url-fileurltopath.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 155,
+      "duration_ms": 177,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - invalid arguments\nok 2 - input must be a file URL\nok 3 - fileURLToPath with host\nok 4 - fileURLToPath with windows path # SKIP\nok 5 - fileURLToPath with posix path\nok 6 - options is null\nok 7 - defaultTestCases\n",
       "stderr": ""
@@ -12953,16 +12958,16 @@
       "test": "test/parallel/test-url-format-invalid-input.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 167,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - format invalid input\n",
-      "stderr": "(node:15715) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:25427) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-url-format-whatwg.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 174,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - should format # SKIP\nok 2 - handle invalid arguments # SKIP\nok 3 - any falsy value other than undefined will be treated as false # SKIP\nok 4 - should format with unicode: true # SKIP\nok 5 - should format tel: prefix # SKIP\nok 6 - should not crash on URLs with invalid IDN hostnames\n",
       "stderr": ""
@@ -12971,7 +12976,7 @@
       "test": "test/parallel/test-url-format.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 126,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - format slightly wonky content to a valid URL # SKIP\n",
       "stderr": ""
@@ -12980,7 +12985,7 @@
       "test": "test/parallel/test-url-invalid-file-url-path-input.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 165,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -13000,16 +13005,16 @@
       "test": "test/parallel/test-url-parse-deprecation.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 144,
+      "duration_ms": 319,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:15726) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:25440) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-url-parse-format.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 163,
+      "duration_ms": 112,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - should parse and format # SKIP\nok 2 - parse result should equal new url.Url() # SKIP\n",
       "stderr": ""
@@ -13018,25 +13023,25 @@
       "test": "test/parallel/test-url-parse-invalid-input.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 200,
+      "duration_ms": 235,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:15735) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:15735) [DEP0170] DeprecationWarning: The URL https://evil.com:.example.com is invalid. Future versions of Node.js will throw an error.\n"
+      "stderr": "(node:25449) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n(node:25449) [DEP0170] DeprecationWarning: The URL https://evil.com:.example.com is invalid. Future versions of Node.js will throw an error.\n"
     },
     {
       "test": "test/parallel/test-url-parse-query.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 133,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:15744) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:25458) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-url-pathtofileurl.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 461,
+      "duration_ms": 615,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -13045,16 +13050,16 @@
       "test": "test/parallel/test-url-relative.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 228,
+      "duration_ms": 341,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:15751) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:25465) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-url-revokeobjecturl.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 90,
+      "duration_ms": 178,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -13063,7 +13068,7 @@
       "test": "test/parallel/test-url-urltooptions.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 98,
+      "duration_ms": 201,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -13072,7 +13077,7 @@
       "test": "test/parallel/test-urlpattern-invalidthis.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 126,
+      "duration_ms": 84,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -13081,7 +13086,7 @@
       "test": "test/parallel/test-urlpattern-types.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 108,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -13090,7 +13095,7 @@
       "test": "test/parallel/test-urlpattern.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 59,
+      "duration_ms": 99,
       "flags": [],
       "stdout": "",
       "stderr": ""
