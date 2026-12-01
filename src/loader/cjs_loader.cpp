@@ -1635,6 +1635,16 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
     }
   }
 
+  std::vector<TlaLoc> tla_locs;
+  if (!is_main) {
+    std::unordered_set<std::string> visited;
+    FindTopLevelAwaitInGraph(file_url, resolver_, visited, tla_locs);
+    if (!tla_locs.empty()) {
+      JSC::throwVMError(global, scope, make_tla_error(tla_locs));
+      return JSC::jsUndefined();
+    }
+  }
+
   evaluating_esm_.insert(file_url);
   struct EvalEsmGuard {
     std::unordered_set<std::string>& set;
@@ -1653,18 +1663,13 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
 
   if (!promise) return JSC::jsUndefined();
   auto status = promise->status();
+  if (!is_main && status == JSC::JSPromise::Status::Pending) {
+    JSC::throwVMError(global, scope, make_tla_error(tla_locs));
+    return JSC::jsUndefined();
+  }
   if (status == JSC::JSPromise::Status::Rejected) {
     scope.throwException(global, promise->result());
     return JSC::jsUndefined();
-  }
-  if (!is_main) {
-    std::unordered_set<std::string> visited;
-    std::vector<TlaLoc> tla_locs;
-    FindTopLevelAwaitInGraph(file_url, resolver_, visited, tla_locs);
-    if (!tla_locs.empty() || status == JSC::JSPromise::Status::Pending) {
-      JSC::throwVMError(global, scope, make_tla_error(tla_locs));
-      return JSC::jsUndefined();
-    }
   }
   if (is_main) return JSC::jsUndefined();
 
