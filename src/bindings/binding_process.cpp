@@ -204,40 +204,7 @@ EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
   // process. The main thread falls through to libc exit below.
   if (!cork::bindings::IsMainThread()) return JSValue::encode(jsUndefined());
 
-  static thread_local bool in_js_exit = false;
-  if (in_js_exit) {
-    std::exit(code);
-  }
-  in_js_exit = true;
-
-  JSC::VM& vm = global->vm();
-  JSC::JSValue process =
-      global->get(global, JSC::Identifier::fromString(vm, "process"_s));
-  int final_code = code;
-  if (JSC::JSObject* proc = dynamicDowncast<JSC::JSObject>(process)) {
-    JSC::JSValue emit =
-        proc->get(global, JSC::Identifier::fromString(vm, "emit"_s));
-    JSC::CallData cd = JSC::getCallData(emit);
-    if (cd.type != JSC::CallData::Type::None) {
-      auto scope = DECLARE_THROW_SCOPE(vm);
-      JSC::MarkedArgumentBuffer argv;
-      argv.append(NewString(vm, "exit"));
-      argv.append(JSC::jsNumber(code));
-      JSC::call(global, emit, cd, process, JSC::ArgList(argv));
-      if (scope.exception()) (void)scope.tryClearException();
-    }
-    auto scope2 = DECLARE_THROW_SCOPE(vm);
-    JSC::JSValue ec = proc->get(
-        global, JSC::Identifier::fromString(vm, "exitCode"_s));
-    JSC::JSValue expl = proc->get(
-        global, JSC::Identifier::fromString(vm, "_exitCodeExplicit"_s));
-    if (scope2.exception()) (void)scope2.tryClearException();
-    if (expl.toBoolean(global) && ec.isNumber()) {
-      final_code = static_cast<int>(ec.toNumber(global));
-    }
-  }
-
-  std::exit(final_code);
+  std::exit(code);
   return JSValue::encode(jsUndefined());  // unreachable
 }
 EncodedJSValue js_abort(JSGlobalObject* global, JSC::CallFrame*) {
