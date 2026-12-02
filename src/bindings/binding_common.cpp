@@ -299,7 +299,7 @@ void UnpinBuffer(void* pin) {
 void InvokeCallback(JSC::JSGlobalObject* global, JSC::JSValue callback,
                     std::initializer_list<JSValue> args) {
   JSC::VM& vm = global->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   JSC::CallData call_data = JSC::getCallData(callback);
   if (call_data.type == JSC::CallData::Type::None) return;
   JSC::MarkedArgumentBuffer argv;
@@ -327,12 +327,22 @@ JSValue NewSystemError(JSC::JSGlobalObject* global, int uv_err,
   const char* code = uv_err_name(uv_err);
   std::string msg = std::string(code) + ": " + uv_strerror(uv_err) + ", " +
                     syscall + (path.empty() ? "" : " '" + path + "'");
+  auto scope = DECLARE_THROW_SCOPE(vm);
   JSC::JSObject* error = JSC::createError(
       global, String::fromUTF8(std::span<const char>(msg.data(), msg.size())));
   SetProperty(global, error, "code", NewString(vm, code));
-  SetProperty(global, error, "errno", NewNumber(vm, uv_err));
+  if (scope.exception()) { scope.release(); return JSC::jsUndefined(); }
+  {
+    JSC::PutPropertySlot slot(error);
+    error->methodTable()->put(error, global, JSC::Identifier::fromString(vm, "errno"_s), NewNumber(vm, uv_err), slot);
+  }
+  if (scope.exception()) { scope.release(); return JSC::jsUndefined(); }
   SetProperty(global, error, "syscall", NewString(vm, syscall));
-  if (!path.empty()) SetProperty(global, error, "path", NewString(vm, path));
+  if (scope.exception()) { scope.release(); return JSC::jsUndefined(); }
+  if (!path.empty()) {
+    SetProperty(global, error, "path", NewString(vm, path));
+    if (scope.exception()) { scope.release(); return JSC::jsUndefined(); }
+  }
   return error;
 }
 
@@ -352,7 +362,7 @@ bool DrainTicks(JSC::JSGlobalObject* global) {
   // as a pass runs nothing; this is what makes re-entrant nextTicks (a
   // callback enqueuing another) run within a single drain.
   for (int it = 0; it < 10000; ++it) {
-    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
     JSC::CallData call_data = JSC::getCallData(g_tick_callback.get());
     if (call_data.type == JSC::CallData::Type::None) return ran_any;
     JSC::MarkedArgumentBuffer argv;

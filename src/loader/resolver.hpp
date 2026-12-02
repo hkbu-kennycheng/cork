@@ -144,7 +144,8 @@ class Resolver {
   // module). Returns the resolved absolute filename. Throws on failure.
   std::string require_resolve(std::string_view request,
                               const std::string& parent_dir,
-                              const ResolveOptions& options = {});
+                              const ResolveOptions& options = {},
+                              std::string* out_dep0128_warning = nullptr);
 
   // Detects the module format for a resolved file URL, consulting the nearest
   // package.json "type" for ".js" files.
@@ -158,6 +159,10 @@ class Resolver {
 
   // Clears the package.json / resolution caches (used by tests & watch mode).
   void clear_cache();
+
+  // Loads and validates a --experimental-package-map JSON file.
+  // Throws ResolverError("ERR_PACKAGE_MAP_INVALID", ...) on error.
+  void set_package_map(const std::string& map_path);
 
   // Internal implementation (exposed for the internal ResolverCore helpers
   // and unit tests; not part of the public integration surface).

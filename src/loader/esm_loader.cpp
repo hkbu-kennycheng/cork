@@ -11,6 +11,7 @@
 #include <cctype>
 #include <string>
 #include <string_view>
+#include <algorithm>
 #include <vector>
 
 #include "loader/builtin_registry.hpp"
@@ -192,6 +193,27 @@ std::string BuildJsonEsmSource(std::string_view json_source) {
   std::string_view body = json_source;
   JsonStripBom(&body);
 
+  // Detect unterminated JSON string literals so dynamic/static JSON imports
+  // report a clear JSON SyntaxError with position (matching Node/V8).
+  {
+    bool in_str = false;
+    bool esc = false;
+    for (size_t i = 0; i < body.size(); ++i) {
+      char c = body[i];
+      if (in_str) {
+        if (esc) { esc = false; continue; }
+        if (c == '\\') { esc = true; continue; }
+        if (c == '"') { in_str = false; }
+      } else {
+        if (c == '"') { in_str = true; }
+      }
+    }
+    if (in_str) {
+      return "throw new SyntaxError(\"Unterminated string in JSON at position " +
+             std::to_string(body.size()) + "\");\nexport default undefined;\n";
+    }
+  }
+
   std::string out;
   out.reserve(json_source.size() + 64);
   // JSON is a subset of JS expression syntax (U+2028/U+2029 in string
@@ -239,7 +261,19 @@ ResolveResult EsmLoaderCore::Resolve(std::string_view specifier,
   ResolveOptions opts;
   opts.conditions = {"node", "import", "default"};
   opts.require_mode = false;
-  return resolver_.resolve(specifier, referrer_url, opts);
+  try {
+    ResolveResult r = resolver_.resolve(specifier, referrer_url, opts);
+    if (r.url.compare(0, 7, "file://") == 0) {
+      resolved_cache_[r.url] = r;
+    }
+    return r;
+  } catch (const ResolverError& err) {
+    if (err.code() == "ERR_MODULE_NOT_FOUND") {
+      auto it = resolved_cache_.find(std::string(specifier));
+      if (it != resolved_cache_.end()) return it->second;
+    }
+    throw;
+  }
 }
 
 static std::string DecodeDataUrl(std::string_view url, std::string* mime_out) {
@@ -302,18 +336,45 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
   EsmSource out;
   out.url = result.url;
 
-  if (result.format == ModuleFormat::kRemote && result.url.compare(0, 5, "data:") == 0) {
+  if (result.url.compare(0, 5, "data:") == 0) {
     std::string mime;
     std::string decoded = DecodeDataUrl(result.url, &mime);
     if (mime == "application/json") {
-      out.source = BuildJsonEsmSource(decoded);
+      std::string_view body = decoded;
+      JsonStripBom(&body);
+      bool in_str = false;
+      bool esc = false;
+      for (size_t i = 0; i < body.size(); ++i) {
+        char c = body[i];
+        if (in_str) {
+          if (esc) { esc = false; continue; }
+          if (c == '\\') { esc = true; continue; }
+          if (c == '"') in_str = false;
+        } else {
+          if (c == '"') in_str = true;
+        }
+      }
+      if (in_str) {
+        out.source = "throw new SyntaxError(\"Unterminated string in JSON at position " +
+                     std::to_string(body.size()) + "\");\nexport default undefined;\n";
+      } else {
+        out.source = "const __json = (";
+        out.source.append(body.data(), body.size());
+        out.source += ");\nexport default __json;\n";
+      }
       out.format = ModuleFormat::kJson;
       out.is_synthetic = true;
       return out;
     }
-    out.source = std::move(decoded);
-    out.format = ModuleFormat::kModule;
-    return out;
+    if (mime == "text/javascript" || mime == "application/javascript") {
+      out.source = std::move(decoded);
+      out.format = ModuleFormat::kModule;
+      return out;
+    }
+    ResolverError err("ERR_UNKNOWN_MODULE_FORMAT",
+                      "Unknown module format: " + mime + " for URL " + result.url);
+    err.set_url(result.url);
+    throw err;
   }
 
   if (result.format == ModuleFormat::kBuiltins) {
@@ -352,9 +413,91 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
       out.format = ModuleFormat::kModule;
       return out;
     case ModuleFormat::kCommonJS: {
+      if (result.url.size() >= 3 &&
+          result.url.compare(result.url.size() - 3, 3, ".js") == 0) {
+        auto pkg = resolver_.get_package_json_config(result.url);
+        if ((!pkg || pkg->type.empty()) && ContainsEsmSyntax(loaded->source)) {
+          out.source = std::move(loaded->source);
+          out.format = ModuleFormat::kModule;
+          return out;
+        }
+      }
       // CJS target imported from ESM: synthetic interop wrapper with static
       // named exports (the lightweight cjs-module-lexer equivalent).
       std::vector<std::string> names = LexCjsNamedExports(loaded->source);
+      // Also follow simple CJS re-exports: `module.exports = require('...')`
+      // and Babel/TS `__exportStar` (`Object.keys(x).forEach(...)` over `require('...')`).
+      {
+        std::string_view src_sv = loaded->source;
+        std::vector<std::string> reexport_specs;
+        // Find `module.exports = require('...')`
+        for (size_t pos = 0; (pos = src_sv.find("module.exports", pos)) != std::string_view::npos; pos += 14) {
+          size_t q = pos + 14;
+          while (q < src_sv.size() && (src_sv[q] == ' ' || src_sv[q] == '\t')) ++q;
+          if (q < src_sv.size() && src_sv[q] == '=' && (q + 1 >= src_sv.size() || src_sv[q + 1] != '=')) {
+            ++q;
+            while (q < src_sv.size() && (src_sv[q] == ' ' || src_sv[q] == '\t')) ++q;
+            if (src_sv.substr(q, 7) == "require") {
+              q += 7;
+              while (q < src_sv.size() && (src_sv[q] == ' ' || src_sv[q] == '\t')) ++q;
+              if (q < src_sv.size() && src_sv[q] == '(') {
+                ++q;
+                while (q < src_sv.size() && (src_sv[q] == ' ' || src_sv[q] == '\t')) ++q;
+                if (q < src_sv.size() && (src_sv[q] == '\'' || src_sv[q] == '"')) {
+                  char quote = src_sv[q++];
+                  size_t end = src_sv.find(quote, q);
+                  if (end != std::string_view::npos) {
+                    reexport_specs.emplace_back(src_sv.substr(q, end - q));
+                  }
+                }
+              }
+            }
+          }
+        }
+        // Find `Object.keys(<var>).forEach(` and resolve `var <var> = require('...')`
+        if (src_sv.find("Object.keys(") != std::string_view::npos &&
+            src_sv.find(".forEach(") != std::string_view::npos) {
+          for (size_t pos = 0; (pos = src_sv.find("require(", pos)) != std::string_view::npos; pos += 8) {
+            size_t q = pos + 8;
+            while (q < src_sv.size() && (src_sv[q] == ' ' || src_sv[q] == '\t')) ++q;
+            if (q < src_sv.size() && (src_sv[q] == '\'' || src_sv[q] == '"')) {
+              char quote = src_sv[q++];
+              size_t end = src_sv.find(quote, q);
+              if (end != std::string_view::npos) {
+                reexport_specs.emplace_back(src_sv.substr(q, end - q));
+              }
+            }
+          }
+        }
+        if (!reexport_specs.empty()) {
+          std::string parent_dir;
+          try {
+            std::string ppath = file_url_to_path(result.url);
+            size_t sl = ppath.find_last_of('/');
+            if (sl != std::string::npos) parent_dir = ppath.substr(0, sl);
+          } catch (...) {}
+          if (!parent_dir.empty()) {
+            ResolveOptions ropts;
+            ropts.conditions = {"node", "require", "default"};
+            ropts.require_mode = true;
+            for (const auto& spec : reexport_specs) {
+              try {
+                std::string target = resolver_.require_resolve(spec, parent_dir, ropts);
+                if (!target.empty() && target != result.url) {
+                  std::string target_url = (target.rfind("file://", 0) == 0) ? target : path_to_file_url(target);
+                  if (auto sub = LoadCjsSource(target_url, resolver_)) {
+                    for (const auto& n : LexCjsNamedExports(sub->source)) {
+                      if (std::find(names.begin(), names.end(), n) == names.end()) {
+                        names.push_back(n);
+                      }
+                    }
+                  }
+                }
+              } catch (...) {}
+            }
+          }
+        }
+      }
       out.source = BuildCjsEsmWrapper(loaded->url, names);
       out.format = ModuleFormat::kCommonJS;
       out.is_synthetic = true;
@@ -363,6 +506,22 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
     case ModuleFormat::kAddons: {
       ResolverError err("ERR_UNKNOWN_FILE_EXTENSION",
                         ".node addons are not supported by the Cork ESM loader");
+      err.set_url(result.url);
+      throw err;
+    }
+    case ModuleFormat::kUnknown: {
+      size_t slash = result.url.find_last_of('/');
+      std::string_view base = (slash == std::string_view::npos)
+          ? std::string_view(result.url)
+          : std::string_view(result.url).substr(slash + 1);
+      if (base.find('.') == std::string_view::npos && ContainsEsmSyntax(loaded->source)) {
+        out.source = std::move(loaded->source);
+        out.format = ModuleFormat::kModule;
+        return out;
+      }
+      ResolverError err("ERR_UNKNOWN_FILE_EXTENSION",
+                        std::string("Unknown file type ") +
+                            module_format_name(result.format));
       err.set_url(result.url);
       throw err;
     }

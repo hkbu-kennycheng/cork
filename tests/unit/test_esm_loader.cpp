@@ -191,7 +191,7 @@ void TestCore() {
   CHECK(src.source.find("export const helper = __cork_m[\"helper\"];") !=
         std::string::npos);
   CHECK(src.source.find("export default __cork_m;") != std::string::npos);
-  CHECK(src.source.find("export const __esModule = true;") !=
+  CHECK(src.source.find("export { __cork_m as \"module.exports\" };") !=
         std::string::npos);
 
   // ESM module file loads verbatim.

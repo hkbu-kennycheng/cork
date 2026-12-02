@@ -1,0 +1,998 @@
+{
+  "suite": "es-module",
+  "wave": "wave3-modules-fs",
+  "archMode": "x86_64",
+  "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
+  "upstreamVersion": "v24.22.3",
+  "timeoutMs": 120000,
+  "elapsedSeconds": 5.3,
+  "summary": {
+    "total": 99,
+    "executed": 75,
+    "pass": 75,
+    "fail": 0,
+    "skip": 24,
+    "timeout": 0,
+    "error": 0,
+    "passRate": 100.0
+  },
+  "regressions": [],
+  "xpasses": [],
+  "results": [
+    {
+      "test": "test/es-module/test-cjs-esm-warn.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 455,
+      "flags": [],
+      "stdout": "TAP version 13\n# Subtest: CJS \u2194\ufe0e ESM interop warnings\nok 1 - \nok 2 - \nok 3 - CJS \u2194\ufe0e ESM interop warnings\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-cjs-legacyMainResolve-permission.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals",
+        "--permission",
+        "--allow-fs-read=*",
+        "--allow-child-process"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-cjs-legacyMainResolve.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-cjs-prototype-pollution.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 159,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-disable-require-module-with-detection.js",
+      "status": "SKIP",
+      "reason": "v8-only",
+      "duration_ms": 0,
+      "flags": [
+        "--no-experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-dynamic-import-script-lifetime.js",
+      "status": "SKIP",
+      "reason": "flag:--experimental-vm-modules",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-gc",
+        "--experimental-vm-modules"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-assertionless-json-import.js",
+      "status": "SKIP",
+      "reason": "flag:--experimental-loader",
+      "duration_ms": 0,
+      "flags": [
+        "--experimental-loader",
+        "./test/fixtures/es-module-loaders/assertionless-json-import.mjs"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-cjs-builtins.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 285,
+      "flags": [],
+      "stdout": "TAP version 13\n# Subtest: ESM: importing builtins & CJS\nok 1 - should work\nok 2 - ESM: importing builtins & CJS\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-cjs-exports.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 455,
+      "flags": [],
+      "stdout": "TAP version 13\n# Subtest: ESM: importing CJS\nok 1 - should support valid CJS exports\nok 2 - should error on invalid CJS exports\nok 3 - ESM: importing CJS\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-cjs-main.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 198,
+      "flags": [],
+      "stdout": "TAP version 13\n# Subtest: ESM: importing CJS\nok 1 - should work\nok 2 - ESM: importing CJS\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-data-urls.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 188,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-dynamic-import-attribute.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 72,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-dynamic-import-commonjs.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 100,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-dynamic-import-mutating-fs.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 197,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-dynamic-import.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 198,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-encoded-path-native.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 307,
+      "flags": [],
+      "stdout": "TAP version 13\n# Subtest: ESM: importing an encoded path\nok 1 - should throw\nok 2 - ESM: importing an encoded path\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-error-cache.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 157,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-import-attributes-errors.js",
+      "status": "SKIP",
+      "reason": "jsc-engine-limits",
+      "duration_ms": 0,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-import-attributes-validation-text.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals",
+        "--experimental-import-text"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-import-attributes-validation.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-in-require-cache.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 153,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-invalid-data-urls.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 148,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-invalid-pjson.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 186,
+      "flags": [],
+      "stdout": "TAP version 13\n# Subtest: ESM: Package.json\nok 1 - should throw on invalid pson\nok 2 - ESM: Package.json\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-loader-cache-clearing.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 215,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-loader-modulemap.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-loader-search.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-long-path-win.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-preserve-symlinks-main.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 731,
+      "flags": [],
+      "stdout": "TAP version 13\n# Subtest: Invoke the main file via a symlink.\nok 1 - should resolve relative imports in the main file\nok 2 - should resolve relative imports in the main file when file extension is omitted\nok 3 - should resolve relative imports in the main file when filename(index.js) is omitted\nok 4 - Invoke the main file via a symlink.\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-preserve-symlinks.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 373,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-repl-imports.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 158,
+      "flags": [],
+      "stdout": "TAP version 13\n# Subtest: ESM: REPL runs\nok 1 - \nok 2 - ESM: REPL runs\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-repl.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 162,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-require-race-condition.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 184,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-symlink-main.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 520,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-symlink-type.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 604,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-symlink.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 525,
+      "flags": [],
+      "stdout": "",
+      "stderr": "Error [ERR_IMPORT_ATTRIBUTE_MISSING]: Module \"file:///tmp/cork-nc-q0g31f_2/.tmp.0/ignore_extension.json\" needs an import attribute of \"type: json\"\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_IMPORT_ATTRIBUTE_MISSING'\n}\n"
+    },
+    {
+      "test": "test/es-module/test-esm-type-field-errors-2.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 315,
+      "flags": [
+        "--no-experimental-require-module"
+      ],
+      "stdout": "TAP version 13\n# Subtest: Errors related to ESM type field\nok 1 - Should throw an error when loading CJS from a `type: \"module\"` package.\nok 2 - Errors related to ESM type field\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-type-field-errors.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 651,
+      "flags": [],
+      "stdout": "TAP version 13\n# Subtest: ESM type field errors\nok 1 - .cjs file\nok 2 - .mjs file\nok 3 - package.json with \"type\": \"module\"\nok 4 - package.json with \"type\": \"commonjs\"\nok 5 - package.json with no \"type\" field\nok 6 - --input-type=module disallowed for files\nok 7 - ESM type field errors\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-undefined-cjs-global-like-variables.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 139,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-unknown-extension.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 675,
+      "flags": [],
+      "stdout": "TAP version 13\n# Subtest: ESM: unknown specifiers\nok 1 - should throw\nok 2 - should throw\nok 3 - ESM: unknown specifiers\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-url-extname.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-esm-windows.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 485,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-import-module-retry-require-errored.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 437,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-import-preload-require-cycle.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 279,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-import-require-tla-twice.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 282,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-loaders-hidden-from-users.js",
+      "status": "SKIP",
+      "reason": "flag:--expose-internals",
+      "duration_ms": 0,
+      "flags": [
+        "--expose-internals"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-esm-from-imported-cjs.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 394,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-cached-tla.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 155,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-conditional-exports-module.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 151,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-conditional-exports.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 162,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-cycle-cjs-esm-esm.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 144,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-cycle-esm-cjs-esm-esm.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 482,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-cycle-esm-cjs-esm.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 587,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-cycle-esm-esm-cjs-esm-esm.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 563,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-cycle-esm-esm-cjs-esm.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 634,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-default-extension.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 147,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-defined-esmodule.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 155,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-detect-entry-point-aou.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 160,
+      "flags": [
+        "--experimental-require-module",
+        "--abort-on-uncaught-exception"
+      ],
+      "stdout": "hello\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-detect-entry-point.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 158,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "hello\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-dont-detect-cjs.js",
+      "status": "SKIP",
+      "reason": "v8-only",
+      "duration_ms": 0,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-dynamic-import-1.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 173,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "world\nworld\nok\npackage-type-module\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-dynamic-import-2.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 176,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "world\nworld\nok\npackage-type-module\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-dynamic-import-3.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 154,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-dynamic-import-4.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 155,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-error-catching.js",
+      "status": "SKIP",
+      "reason": "v8-only",
+      "duration_ms": 0,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-errors.js",
+      "status": "SKIP",
+      "reason": "v8-only",
+      "duration_ms": 0,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-feature-detect.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 522,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-implicit.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 196,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-preload.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 1073,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-retry-import-errored-2.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 171,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-retry-import-errored.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 154,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-retry-import-evaluating.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 161,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-synchronous-rejection-handling.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 154,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-error-metadata.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 156,
+      "flags": [
+        "--experimental-print-required-tla"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-execution.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 254,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-instantiation-error.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 160,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-nested.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 158,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-print-execution.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 278,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-rejected.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 147,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-resolved.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 146,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-retry-import-2.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 158,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-retry-import.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 152,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-retry-require.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 153,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-tla-unresolved.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 175,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-transpiled.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 454,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-twice.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 222,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "world\nworld\nok\npackage-type-module\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-warning.js",
+      "status": "SKIP",
+      "reason": "v8-only",
+      "duration_ms": 0,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module-with-detection.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 201,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "executed\nexecuted\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-module.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 85,
+      "flags": [
+        "--experimental-require-module"
+      ],
+      "stdout": "world\nok\npackage-type-module\n",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-require-node-modules-warning.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 392,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-vm-compile-function-leak.js",
+      "status": "SKIP",
+      "reason": "flag:--max-old-space-size",
+      "duration_ms": 0,
+      "flags": [
+        "--max-old-space-size=16",
+        "--trace-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-vm-compile-function-lineoffset.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 161,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-vm-contextified-script-leak.js",
+      "status": "SKIP",
+      "reason": "flag:--max-old-space-size",
+      "duration_ms": 0,
+      "flags": [
+        "--max-old-space-size=16",
+        "--trace-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-vm-main-context-default-loader-eval.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 148,
+      "flags": [],
+      "stdout": "",
+      "stderr": "(node:32762) ExperimentalWarning: vm.USE_MAIN_CONTEXT_DEFAULT_LOADER is an experimental feature and might change at any time\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+      "test": "test/es-module/test-vm-main-context-default-loader.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 85,
+      "flags": [],
+      "stdout": "",
+      "stderr": "(node:32781) ExperimentalWarning: vm.USE_MAIN_CONTEXT_DEFAULT_LOADER is an experimental feature and might change at any time\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+      "test": "test/es-module/test-vm-source-text-module-leak.js",
+      "status": "SKIP",
+      "reason": "flag:--experimental-vm-modules",
+      "duration_ms": 0,
+      "flags": [
+        "--experimental-vm-modules",
+        "--max-old-space-size=16",
+        "--trace-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-vm-synthetic-module-leak.js",
+      "status": "SKIP",
+      "reason": "flag:--experimental-vm-modules",
+      "duration_ms": 0,
+      "flags": [
+        "--experimental-vm-modules",
+        "--max-old-space-size=16"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-wasm-memory-out-of-bound.js",
+      "status": "SKIP",
+      "reason": "jsc-engine-limits",
+      "duration_ms": 0,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-wasm-simple.js",
+      "status": "SKIP",
+      "reason": "jsc-engine-limits",
+      "duration_ms": 0,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/es-module/test-wasm-web-api.js",
+      "status": "SKIP",
+      "reason": "jsc-engine-limits",
+      "duration_ms": 0,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

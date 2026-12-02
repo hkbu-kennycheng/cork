@@ -861,7 +861,7 @@ void DrainProcessesImpl(JSGlobalObject* global) {
           JSC::MarkedArgumentBuffer argv;
           argv.append(NewNumber(vm, i));
           argv.append(NewString(vm, data));
-          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
           JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
           if (scope.exception()) scope.tryClearException();
         }
@@ -877,7 +877,7 @@ void DrainProcessesImpl(JSGlobalObject* global) {
           c->ipc_in_buf.erase(0, pos + 1);
           JSC::MarkedArgumentBuffer argv;
           argv.append(NewString(vm, line));
-          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
           JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
           if (scope.exception()) scope.tryClearException();
         }
@@ -885,7 +885,7 @@ void DrainProcessesImpl(JSGlobalObject* global) {
           c->ipc_eof_emitted = true;
           JSC::MarkedArgumentBuffer argv;
           argv.append(jsNull());
-          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
           JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
           if (scope.exception()) scope.tryClearException();
         }
@@ -900,7 +900,7 @@ void DrainProcessesImpl(JSGlobalObject* global) {
           argv.append(NewNumber(vm, c->exit_status));
           const char* sn = SignalName(c->exit_signal);
           argv.append(sn ? NewString(vm, sn) : jsNull());
-          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
           JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
           if (scope.exception()) scope.tryClearException();
         }
@@ -923,7 +923,7 @@ void DrainProcessesImpl(JSGlobalObject* global) {
           ch->in_buf.erase(0, pos + 1);
           JSC::MarkedArgumentBuffer argv;
           argv.append(NewString(vm, line));
-          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
           JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
           if (scope.exception()) scope.tryClearException();
         }
@@ -936,7 +936,7 @@ void DrainProcessesImpl(JSGlobalObject* global) {
         JSC::CallData cd = JSC::getCallData(fn);
         if (cd.type != JSC::CallData::Type::None) {
           JSC::MarkedArgumentBuffer argv;
-          JSC::ThrowScope scope = JSC::ThrowScope(vm);
+          JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
           JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
           if (scope.exception()) scope.tryClearException();
         }

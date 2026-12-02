@@ -17,6 +17,7 @@
 #include <JavaScriptCore/CallData.h>
 #include <JavaScriptCore/CallFrame.h>
 #include <JavaScriptCore/CatchScope.h>
+#include <JavaScriptCore/DeferredWorkTimer.h>
 #include <JavaScriptCore/InitializeThreading.h>
 #include <JavaScriptCore/JSGlobalObjectInlines.h>
 #include <JavaScriptCore/JSCJSValueInlines.h>
@@ -73,6 +74,7 @@ bool CorkVM::Initialise() {
   static std::once_flag jsc_init_once;
   std::call_once(jsc_init_once, []() {
     WTF::initialize();
+    WTF::initializeMainThread();
     JSC::Options::initialize([]() {
       JSC::Options::useSharedArrayBuffer() = true;
       JSC::Options::useTailCalls() = false;
@@ -190,7 +192,7 @@ bool CorkVM::EvalModule(const std::string& source, const std::string& filename) 
   JSC::VM& vm = this->vm();
   JSC::JSLockHolder lock(vm);
   impl_->global->setEvalSourceInfo(source, true);
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   impl_->cjs->EvalModule(impl_->global, source, filename);
   if (scope.exception()) {
     JSC::JSValue ex = scope.exception();
@@ -213,6 +215,20 @@ bool CorkVM::EvalPrint(const std::string& source, const std::string& filename) {
 
 void CorkVM::SetRequireModule(bool allow) {
   if (impl_ && impl_->cjs) impl_->cjs->SetAllowRequireEsm(allow);
+}
+
+bool CorkVM::SetPackageMap(const std::string& path, std::string* err) {
+  if (!impl_ || !impl_->cjs) return false;
+  try {
+    impl_->cjs->SetPackageMap(path);
+    return true;
+  } catch (const loader::ResolverError& e) {
+    if (err) *err = e.what();
+    return false;
+  } catch (const std::exception& e) {
+    if (err) *err = e.what();
+    return false;
+  }
 }
 
 bool CorkVM::Preload(const std::vector<std::string>& modules) {
@@ -260,6 +276,7 @@ void CorkVM::DrainMicrotasks() {
       },
       this);
   if (impl_->global) impl_->global->flushPromiseRejections();
+  this->vm().finalizeSynchronousJSExecution();
 }
 
 int CorkVM::RequestedExitCode() {
@@ -301,12 +318,22 @@ int CorkVM::Run() {
   loop_.callbacks().pending = [this]() {
     JSC::JSLockHolder lock(this->vm());
     bindings::DrainFs(impl_->global);
+    bindings::DrainNet(impl_->global);
   };
   // beforeExit: give JS one last chance to schedule work. runBeforeExit
   // emits the JS 'beforeExit' event; keep_going is true when JS scheduled
   // more work (a nextTick/microtask/timer/immediate), detected by the
   // checkpoint running inside runBeforeExit + the drain below.
   loop_.callbacks().before_exit = [this]() -> bool {
+    while (vm().deferredWorkTimer->hasAnyPendingWork() &&
+           !vm().hasPendingTerminationException() &&
+           bindings::RequestedExitCode() < 0) {
+      vm().deferredWorkTimer->runRunLoop();
+      DrainMicrotasks();
+      if (loop_.checkpoint().NextTickSize() > 0 || uv_loop_alive(loop_.uv())) {
+        return true;
+      }
+    }
     if (!impl_->global->runBeforeExit()) return false;
     DrainMicrotasks();
     // Any nextTick/microtask scheduled from beforeExit handlers leaves the
@@ -314,7 +341,7 @@ int CorkVM::Run() {
     // liveness check then re-arms. Report keep_going when JS still has
     // queued work by checking process._tickInfo via a zero-cost probe: a
     // pending nextTick shows as _tickInfo.count from the last drain.
-    return loop_.checkpoint().NextTickSize() > 0;
+    return bindings::RequestedExitCode() < 0;
   };
   // The terminal 'exit' event is emitted exactly once, from emitExit().
   loop_.callbacks().exit = [this]() { emitExit(); };
@@ -347,7 +374,11 @@ void CorkVM::emitExit() {
                   JSC::jsBoolean(true));
   JSC::JSValue code =
       proc->get(impl_->global, JSC::Identifier::fromString(vm, "exitCode"_s));
-  int exit_code = code.isNumber() ? static_cast<int>(code.toNumber(impl_->global)) : 0;
+  JSC::JSValue expl0 =
+      proc->get(impl_->global, JSC::Identifier::fromString(vm, "_exitCodeExplicit"_s));
+  int exit_code = (expl0.toBoolean(impl_->global) && code.isNumber())
+                      ? static_cast<int>(code.toNumber(impl_->global))
+                      : (bindings::RequestedExitCode() >= 0 ? bindings::RequestedExitCode() : 0);
   JSC::JSValue emit =
       proc->get(impl_->global, JSC::Identifier::fromString(vm, "emit"_s));
   {
@@ -359,7 +390,7 @@ void CorkVM::emitExit() {
     JSC::MarkedArgumentBuffer argv;
     argv.append(JSC::jsString(vm, WTF::String::fromUTF8("exit")));
     argv.append(JSC::jsNumber(exit_code));
-    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
     JSC::call(impl_->global, emit, cd, process, JSC::ArgList(argv));
     if (scope.exception()) (void)scope.tryClearException();
   }

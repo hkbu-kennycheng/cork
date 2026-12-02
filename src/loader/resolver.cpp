@@ -307,6 +307,18 @@ std::optional<std::string> read_file(const std::string& path) {
   return ss.str();
 }
 
+std::optional<std::string> read_package_json_or_throw(const std::string& path) {
+  if (!file_exists(path)) return std::nullopt;
+  std::ifstream in(path, std::ios::binary);
+  if (!in) {
+    throw ResolverError("ERR_INVALID_PACKAGE_CONFIG",
+                        "Cannot read package config " + path);
+  }
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
 // ---------------------------------------------------------------------------
 // Built-in module registry
 // ---------------------------------------------------------------------------
@@ -318,8 +330,8 @@ std::set<std::string>& builtin_set() {
       "events", "module", "os", "path", "path/posix", "path/win32",
       "process", "string_decoder", "timers", "url", "util", "util/types",
       // Tier 2
-      "fs", "fs/promises", "stream", "stream/promises", "stream/web",
-      "diagnostics_channel", "querystring", "v8",
+      "fs", "fs/promises", "stream", "stream/iter", "stream/promises", "stream/web",
+      "diagnostics_channel", "querystring", "v8", "zlib", "zlib/iter",
       // internal/* (hidden from user code; registered with the prefix)
       "internal/errors", "internal/buffer", "internal/process",
       "internal/validators", "internal/util", "internal/modules/cjs/loader",
@@ -504,7 +516,10 @@ bool path_is_absolute(std::string_view path) {
 
 std::string path_normalize(std::string_view path) {
   bool absolute = path_is_absolute(path);
-  bool trailing = !path.empty() && path.back() == '/';
+  bool trailing = !path.empty() &&
+      (path.back() == '/' || path == "." || path == ".." ||
+       (path.size() >= 2 && path.compare(path.size() - 2, 2, "/.") == 0) ||
+       (path.size() >= 3 && path.compare(path.size() - 3, 3, "/..") == 0));
   std::vector<std::string> stack;
   size_t i = 0;
   while (i < path.size()) {
@@ -614,12 +629,21 @@ struct Resolver::Impl {
   std::unordered_map<std::string, std::shared_ptr<const PackageJsonConfig>>
       dir_pkg_cache;
 
+  struct PackageMapEntry {
+    std::string key;
+    std::string dir;
+    std::unordered_map<std::string, std::string> deps;
+  };
+  bool has_package_map = false;
+  std::vector<PackageMapEntry> package_map_entries;
+  std::unordered_map<std::string, size_t> package_map_by_key;
+
   std::shared_ptr<const PackageJsonConfig> package_json_for_dir(
       const std::string& dir) {
     auto it = dir_pkg_cache.find(dir);
     if (it != dir_pkg_cache.end()) return it->second;
     std::string pj = dir + "/package.json";
-    auto text = read_file(pj);
+    auto text = read_package_json_or_throw(pj);
     std::shared_ptr<const PackageJsonConfig> config;
     if (text) {
       config = parse_package_json(path_to_file_url(pj), *text);
@@ -634,6 +658,10 @@ struct Resolver::Impl {
       const std::string& path) {
     std::string dir = path_dirname(path);
     while (true) {
+      if (dir == "node_modules" ||
+          (dir.size() >= 13 && dir.compare(dir.size() - 13, 13, "/node_modules") == 0)) {
+        break;
+      }
       auto config = package_json_for_dir(dir);
       if (config) return config;
       std::string parent = path_dirname(dir);
@@ -665,6 +693,90 @@ std::shared_ptr<const PackageJsonConfig> Resolver::get_package_json_config(
 void Resolver::clear_cache() {
   impl_->pkg_cache.clear();
   impl_->dir_pkg_cache.clear();
+}
+
+void Resolver::set_package_map(const std::string& map_path) {
+  std::error_code ec;
+  fs::path abs_map = fs::weakly_canonical(fs::absolute(fs::path(map_path), ec), ec);
+  std::string resolved_map = ec ? map_path : abs_map.string();
+  std::ifstream ifs(resolved_map, std::ios::binary);
+  if (!ifs) {
+    throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Cannot read package map file: " + map_path);
+  }
+  std::ostringstream ss;
+  ss << ifs.rdbuf();
+  std::string content = ss.str();
+
+  JsonPtr root;
+  try {
+    root = parse_json(content);
+  } catch (const ResolverError& e) {
+    throw ResolverError("ERR_PACKAGE_MAP_INVALID", std::string("Invalid package map JSON: ") + e.what());
+  }
+  if (!root || !root->is_object()) {
+    throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map root must be an object");
+  }
+  const JsonValue* packages = root->find("packages");
+  if (!packages || !packages->is_object()) {
+    throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map missing 'packages' object");
+  }
+
+  std::string map_dir = path_dirname(resolved_map);
+  impl_->package_map_entries.clear();
+  impl_->package_map_by_key.clear();
+  std::unordered_map<std::string, std::string> seen_dirs;
+
+  for (const auto& [pkg_key, pkg_val] : packages->members) {
+    if (!pkg_val || !pkg_val->is_object()) {
+      throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map entry '" + pkg_key + "' must be an object");
+    }
+    const JsonValue* url_val = pkg_val->find("url");
+    if (!url_val || !url_val->is_string()) {
+      throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map entry '" + pkg_key + "' missing string 'url'");
+    }
+    const std::string& url_str = url_val->str;
+    std::string raw_dir;
+    size_t scheme_pos = url_str.find("://");
+    if (scheme_pos != std::string::npos) {
+      if (url_str.rfind("file://", 0) != 0) {
+        throw ResolverError("ERR_PACKAGE_MAP_INVALID",
+                            "Package map entry '" + pkg_key + "' has unsupported URL scheme: " + url_str);
+      }
+      raw_dir = file_url_to_path(url_str);
+    } else {
+      raw_dir = path_normalize(path_join(map_dir, url_str));
+    }
+    fs::path cp = fs::weakly_canonical(fs::path(raw_dir), ec);
+    std::string canon_dir = ec ? path_normalize(raw_dir) : cp.string();
+    if (canon_dir.size() > 1 && canon_dir.back() == '/') canon_dir.pop_back();
+
+    auto dup_it = seen_dirs.find(canon_dir);
+    if (dup_it != seen_dirs.end()) {
+      throw ResolverError("ERR_PACKAGE_MAP_INVALID",
+                          "Duplicate package URL '" + canon_dir + "' for '" + dup_it->second + "' and '" + pkg_key + "'");
+    }
+    seen_dirs.emplace(canon_dir, pkg_key);
+
+    Resolver::Impl::PackageMapEntry entry;
+    entry.key = pkg_key;
+    entry.dir = std::move(canon_dir);
+    const JsonValue* deps_val = pkg_val->find("dependencies");
+    if (deps_val) {
+      if (!deps_val->is_object()) {
+        throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map dependencies for '" + pkg_key + "' must be an object");
+      }
+      for (const auto& [dk, dv] : deps_val->members) {
+        if (!dv || !dv->is_string()) {
+          throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map dependency '" + dk + "' must be a string");
+        }
+        entry.deps.emplace(dk, dv->str);
+      }
+    }
+    size_t idx = impl_->package_map_entries.size();
+    impl_->package_map_by_key.emplace(pkg_key, idx);
+    impl_->package_map_entries.push_back(std::move(entry));
+  }
+  impl_->has_package_map = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -741,7 +853,7 @@ std::string interpolate_pattern(std::string_view target, std::string_view sub) {
   return out;
 }
 
-static const char* kCjsExtensions[] = {".js", ".json", ".node", ".cjs", ".mjs"};
+static const char* kCjsExtensions[] = {".js", ".json", ".node"};
 
 class ResolverCore {
  public:
@@ -853,6 +965,47 @@ class ResolverCore {
     } else if (starts_with(req, "/")) {
       target = path_normalize(req);
     } else {
+      if (impl_.has_package_map) {
+        std::error_code pm_ec;
+        fs::path cp = fs::weakly_canonical(fs::path(parent_dir), pm_ec);
+        std::string canon_parent = pm_ec ? path_normalize(parent_dir) : cp.string();
+        if (canon_parent.size() > 1 && canon_parent.back() == '/') canon_parent.pop_back();
+
+        const Resolver::Impl::PackageMapEntry* best = nullptr;
+        size_t best_len = 0;
+        for (const auto& entry : impl_.package_map_entries) {
+          bool match = (canon_parent == entry.dir) ||
+                       (canon_parent.size() > entry.dir.size() &&
+                        canon_parent.compare(0, entry.dir.size(), entry.dir) == 0 &&
+                        (entry.dir == "/" || canon_parent[entry.dir.size()] == '/'));
+          if (match && entry.dir.size() >= best_len) {
+            best = &entry;
+            best_len = entry.dir.size();
+          }
+        }
+        if (!best) {
+          throw ResolverError(
+              "ERR_PACKAGE_MAP_EXTERNAL_FILE",
+              "Cannot resolve '" + req + "' from external file outside package map: " + parent_dir);
+        }
+        std::string name, subpath;
+        split_package_spec(req, name, subpath);
+        auto dep_it = best->deps.find(name);
+        if (dep_it != best->deps.end()) {
+          auto tgt_it = impl_.package_map_by_key.find(dep_it->second);
+          if (tgt_it == impl_.package_map_by_key.end()) {
+            throw ResolverError("ERR_MODULE_NOT_FOUND", "Cannot find module '" + req + "'");
+          }
+          const std::string& target_dir = impl_.package_map_entries[tgt_it->second].dir;
+          if (subpath == ".") {
+            if (file_exists(target_dir)) return target_dir;
+          }
+          ResolveResult r = resolve_from_package(
+              *make_minimal_config(target_dir), subpath, target_dir,
+              path_to_file_url(path_join(parent_dir, "noop.js")));
+          return r.filename;
+        }
+      }
       return node_modules_resolve(req, parent_dir);
     }
     if (target.size() > 1 && target.back() == '/') {
@@ -958,6 +1111,43 @@ class ResolverCore {
                              const std::string& parent_path,
                              const std::string& parent_url,
                              bool parent_is_file) {
+    if (impl_.has_package_map && parent_is_file) {
+      std::string parent_dir = path_dirname(parent_path);
+      std::error_code pm_ec;
+      fs::path cp = fs::weakly_canonical(fs::path(parent_dir), pm_ec);
+      std::string canon_parent = pm_ec ? path_normalize(parent_dir) : cp.string();
+      if (canon_parent.size() > 1 && canon_parent.back() == '/') canon_parent.pop_back();
+
+      const Resolver::Impl::PackageMapEntry* best = nullptr;
+      size_t best_len = 0;
+      for (const auto& entry : impl_.package_map_entries) {
+        bool match = (canon_parent == entry.dir) ||
+                     (canon_parent.size() > entry.dir.size() &&
+                      canon_parent.compare(0, entry.dir.size(), entry.dir) == 0 &&
+                      (entry.dir == "/" || canon_parent[entry.dir.size()] == '/'));
+        if (match && entry.dir.size() >= best_len) {
+          best = &entry;
+          best_len = entry.dir.size();
+        }
+      }
+      if (!best) {
+        throw ResolverError(
+            "ERR_PACKAGE_MAP_EXTERNAL_FILE",
+            "Cannot resolve '" + std::string(specifier) + "' from external file outside package map: " + parent_dir);
+      }
+      std::string name, subpath;
+      split_package_spec(std::string(specifier), name, subpath);
+      auto dep_it = best->deps.find(name);
+      if (dep_it != best->deps.end()) {
+        auto tgt_it = impl_.package_map_by_key.find(dep_it->second);
+        if (tgt_it == impl_.package_map_by_key.end()) {
+          throw ResolverError("ERR_MODULE_NOT_FOUND", "Cannot find package '" + name + "' imported from " + parent_url);
+        }
+        const std::string& target_dir = impl_.package_map_entries[tgt_it->second].dir;
+        return resolve_from_package(
+            *make_minimal_config(target_dir), subpath, target_dir, parent_url);
+      }
+    }
     std::string name, subpath;
     split_package_spec(specifier, name, subpath);
 
@@ -989,12 +1179,24 @@ class ResolverCore {
     while (true) {
       std::string pkg_dir = path_join(dir, "node_modules") + "/" + name;
       std::string pj_path = pkg_dir + "/package.json";
-      auto text = read_file(pj_path);
+      auto text = read_package_json_or_throw(pj_path);
       // Node's PACKAGE_RESOLVE: the FIRST package directory found wins. Any
       // resolution failure inside it propagates (it does not fall through to
       // outer node_modules directories).
       if (text) {
-        auto config = parse_package_json(path_to_file_url(pj_path), *text);
+        std::shared_ptr<const PackageJsonConfig> config;
+        try {
+          config = parse_package_json(path_to_file_url(pj_path), *text);
+        } catch (const ResolverError& e) {
+          if (e.code() == "ERR_INVALID_PACKAGE_CONFIG") {
+            std::string ref_path = parent_is_file ? parent_path : dir;
+            throw ResolverError(
+                "ERR_INVALID_PACKAGE_CONFIG",
+                "Invalid package config " + pj_path + " while importing \"" +
+                    name + "\" from " + ref_path + ".");
+          }
+          throw;
+        }
         std::string base_url = path_to_file_url(pkg_dir + "/noop.js");
         ResolveResult r =
             resolve_from_package(*config, subpath, pkg_dir, base_url);
@@ -1026,7 +1228,7 @@ class ResolverCore {
 
   static std::string package_name_for_dir(const std::string& pkg_dir) {
     std::string pj = pkg_dir + "/package.json";
-    auto text = read_file(pj);
+    auto text = read_package_json_or_throw(pj);
     if (!text) return {};
     // Lightweight: parse and read "name".
     try {
@@ -1181,6 +1383,16 @@ class ResolverCore {
                                        const std::string& subpath) {
     // exports can be a string/array (shorthand for ".") at the top level.
     if (!exports.is_object()) return &exports;
+    if (subpath == ".") {
+      bool has_dot_key = false;
+      for (const auto& [k, _] : exports.members) {
+        if (!k.empty() && k[0] == '.') { has_dot_key = true; break; }
+      }
+      if (!has_dot_key) {
+        match_key_.clear();
+        return &exports;
+      }
+    }
     // "." key for subpath "."; "./x" exact key.
     if (const JsonValue* exact = exports.find(subpath)) {
       match_key_.clear();
@@ -1594,7 +1806,8 @@ class ResolverCore {
                                 : dir;
     std::string dir_prefix = (clean_dir == "/") ? std::string() : clean_dir;
     std::string pj = dir_prefix + "/package.json";
-    auto text = read_file(pj);
+    auto text = read_package_json_or_throw(pj);
+    std::string invalid_main;
     if (text) {
       auto config = parse_package_json(path_to_file_url(pj), *text);
       if (config->has_exports) {
@@ -1615,10 +1828,27 @@ class ResolverCore {
         std::string idx = load_as_directory(main_path);
         if (!idx.empty()) return idx;
       }
+      if (!config->main.empty()) {
+        invalid_main = config->main;
+      }
     }
     for (const char* ext : kCjsExtensions) {
       std::string candidate = dir_prefix + "/index" + ext;
-      if (file_exists(candidate)) return candidate;
+      if (file_exists(candidate)) {
+        if (!invalid_main.empty()) {
+          dep0128_warning_ = "Invalid 'main' field in '" + pj + "' of '" + invalid_main +
+                             "'. Please either fix that or report it to the module author";
+        }
+        return candidate;
+      }
+    }
+    if (!invalid_main.empty()) {
+      std::string main_target = path_normalize(path_join(dir, invalid_main));
+      ResolverError err("ERR_MODULE_NOT_FOUND",
+                        "Cannot find module '" + main_target +
+                            "'. Please verify that the package.json has a valid \"main\" entry");
+      err.set_url(path_to_file_url(pj));
+      throw err;
     }
     return {};
   }
@@ -1652,18 +1882,30 @@ class ResolverCore {
     std::string dir = parent_dir;
     std::string first_not_found;
     while (true) {
-      std::string pkg_dir = path_join(dir, "node_modules") + "/" + name;
-      if (dir_exists(pkg_dir) || file_exists(pkg_dir)) {
-        try {
-          ResolveResult r = resolve_from_package(
-              *make_minimal_config(pkg_dir), subpath, pkg_dir,
-              path_to_file_url(path_join(parent_dir, "noop.js")));
-          return r.filename;
-        } catch (const ResolverError& e) {
-          if (first_not_found.empty()) first_not_found = e.what();
-          if (e.code() == "ERR_PACKAGE_PATH_NOT_EXPORTED") throw;
-          throw;  // CJS: first package dir found wins; deeper lookup continues
-                  // below.
+      bool is_nm_dir = (dir == "/node_modules") ||
+                       (dir.size() > 13 &&
+                        dir.compare(dir.size() - 13, 13, "/node_modules") == 0);
+      if (!is_nm_dir) {
+        std::string pkg_dir = path_join(dir, "node_modules") + "/" + name;
+        if (subpath == ".") {
+          if (file_exists(pkg_dir)) return pkg_dir;
+          for (const char* ext : {".js", ".json", ".node"}) {
+            std::string candidate = pkg_dir + ext;
+            if (file_exists(candidate)) return candidate;
+          }
+        }
+        if (dir_exists(pkg_dir) || file_exists(pkg_dir)) {
+          try {
+            ResolveResult r = resolve_from_package(
+                *make_minimal_config(pkg_dir), subpath, pkg_dir,
+                path_to_file_url(path_join(parent_dir, "noop.js")));
+            return r.filename;
+          } catch (const ResolverError& e) {
+            if (first_not_found.empty()) first_not_found = e.what();
+            if (e.code() == "ERR_PACKAGE_PATH_NOT_EXPORTED") throw;
+            throw;  // CJS: first package dir found wins; deeper lookup continues
+                    // below.
+          }
         }
       }
       std::string parent = path_dirname(dir);
@@ -1680,7 +1922,7 @@ class ResolverCore {
   static std::shared_ptr<const PackageJsonConfig> make_minimal_config(
       const std::string& pkg_dir) {
     std::string pj = pkg_dir + "/package.json";
-    auto text = read_file(pj);
+    auto text = read_package_json_or_throw(pj);
     if (!text) {
       auto config = std::make_shared<PackageJsonConfig>();
       config->id = path_to_file_url(pj);
@@ -1692,6 +1934,10 @@ class ResolverCore {
   Resolver::Impl& impl_;
   std::vector<std::string> conditions_;
   bool require_mode_ = false;
+  std::string dep0128_warning_;
+ public:
+  const std::string& dep0128_warning() const { return dep0128_warning_; }
+ private:
   std::string match_key_;  // last matching exports/imports pattern key
   int imports_depth_ = 0;
 };
@@ -1708,9 +1954,8 @@ ResolveResult Resolver::resolve(std::string_view specifier,
   if (starts_with(specifier, "node:")) {
     std::string normalized = normalize_builtin_specifier(specifier);
     if (normalized.empty()) {
-      ResolverError err("ERR_MODULE_NOT_FOUND",
-                        "Cannot find module '" + std::string(specifier) +
-                            "' imported from " + std::string(referrer_url));
+      ResolverError err("ERR_UNKNOWN_BUILTIN_MODULE",
+                        "No such built-in module: " + std::string(specifier));
       err.set_url(std::string(specifier));
       throw err;
     }
@@ -1753,13 +1998,16 @@ ResolveResult Resolver::resolve(std::string_view specifier,
 
 std::string Resolver::require_resolve(std::string_view request,
                                       const std::string& parent_dir,
-                                      const ResolveOptions& options) {
+                                      const ResolveOptions& options,
+                                      std::string* out_dep0128_warning) {
   std::vector<std::string> conditions =
       options.conditions.empty()
           ? std::vector<std::string>{"node", "require", "default"}
           : options.conditions;
   ResolverCore core(*impl_, conditions, true);
-  return core.require_resolve(request, parent_dir);
+  std::string out = core.require_resolve(request, parent_dir);
+  if (out_dep0128_warning) *out_dep0128_warning = core.dep0128_warning();
+  return out;
 }
 
 ModuleFormat Resolver::detect_format_for_url(const std::string& url,

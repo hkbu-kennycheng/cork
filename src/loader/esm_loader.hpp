@@ -24,6 +24,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <string_view>
 #include <vector>
 
@@ -101,6 +102,7 @@ class EsmLoaderCore {
  private:
   Resolver& resolver_;
   BuiltinRegistry& registry_;
+  std::unordered_map<std::string, ResolveResult> resolved_cache_;
 };
 
 // ---------------------------------------------------------------------------

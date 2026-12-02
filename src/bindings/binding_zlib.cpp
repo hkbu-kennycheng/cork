@@ -25,6 +25,14 @@
 #if defined(CORK_HAS_JSC)
 
 #include <zlib.h>
+#if defined(CORK_HAS_BROTLI)
+#include <brotli/encode.h>
+#include <brotli/decode.h>
+#endif
+#if defined(CORK_HAS_ZSTD)
+#include <zstd.h>
+#include <zstd_errors.h>
+#endif
 
 #include <JavaScriptCore/JSGlobalObject.h>
 #include <JavaScriptCore/ObjectConstructor.h>
@@ -58,12 +66,33 @@ using JSC::VM;
 struct ZlibContext {
   z_stream stream{};
   int mode = 0;
+  bool stream_end = false;
+  bool trailing_input = false;
+  std::string err_code_str;
   int level = Z_DEFAULT_COMPRESSION;
   int strategy = Z_DEFAULT_STRATEGY;
   int memLevel = 8;
   // 0 = "not specified": WindowBitsForMode picks the mode default.
   int windowBits = 0;
   bool is_deflate = false;
+#if defined(CORK_HAS_BROTLI)
+  BrotliEncoderState* br_enc = nullptr;
+  BrotliDecoderState* br_dec = nullptr;
+#endif
+#if defined(CORK_HAS_ZSTD)
+  ZSTD_CCtx* zstd_cctx = nullptr;
+  ZSTD_DCtx* zstd_dctx = nullptr;
+#endif
+  ~ZlibContext() {
+#if defined(CORK_HAS_BROTLI)
+    if (br_enc) BrotliEncoderDestroyInstance(br_enc);
+    if (br_dec) BrotliDecoderDestroyInstance(br_dec);
+#endif
+#if defined(CORK_HAS_ZSTD)
+    if (zstd_cctx) ZSTD_freeCCtx(zstd_cctx);
+    if (zstd_dctx) ZSTD_freeDCtx(zstd_dctx);
+#endif
+  }
 };
 
 thread_local std::unordered_map<int32_t, std::unique_ptr<ZlibContext>> g_zlib;
@@ -103,6 +132,26 @@ bool InitInflate(ZlibContext* ctx) {
 }
 
 bool ContextInit(ZlibContext* ctx) {
+#if defined(CORK_HAS_BROTLI)
+  if (ctx->mode == 7) {
+    ctx->br_enc = BrotliEncoderCreateInstance(nullptr, nullptr, nullptr);
+    return ctx->br_enc != nullptr;
+  }
+  if (ctx->mode == 8) {
+    ctx->br_dec = BrotliDecoderCreateInstance(nullptr, nullptr, nullptr);
+    return ctx->br_dec != nullptr;
+  }
+#endif
+#if defined(CORK_HAS_ZSTD)
+  if (ctx->mode == 9) {
+    ctx->zstd_cctx = ZSTD_createCCtx();
+    return ctx->zstd_cctx != nullptr;
+  }
+  if (ctx->mode == 10) {
+    ctx->zstd_dctx = ZSTD_createDCtx();
+    return ctx->zstd_dctx != nullptr;
+  }
+#endif
   ctx->is_deflate = (ctx->mode == 0 || ctx->mode == 2 || ctx->mode == 4);
   memset(&ctx->stream, 0, sizeof(ctx->stream));
   ctx->stream.avail_in = 0;
@@ -117,6 +166,137 @@ bool ContextInit(ZlibContext* ctx) {
 // Returns true on success; on a zlib error, sets *err_code to the zlib code.
 bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
                 std::vector<uint8_t>* out, int* err_code, int* err_op) {
+#if defined(CORK_HAS_BROTLI)
+  if (ctx->mode == 7 && ctx->br_enc) {
+    BrotliEncoderOperation op = (flush == Z_FINISH)
+        ? BROTLI_OPERATION_FINISH
+        : (flush == Z_SYNC_FLUSH || flush == Z_FULL_FLUSH ? BROTLI_OPERATION_FLUSH : BROTLI_OPERATION_PROCESS);
+    size_t avail_in = in_len;
+    const uint8_t* next_in = in;
+    uint8_t tmp[65536];
+    for (int iter = 0; iter < 100000; ++iter) {
+      size_t avail_out = sizeof(tmp);
+      uint8_t* next_out = tmp;
+      if (!BrotliEncoderCompressStream(ctx->br_enc, op, &avail_in, &next_in,
+                                       &avail_out, &next_out, nullptr)) {
+        *err_code = Z_DATA_ERROR;
+        *err_op = 1;
+        return false;
+      }
+      size_t produced = sizeof(tmp) - avail_out;
+      if (produced > 0) out->insert(out->end(), tmp, tmp + produced);
+      if (op == BROTLI_OPERATION_FINISH) {
+        if (BrotliEncoderIsFinished(ctx->br_enc)) {
+          ctx->stream_end = true;
+          break;
+        }
+      } else if (avail_in == 0 && !BrotliEncoderHasMoreOutput(ctx->br_enc)) {
+        break;
+      }
+    }
+    return true;
+  }
+  if (ctx->mode == 8 && ctx->br_dec) {
+    size_t avail_in = in_len;
+    const uint8_t* next_in = in;
+    uint8_t tmp[65536];
+    for (int iter = 0; iter < 100000; ++iter) {
+      size_t avail_out = sizeof(tmp);
+      uint8_t* next_out = tmp;
+      BrotliDecoderResult rc = BrotliDecoderDecompressStream(
+          ctx->br_dec, &avail_in, &next_in, &avail_out, &next_out, nullptr);
+      size_t produced = sizeof(tmp) - avail_out;
+      if (produced > 0) out->insert(out->end(), tmp, tmp + produced);
+      if (rc == BROTLI_DECODER_RESULT_ERROR) {
+        BrotliDecoderErrorCode berr = BrotliDecoderGetErrorCode(ctx->br_dec);
+        const char* bstr = BrotliDecoderErrorString(berr);
+        if (bstr && bstr[0]) {
+          int bc = static_cast<int>(berr);
+          if (strncmp(bstr, "ERR_", 4) == 0) {
+            ctx->err_code_str = std::string(bstr);
+          } else if (bc <= -1 && bc >= -17) {
+            ctx->err_code_str = std::string("ERR__ERROR_FORMAT_") + bstr;
+          } else {
+            ctx->err_code_str = std::string("ERR_") + bstr;
+          }
+        }
+        *err_code = Z_DATA_ERROR;
+        *err_op = 2;
+        return false;
+      }
+      if (rc == BROTLI_DECODER_RESULT_SUCCESS) {
+        ctx->stream_end = true;
+        if (avail_in > 0) ctx->trailing_input = true;
+        break;
+      }
+      if (rc == BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT) {
+        if (flush == Z_FINISH && !ctx->stream_end) {
+          *err_code = Z_DATA_ERROR;
+          *err_op = 2;
+          return false;
+        }
+        break;
+      }
+    }
+    return true;
+  }
+#endif
+#if defined(CORK_HAS_ZSTD)
+  if (ctx->mode == 9 && ctx->zstd_cctx) {
+    ZSTD_EndDirective directive = (flush == Z_FINISH)
+        ? ZSTD_e_end
+        : (flush == Z_SYNC_FLUSH || flush == Z_FULL_FLUSH ? ZSTD_e_flush : ZSTD_e_continue);
+    ZSTD_inBuffer input = { in, in_len, 0 };
+    uint8_t tmp[65536];
+    for (int iter = 0; iter < 100000; ++iter) {
+      ZSTD_outBuffer output = { tmp, sizeof(tmp), 0 };
+      size_t rem = ZSTD_compressStream2(ctx->zstd_cctx, &output, &input, directive);
+      if (ZSTD_isError(rem)) {
+        *err_code = Z_DATA_ERROR;
+        *err_op = 1;
+        return false;
+      }
+      if (output.pos > 0) out->insert(out->end(), tmp, tmp + output.pos);
+      if (directive == ZSTD_e_end) {
+        if (rem == 0) { ctx->stream_end = true; break; }
+      } else if (input.pos == input.size && (directive == ZSTD_e_continue || rem == 0)) {
+        break;
+      }
+    }
+    return true;
+  }
+  if (ctx->mode == 10 && ctx->zstd_dctx) {
+    if (ctx->trailing_input) return true;
+    ZSTD_inBuffer input = { in, in_len, 0 };
+    uint8_t tmp[65536];
+    while (input.pos < input.size) {
+      ZSTD_outBuffer output = { tmp, sizeof(tmp), 0 };
+      size_t ret = ZSTD_decompressStream(ctx->zstd_dctx, &output, &input);
+      if (ZSTD_isError(ret)) {
+        if (ctx->stream_end) {
+          ctx->trailing_input = true;
+          break;
+        }
+        ZSTD_ErrorCode zerr = ZSTD_getErrorCode(ret);
+        switch (zerr) {
+          case ZSTD_error_prefix_unknown: ctx->err_code_str = "ZSTD_error_prefix_unknown"; break;
+          case ZSTD_error_version_unsupported: ctx->err_code_str = "ZSTD_error_version_unsupported"; break;
+          case ZSTD_error_corruption_detected: ctx->err_code_str = "ZSTD_error_corruption_detected"; break;
+          case ZSTD_error_checksum_wrong: ctx->err_code_str = "ZSTD_error_checksum_wrong"; break;
+          case ZSTD_error_dstSize_tooSmall: ctx->err_code_str = "ZSTD_error_dstSize_tooSmall"; break;
+          case ZSTD_error_srcSize_wrong: ctx->err_code_str = "ZSTD_error_srcSize_wrong"; break;
+          default: ctx->err_code_str = "ZSTD_error_GENERIC"; break;
+        }
+        *err_code = Z_DATA_ERROR;
+        *err_op = 2;
+        return false;
+      }
+      if (output.pos > 0) out->insert(out->end(), tmp, tmp + output.pos);
+      if (ret == 0) ctx->stream_end = true;
+    }
+    return true;
+  }
+#endif
   z_stream* s = &ctx->stream;
   s->next_in = const_cast<Bytef*>(in);
   s->avail_in = in_len > 0xFFFFFFFFu ? 0xFFFFFFFFu : static_cast<uInt>(in_len);
@@ -141,6 +321,11 @@ bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
       *err_op = ctx->is_deflate ? 1 : 2;  // 1=deflate, 2=inflate
       return false;
     }
+    if (rc == Z_STREAM_END) {
+      ctx->stream_end = true;
+      if (s->avail_in > 0) ctx->trailing_input = true;
+      break;
+    }
     bool consumed = (s->avail_in == 0);
     bool produced_full = (s->avail_out == 0);
     if (!consumed || (produced_full && rc == Z_OK)) {
@@ -153,7 +338,6 @@ bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
       s->avail_out = static_cast<uInt>(capacity - used);
       continue;
     }
-    if (rc == Z_STREAM_END) break;
     if (flush == Z_NO_FLUSH) break;  // consumed all input, deflate/inflate done
     if (consumed && (rc == Z_OK || rc == Z_BUF_ERROR)) break;
   }
@@ -230,14 +414,18 @@ EncodedJSValue RunSync(JSGlobalObject* global, JSC::CallFrame* frame, int32_t mo
   int err_code = 0;
   int err_op = 0;
   bool ok = StepStream(&ctx, input.data(), input.size(), Z_FINISH, &out, &err_code, &err_op);
-  if (ctx.is_deflate) {
-    deflateEnd(&ctx.stream);
-  } else {
-    inflateEnd(&ctx.stream);
+  if (ctx.mode <= 6) {
+    if (ctx.is_deflate) {
+      deflateEnd(&ctx.stream);
+    } else {
+      inflateEnd(&ctx.stream);
+    }
   }
   if (!ok) {
     const char* op = err_op == 1 ? "deflate" : "inflate";
-    std::string m = std::string(op) + " failed with zlib code " + std::to_string(err_code);
+    std::string m = !ctx.err_code_str.empty()
+        ? ("brotli failed with code " + ctx.err_code_str)
+        : (std::string(op) + " failed with zlib code " + std::to_string(err_code));
     Throw(global, NewError(global, m));
     return JSValue::encode(jsUndefined());
   }
@@ -251,6 +439,10 @@ EncodedJSValue js_gunzipSync(JSGlobalObject* g, JSC::CallFrame* f) { return RunS
 EncodedJSValue js_deflateRawSync(JSGlobalObject* g, JSC::CallFrame* f) { return RunSync(g, f, 4); }
 EncodedJSValue js_inflateRawSync(JSGlobalObject* g, JSC::CallFrame* f) { return RunSync(g, f, 5); }
 EncodedJSValue js_unzipSync(JSGlobalObject* g, JSC::CallFrame* f) { return RunSync(g, f, 6); }
+EncodedJSValue js_brotliCompressSync(JSGlobalObject* g, JSC::CallFrame* f) { return RunSync(g, f, 7); }
+EncodedJSValue js_brotliDecompressSync(JSGlobalObject* g, JSC::CallFrame* f) { return RunSync(g, f, 8); }
+EncodedJSValue js_zstdCompressSync(JSGlobalObject* g, JSC::CallFrame* f) { return RunSync(g, f, 9); }
+EncodedJSValue js_zstdDecompressSync(JSGlobalObject* g, JSC::CallFrame* f) { return RunSync(g, f, 10); }
 
 // ---------------------------------------------------------------------------
 // Streaming family (backing lib/zlib.js Transform streams).
@@ -283,6 +475,36 @@ EncodedJSValue js_createContext(JSGlobalObject* global, JSC::CallFrame* frame) {
     Throw(global, NewError(global, "zlib: context init failed"));
     return JSValue::encode(jsUndefined());
   }
+#if defined(CORK_HAS_BROTLI)
+  if (ctx->mode == 7 && ctx->br_enc && opts_v.isObject()) {
+    JSObject* o = dynamicDowncast<JSC::JSObject>(opts_v);
+    JSValue params_v = GetProperty(global, o, "params");
+    if (params_v.isObject()) {
+      JSObject* po = dynamicDowncast<JSC::JSObject>(params_v);
+      for (int32_t k = 0; k <= 10; ++k) {
+        JSValue pv = GetProperty(global, po, std::to_string(k).c_str());
+        if (pv.isNumber()) {
+          BrotliEncoderSetParameter(ctx->br_enc, static_cast<BrotliEncoderParameter>(k),
+                                    static_cast<uint32_t>(pv.toNumber(global)));
+        }
+      }
+    }
+  }
+#endif
+#if defined(CORK_HAS_ZSTD)
+  if (ctx->mode == 9 && ctx->zstd_cctx && opts_v.isObject()) {
+    JSObject* o = dynamicDowncast<JSC::JSObject>(opts_v);
+    JSValue params_v = GetProperty(global, o, "params");
+    if (params_v.isObject()) {
+      JSObject* po = dynamicDowncast<JSC::JSObject>(params_v);
+      JSValue lvl = GetProperty(global, po, "100");
+      if (lvl.isNumber()) {
+        ZSTD_CCtx_setParameter(ctx->zstd_cctx, ZSTD_c_compressionLevel,
+                               static_cast<int>(lvl.toNumber(global)));
+      }
+    }
+  }
+#endif
   int32_t id = g_zlib_next_id++;
   g_zlib.emplace(id, std::move(ctx));
   return JSValue::encode(JSC::jsNumber(id));
@@ -327,11 +549,16 @@ EncodedJSValue js_process(JSGlobalObject* global, JSC::CallFrame* frame) {
   bool ok = StepStream(ctx, in_ptr, in_size, flush, &out, &err_code, &err_op);
   if (!ok) {
     const char* op = err_op == 1 ? "deflate" : "inflate";
-    std::string m = std::string(op) + " failed with zlib code " + std::to_string(err_code);
+    std::string m = !ctx->err_code_str.empty()
+        ? ("brotli failed with code " + ctx->err_code_str)
+        : (std::string(op) + " failed with zlib code " + std::to_string(err_code));
     InvokeCallback(global, callback, {NewError(global, m), jsUndefined()});
     return JSValue::encode(jsUndefined());
   }
-  InvokeCallback(global, callback, {jsUndefined(), WrapOutput(global, out)});
+  InvokeCallback(global, callback,
+                 {jsUndefined(), WrapOutput(global, out),
+                  JSC::jsBoolean(ctx->stream_end),
+                  JSC::jsBoolean(ctx->trailing_input)});
   return JSValue::encode(jsUndefined());
 }
 
@@ -351,10 +578,12 @@ EncodedJSValue js_destroy(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t id = static_cast<int32_t>(frame->argument(0).toNumber(global));
   auto it = g_zlib.find(id);
   if (it == g_zlib.end()) return JSValue::encode(jsUndefined());
-  if (it->second->is_deflate)
-    deflateEnd(&it->second->stream);
-  else
-    inflateEnd(&it->second->stream);
+  if (it->second->mode <= 6) {
+    if (it->second->is_deflate)
+      deflateEnd(&it->second->stream);
+    else
+      inflateEnd(&it->second->stream);
+  }
   g_zlib.erase(it);
   return JSValue::encode(jsUndefined());
 }
@@ -410,6 +639,33 @@ EncodedJSValue ProvideConstants(JSGlobalObject* global) {
   set("Z_ASCII", 1);
   set("Z_UNKNOWN", 2);
   set("Z_DEFLATED", Z_DEFLATED);
+  set("BROTLI_OPERATION_PROCESS", 0);
+  set("BROTLI_OPERATION_FLUSH", 1);
+  set("BROTLI_OPERATION_FINISH", 2);
+  set("BROTLI_OPERATION_EMIT_METADATA", 3);
+  set("BROTLI_PARAM_MODE", 0);
+  set("BROTLI_MODE_GENERIC", 0);
+  set("BROTLI_MODE_TEXT", 1);
+  set("BROTLI_MODE_FONT", 2);
+  set("BROTLI_PARAM_QUALITY", 1);
+  set("BROTLI_MIN_QUALITY", 0);
+  set("BROTLI_MAX_QUALITY", 11);
+  set("BROTLI_DEFAULT_QUALITY", 11);
+  set("BROTLI_PARAM_LGWIN", 2);
+  set("BROTLI_MIN_WINDOW_BITS", 10);
+  set("BROTLI_MAX_WINDOW_BITS", 24);
+  set("BROTLI_DEFAULT_WINDOW", 22);
+  set("BROTLI_PARAM_LGBLOCK", 3);
+  set("BROTLI_MIN_INPUT_BLOCK_BITS", 16);
+  set("BROTLI_MAX_INPUT_BLOCK_BITS", 24);
+  set("BROTLI_PARAM_DISABLE_LITERAL_CONTEXT_MODELING", 4);
+  set("BROTLI_PARAM_SIZE_HINT", 5);
+  set("BROTLI_PARAM_LARGE_WINDOW", 6);
+  set("ZSTD_e_continue", 0);
+  set("ZSTD_e_flush", 1);
+  set("ZSTD_e_end", 2);
+  set("ZSTD_c_compressionLevel", 100);
+  set("ZSTD_c_windowLog", 101);
   return JSValue::encode(c);
 }
 
@@ -436,6 +692,20 @@ EncodedJSValue ProvideZlib(JSC::JSGlobalObject* global, const std::string& name)
   add("deflateRawSync", js_deflateRawSync);
   add("inflateRawSync", js_inflateRawSync);
   add("unzipSync", js_unzipSync);
+  add("brotliCompressSync", js_brotliCompressSync);
+  add("brotliDecompressSync", js_brotliDecompressSync);
+  add("zstdCompressSync", js_zstdCompressSync);
+  add("zstdDecompressSync", js_zstdDecompressSync);
+#if defined(CORK_HAS_BROTLI)
+  SetProperty(global, binding, "hasBrotli", JSC::jsBoolean(true));
+#else
+  SetProperty(global, binding, "hasBrotli", JSC::jsBoolean(false));
+#endif
+#if defined(CORK_HAS_ZSTD)
+  SetProperty(global, binding, "hasZstd", JSC::jsBoolean(true));
+#else
+  SetProperty(global, binding, "hasZstd", JSC::jsBoolean(false));
+#endif
 
   SetProperty(global, binding, "constants",
               JSValue::decode(ProvideConstants(global)));

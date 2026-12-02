@@ -35,6 +35,7 @@
 #include <arpa/inet.h>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -72,6 +73,7 @@ struct NetEvent {
 struct NetSocket {
   uv_stream_t* handle = nullptr;  // uv_tcp_t* / uv_pipe_t* (cast as needed)
   bool is_pipe = false;
+  bool reuse_port = false;
   bool reading = false;
   bool closing = false;
   bool closed = false;
@@ -327,13 +329,49 @@ EncodedJSValue js_connect(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 
+std::string NormalizePipePath(const std::string& p) {
+  if (p.empty() || p[0] == '\0' || p[0] == '/' || p.size() < sizeof(sockaddr_un::sun_path)) {
+    return p;
+  }
+  std::error_code ec;
+  auto abs = std::filesystem::absolute(p, ec);
+  if (!ec) {
+    std::string norm = abs.lexically_normal().string();
+    if (norm.size() < sizeof(sockaddr_un::sun_path)) return norm;
+  }
+  return p;
+}
+
 EncodedJSValue js_connectPipe(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
   if (!s) { Throw(global, NewError(global, "net: invalid socket handle")); return JSValue::encode(jsUndefined()); }
   std::string path = ToUtf8(global, frame->argument(1));
+  uv_os_fd_t old_fd = -1;
+  if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &old_fd) == 0 && old_fd >= 0) {
+    int dup_fd = dup(static_cast<int>(old_fd));
+    if (dup_fd >= 0) {
+      uv_stream_t* old_handle = s->handle;
+      old_handle->data = nullptr;
+      uv_close(reinterpret_cast<uv_handle_t*>(old_handle), [](uv_handle_t* h) {
+        delete reinterpret_cast<uv_pipe_t*>(h);
+      });
+      auto* new_pipe = new uv_pipe_t;
+      uv_pipe_init(event_loop(), new_pipe, 0);
+      new_pipe->data = s;
+      s->handle = reinterpret_cast<uv_stream_t*>(new_pipe);
+      uv_pipe_open(new_pipe, dup_fd);
+    }
+  }
   s->connect_req.data = s;
+#if UV_VERSION_HEX >= 0x012e00
+  std::string norm_path = NormalizePipePath(path);
+  int crc = uv_pipe_connect2(&s->connect_req, reinterpret_cast<uv_pipe_t*>(s->handle),
+                             norm_path.data(), norm_path.size(), UV_PIPE_NO_TRUNCATE, OnConnect);
+  if (crc < 0) OnConnect(&s->connect_req, crc);
+#else
   uv_pipe_connect(&s->connect_req, reinterpret_cast<uv_pipe_t*>(s->handle),
                   path.c_str(), OnConnect);
+#endif
   return JSValue::encode(jsUndefined());
 }
 
@@ -350,9 +388,10 @@ EncodedJSValue js_bind(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t family = static_cast<int32_t>(frame->argument(4).toNumber(global));
   int rc = 0;
   if (s->is_pipe) {
-#ifdef UV_PIPE_NO_TRUNCATE
-    rc = uv_pipe_bind2(reinterpret_cast<uv_pipe_t*>(s->handle), host.c_str(),
-                       host.size(), UV_PIPE_NO_TRUNCATE);
+#if UV_VERSION_HEX >= 0x012e00
+    std::string norm_host = NormalizePipePath(host);
+    rc = uv_pipe_bind2(reinterpret_cast<uv_pipe_t*>(s->handle), norm_host.data(),
+                       norm_host.size(), UV_PIPE_NO_TRUNCATE);
 #else
     if (host.size() >= sizeof(sockaddr_un::sun_path)) {
       rc = UV_EINVAL;
@@ -366,6 +405,17 @@ EncodedJSValue js_bind(JSGlobalObject* global, JSC::CallFrame* frame) {
       Throw(global, NewError(global, "net: invalid IPv6 address"));
       return JSValue::encode(JSC::jsNumber(-1));
     }
+    if (s->reuse_port) {
+      int cur_fd = -1;
+      if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &cur_fd) != 0 || cur_fd < 0) {
+        int fd = socket(AF_INET6, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        if (fd >= 0) {
+          int on = 1;
+          setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &on, sizeof(on));
+          if (uv_tcp_open(reinterpret_cast<uv_tcp_t*>(s->handle), fd) != 0) close(fd);
+        }
+      }
+    }
     rc = uv_tcp_bind(reinterpret_cast<uv_tcp_t*>(s->handle),
                      reinterpret_cast<const sockaddr*>(&addr6), flags);
   } else {
@@ -374,12 +424,28 @@ EncodedJSValue js_bind(JSGlobalObject* global, JSC::CallFrame* frame) {
       Throw(global, NewError(global, "net: invalid IPv4 address"));
       return JSValue::encode(JSC::jsNumber(-1));
     }
+    if (s->reuse_port) {
+      int cur_fd = -1;
+      if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &cur_fd) != 0 || cur_fd < 0) {
+        int fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        if (fd >= 0) {
+          int on = 1;
+          setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &on, sizeof(on));
+          if (uv_tcp_open(reinterpret_cast<uv_tcp_t*>(s->handle), fd) != 0) close(fd);
+        }
+      }
+    }
     rc = uv_tcp_bind(reinterpret_cast<uv_tcp_t*>(s->handle),
                      reinterpret_cast<const sockaddr*>(&addr), 0);
   }
-  if (rc == UV_EADDRINUSE && s->is_pipe) {
-    // libuv unlinks a stale socket file on EADDRINUSE only for listen(); for
-    // plain bind, report the raw error (tests expect EADDRINUSE).
+  if (rc == 0 && !s->is_pipe) {
+    // libuv defers bind errors like EADDRINUSE on uv_tcp_bind until getsockname/listen;
+    // force uv_tcp_getsockname so net.BoundSocket surfaces EADDRINUSE synchronously.
+    sockaddr_storage check_addr;
+    int check_len = sizeof(check_addr);
+    int gsrc = uv_tcp_getsockname(reinterpret_cast<uv_tcp_t*>(s->handle),
+                                  reinterpret_cast<sockaddr*>(&check_addr), &check_len);
+    if (gsrc < 0) rc = gsrc;
   }
   return JSValue::encode(JSC::jsNumber(rc));
 }
@@ -465,8 +531,8 @@ EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
   int rc = uv_write(&w->req, s->handle, &iov, 1, OnWrite);
   if (rc != 0) {
     delete w;
-    Throw(global, NewSystemError(global, rc, "write", ""));
-    return JSValue::encode(JSC::jsNumber(-1));
+    EnqueueEvent(s, 6, rc, token);
+    return JSValue::encode(JSC::jsNumber(token));
   }
   return JSValue::encode(JSC::jsNumber(token));
 }
@@ -532,16 +598,72 @@ EncodedJSValue js_fileno(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(JSC::jsNumber(fd));
 }
 
+EncodedJSValue js_hasPendingRead(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  if (!s || !s->handle || s->closed) return JSValue::encode(JSC::jsBoolean(false));
+  uv_os_fd_t fd = -1;
+  if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &fd) != 0 || fd < 0) {
+    return JSValue::encode(JSC::jsBoolean(false));
+  }
+  char b = 0;
+  ssize_t r = ::recv(static_cast<int>(fd), &b, 1, MSG_PEEK | MSG_DONTWAIT);
+  return JSValue::encode(JSC::jsBoolean(r > 0));
+}
+
 // setReusePort(id, on): SO_REUSEPORT so multiple listeners share a port.
 EncodedJSValue js_setReusePort(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
   if (!s || !s->handle) return JSValue::encode(jsUndefined());
+  int on = frame->argument(1).isTrue() || !frame->argument(1).isFalse() ? 1 : 0;
+  s->reuse_port = (on != 0);
   int fd = -1;
   if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &fd) == 0 && fd >= 0) {
-    int on = frame->argument(1).isTrue() || !frame->argument(1).isFalse() ? 1 : 0;
     setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &on, sizeof(on));
   }
   return JSValue::encode(jsUndefined());
+}
+
+
+EncodedJSValue js_setTypeOfService(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  int tos = frame->argument(1).toInt32(global);
+  int rc = 0;
+  if (s && !s->is_pipe) {
+    uv_os_fd_t fd = -1;
+    if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &fd) == 0 && fd >= 0) {
+      sockaddr_storage ss{};
+      int slen = sizeof(ss);
+      if (uv_tcp_getsockname(reinterpret_cast<uv_tcp_t*>(s->handle),
+                             reinterpret_cast<sockaddr*>(&ss), &slen) == 0 &&
+          ss.ss_family == AF_INET6) {
+        if (setsockopt(fd, IPPROTO_IPV6, IPV6_TCLASS, &tos, sizeof(tos)) != 0) rc = -errno;
+      } else {
+        if (setsockopt(fd, IPPROTO_IP, IP_TOS, &tos, sizeof(tos)) != 0) rc = -errno;
+      }
+    }
+  }
+  return JSValue::encode(NewNumber(global->vm(), rc));
+}
+
+EncodedJSValue js_getTypeOfService(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  int tos = 0;
+  if (s && !s->is_pipe) {
+    uv_os_fd_t fd = -1;
+    if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &fd) == 0 && fd >= 0) {
+      sockaddr_storage ss{};
+      int slen = sizeof(ss);
+      socklen_t tlen = sizeof(tos);
+      if (uv_tcp_getsockname(reinterpret_cast<uv_tcp_t*>(s->handle),
+                             reinterpret_cast<sockaddr*>(&ss), &slen) == 0 &&
+          ss.ss_family == AF_INET6) {
+        getsockopt(fd, IPPROTO_IPV6, IPV6_TCLASS, &tos, &tlen);
+      } else {
+        getsockopt(fd, IPPROTO_IP, IP_TOS, &tos, &tlen);
+      }
+    }
+  }
+  return JSValue::encode(NewNumber(global->vm(), tos));
 }
 
 EncodedJSValue js_setNoDelay(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -693,7 +815,7 @@ void DrainAll(JSC::JSGlobalObject* global,
       else argv.append(NewUint8ArrayFrom(global, ev.data.data(), ev.data.size()));
       argv.append(JSC::jsNumber(ev.code));
       argv.append(JSC::jsNumber(ev.extra));
-      JSC::ThrowScope scope = JSC::ThrowScope(vm);
+      JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
       JSC::call(global, fn, call_data, js, JSC::ArgList(argv));
       if (JSValue exception = scope.exception()) {
         scope.tryClearException();
@@ -709,7 +831,7 @@ void DrainAll(JSC::JSGlobalObject* global,
         }
         JSC::CallData fatal_data = JSC::getCallData(fatal);
         if (fatal_data.type != JSC::CallData::Type::None) {
-          JSC::ThrowScope fscope = JSC::ThrowScope(vm);
+          JSC::ThrowScope fscope = DECLARE_THROW_SCOPE(vm);
           JSC::MarkedArgumentBuffer fargv;
           fargv.append(exception);
           JSC::call(global, fatal, fatal_data, js, JSC::ArgList(fargv));
@@ -734,6 +856,62 @@ void DrainAllNet(JSC::JSGlobalObject* global) { DrainAll(global, g_sockets); }
 // adoptHandle(destId, srcId): move the uv handle owned by socket srcId into
 // socket destId (net.Server.listen(boundSocket) adoption). The source socket
 // loses its handle (and its JS reference) synchronously.
+
+// detachFd(id): duplicate the underlying OS fd, close/detach the parent's uv
+// handle cleanly, and return the duplicated fd (or -1 on error).
+EncodedJSValue js_detachFd(JSGlobalObject* global, JSC::CallFrame* frame) {
+  int32_t id = static_cast<int32_t>(frame->argument(0).toNumber(global));
+  auto it = g_sockets.find(id);
+  if (it == g_sockets.end()) return JSValue::encode(JSC::jsNumber(-1));
+  NetSocket* s = it->second.get();
+  if (!s->handle || s->closing || s->closed) return JSValue::encode(JSC::jsNumber(-1));
+  if (s->reading) {
+    s->reading = false;
+    uv_read_stop(s->handle);
+  }
+  uv_os_fd_t old_fd = -1;
+  if (uv_fileno(reinterpret_cast<uv_handle_t*>(s->handle), &old_fd) != 0 || old_fd < 0) {
+    return JSValue::encode(JSC::jsNumber(-1));
+  }
+  int dup_fd = dup(static_cast<int>(old_fd));
+  if (dup_fd < 0) return JSValue::encode(JSC::jsNumber(-1));
+  uv_handle_t* h = reinterpret_cast<uv_handle_t*>(s->handle);
+  h->data = nullptr;
+  uv_close(h, [](uv_handle_t* closed_h) {
+    if (closed_h->type == UV_NAMED_PIPE) delete reinterpret_cast<uv_pipe_t*>(closed_h);
+    else delete reinterpret_cast<uv_tcp_t*>(closed_h);
+  });
+  s->handle = nullptr;
+  s->closed = true;
+  s->js.clear();
+  if (s->active_id != 0) {
+    UnregisterActiveResource(s->active_id);
+    s->active_id = 0;
+  }
+  return JSValue::encode(JSC::jsNumber(dup_fd));
+}
+
+// openFd(id, fd, doListen): adopt an already-duplicated OS fd into socket `id`
+// (and optionally start listening). Takes ownership of `fd`.
+EncodedJSValue js_openFd(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  if (!s || !s->handle) return JSValue::encode(JSC::jsNumber(UV_EINVAL));
+  int32_t fd = static_cast<int32_t>(frame->argument(1).toNumber(global));
+  bool do_listen = frame->argument(2).toBoolean(global);
+  if (fd < 0) return JSValue::encode(JSC::jsNumber(UV_EINVAL));
+  int rc = s->is_pipe
+      ? uv_pipe_open(reinterpret_cast<uv_pipe_t*>(s->handle), fd)
+      : uv_tcp_open(reinterpret_cast<uv_tcp_t*>(s->handle), fd);
+  if (rc != 0) {
+    close(fd);
+    return JSValue::encode(JSC::jsNumber(rc));
+  }
+  if (do_listen) {
+    rc = uv_listen(s->handle, 511, OnConnection);
+  }
+  return JSValue::encode(JSC::jsNumber(rc));
+}
+
 EncodedJSValue js_adoptHandle(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t dest_id = static_cast<int32_t>(frame->argument(0).toNumber(global));
   int32_t src_id = static_cast<int32_t>(frame->argument(1).toNumber(global));
@@ -759,6 +937,7 @@ EncodedJSValue js_adoptHandle(JSGlobalObject* global, JSC::CallFrame* frame) {
     });
   }
   dest->handle = src->handle;
+  dest->handle->data = dest;
   dest->is_pipe = src->is_pipe;
   dest->closed = false;
   dest->closing = false;
@@ -776,7 +955,11 @@ EncodedJSValue js_bindClient(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t port = static_cast<int32_t>(frame->argument(2).toNumber(global));
   int rc = 0;
   if (s->is_pipe) {
+#if UV_VERSION_HEX >= 0x012e00
+    uv_pipe_bind2(reinterpret_cast<uv_pipe_t*>(s->handle), host.data(), host.size(), UV_PIPE_NO_TRUNCATE);
+#else
     uv_pipe_bind(reinterpret_cast<uv_pipe_t*>(s->handle), host.c_str());
+#endif
   } else if (host.find(':') != std::string::npos) {
     struct sockaddr_in6 addr6;
     if (uv_ip6_addr(host.c_str(), port, &addr6) == 0) {
@@ -798,6 +981,17 @@ EncodedJSValue js_bindClient(JSGlobalObject* global, JSC::CallFrame* frame) {
 }
 
 // isPipe(id): 1 when the socket is a pipe handle.
+EncodedJSValue js_pipeChmod(JSGlobalObject* global, JSC::CallFrame* frame) {
+  NetSocket* s = Find(frame, global);
+  if (!s || !s->handle || !s->is_pipe) return JSValue::encode(JSC::jsNumber(UV_EINVAL));
+  int readable = static_cast<int>(frame->argument(1).toInt32(global));
+  int writable = static_cast<int>(frame->argument(2).toInt32(global));
+  int flags = (readable ? UV_READABLE : 0) | (writable ? UV_WRITABLE : 0);
+  if (flags == 0) return JSValue::encode(JSC::jsNumber(0));
+  int rc = uv_pipe_chmod(reinterpret_cast<uv_pipe_t*>(s->handle), flags);
+  return JSValue::encode(JSC::jsNumber(rc));
+}
+
 EncodedJSValue js_isPipe(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
   return JSValue::encode(JSC::jsNumber(s && s->is_pipe ? 1 : 0));
@@ -999,11 +1193,17 @@ EncodedJSValue ProvideNet(JSC::JSGlobalObject* global, const std::string& name) 
   add("destroy", js_destroy);
   add("resetAndDestroy", js_resetAndDestroy);
   add("fileno", js_fileno);
+  add("hasPendingRead", js_hasPendingRead);
   add("setReusePort", js_setReusePort);
   add("adoptHandle", js_adoptHandle);
+  add("detachFd", js_detachFd);
+  add("openFd", js_openFd);
   add("bindClient", js_bindClient);
+  add("pipeChmod", js_pipeChmod);
   add("isPipe", js_isPipe);
   add("setNoDelay", js_setNoDelay);
+  add("setTypeOfService", js_setTypeOfService);
+  add("getTypeOfService", js_getTypeOfService);
   add("setKeepAlive", js_setKeepAlive);
   add("ref", js_ref);
   add("unref", js_unref);
@@ -1032,7 +1232,7 @@ EncodedJSValue ProvideDns(JSC::JSGlobalObject* global, const std::string& name) 
 
 // Drain hooks called from the engine loop tick (JSC lock held).
 void DrainNet(JSC::JSGlobalObject* global) {
-  static bool draining = false;
+  thread_local bool draining = false;
   if (draining) return;
   draining = true;
   DrainAllNet(global);
@@ -1040,7 +1240,7 @@ void DrainNet(JSC::JSGlobalObject* global) {
 }
 
 void DrainDns(JSC::JSGlobalObject* global) {
-  static bool draining = false;
+  thread_local bool draining = false;
   if (draining) return;
   draining = true;
   DrainDnsQueue(global);

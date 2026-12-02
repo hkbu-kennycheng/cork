@@ -28,6 +28,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "loader/resolver.hpp"
@@ -81,6 +82,7 @@ std::string WrapCjsSource(std::string_view source);
 // returns the deduplicated, sorted list of export names. Used by the ESM
 // loader to generate a synthetic ESM wrapper with static named exports.
 std::vector<std::string> LexCjsNamedExports(std::string_view source);
+bool ContainsEsmSyntax(std::string_view source);
 
 // Builds the synthetic ESM wrapper source that re-exports a CJS module's
 // static named exports (and a default export of module.exports).
@@ -183,6 +185,7 @@ class CjsLoader {
                            const std::string& filename);
 
   void SetAllowRequireEsm(bool allow) { allow_require_esm_ = allow; }
+  void SetPackageMap(const std::string& path) { resolver_.set_package_map(path); }
   bool allow_require_esm() const { return allow_require_esm_; }
 
   void SetModuleHooks(JSC::VM& vm, JSC::JSObject* module_cache,
@@ -201,6 +204,9 @@ class CjsLoader {
   // synchronous checkpoint boundary. Set once at bootstrap.
   using DrainHook = std::function<void()>;
   void SetDrainHook(DrainHook hook) { drain_hook_ = std::move(hook); }
+  void EnterEsmEval(const std::string& file_url);
+  void LeaveEsmEval(const std::string& file_url);
+  void MarkAsyncImportInFlight(const std::string& file_url);
 
  private:
   JSC::JSValue RequireInternal(JSC::JSGlobalObject* global,
@@ -229,6 +235,12 @@ class CjsLoader {
   JSC::Strong<JSC::JSObject> run_main_fn_;
   JSC::Strong<JSC::JSObject> main_module_;
   std::vector<JSC::Strong<JSC::JSObject>> eval_stack_;
+  std::vector<std::string> require_stack_;
+  std::unordered_set<std::string> evaluating_esm_;
+  std::unordered_map<std::string, int32_t> evaluating_esm_counts_;
+  std::unordered_map<std::string, std::string> esm_require_parent_;
+  std::unordered_set<std::string> evaluating_cjs_;
+  std::unordered_set<std::string> async_import_in_flight_;
   DrainHook drain_hook_;
 };
 

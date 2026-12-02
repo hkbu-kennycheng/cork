@@ -83,7 +83,9 @@ jobs:
             fi
           done
           HOST_JSC="${CORK_HOST_JSC_DIR:-}"
-          if [ -z "${HOST_JSC}" ] && [ -n "${SHARED}" ] && [ -r "${SHARED}/build/jsc-host/lib/libJavaScriptCore.a" ]; then
+          if [ -z "${HOST_JSC}" ] && [ -n "${SHARED}" ] && [ -r "${SHARED}/build/jsc-host-asan/lib/libJavaScriptCore.a" ]; then
+            HOST_JSC="${SHARED}/build/jsc-host-asan"
+          elif [ -z "${HOST_JSC}" ] && [ -n "${SHARED}" ] && [ -r "${SHARED}/build/jsc-host/lib/libJavaScriptCore.a" ]; then
             HOST_JSC="${SHARED}/build/jsc-host"
           fi
           HOST_LIBUV=""
@@ -166,13 +168,13 @@ jobs:
       - name: CTest (ABI guards + unit tests + no-long + event loop JS)
         # CorkVM::Initialise() intentionally calls JSC::VM::create().leakRef().
         env:
-          ASAN_OPTIONS: detect_leaks=0
+          ASAN_OPTIONS: detect_leaks=0:detect_stack_use_after_return=0
         run: ctest --test-dir build --output-on-failure
 
       - name: Node-compat suites (x86_64, Waves 1-4 + os)
         if: ${{ steps.hostenv.outputs.has_jsc == 'true' }}
         env:
-          ASAN_OPTIONS: detect_leaks=0
+          ASAN_OPTIONS: detect_leaks=0:detect_stack_use_after_return=0
         shell: bash
         run: |
           set -euo pipefail

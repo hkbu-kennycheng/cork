@@ -19,6 +19,8 @@
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
+#include <filesystem>
+#include <iostream>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -60,6 +62,9 @@ void PrintUsage(const char* argv0) {
 
 int main(int argc, char** argv) {
   std::signal(SIGPIPE, SIG_IGN);
+#ifdef SIGXFSZ
+  std::signal(SIGXFSZ, SIG_IGN);
+#endif
   argv = uv_setup_args(argc, argv);
   (void)PrintUsage;  // referenced below when CORK_ENABLE_JSC is on
 #if !CORK_ENABLE_JSC
@@ -78,7 +83,9 @@ int main(int argc, char** argv) {
 
   bool expose_gc = false;
   bool allow_require_esm = true;
+  std::string package_map_path;
   bool eval_mode = false;
+  bool interactive_mode = false;
   bool print_eval = false;
   std::string input_type;
   std::string eval_code;
@@ -89,16 +96,37 @@ int main(int argc, char** argv) {
   // Runtime flags forwarded verbatim to process.execArgv.
   std::vector<std::string> net_flags;
 
-  int i = 1;
-  for (; i < argc; ++i) {
-    const std::string arg = argv[i];
+  std::vector<std::string> raw_args;
+  if (const char* env_opts = std::getenv("NODE_OPTIONS")) {
+    std::string cur;
+    char quote = 0;
+    for (const char* p = env_opts; *p; ++p) {
+      char c = *p;
+      if (quote) {
+        if (c == quote) quote = 0;
+        else cur.push_back(c);
+      } else if (c == '\'' || c == '"') {
+        quote = c;
+      } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+        if (!cur.empty()) { raw_args.push_back(std::move(cur)); cur.clear(); }
+      } else {
+        cur.push_back(c);
+      }
+    }
+    if (!cur.empty()) raw_args.push_back(std::move(cur));
+  }
+  for (int k = 1; k < argc; ++k) raw_args.emplace_back(argv[k]);
+
+  size_t i = 0;
+  for (; i < raw_args.size(); ++i) {
+    const std::string arg = raw_args[i];
     if (arg == "--") {
       ++i;
       break;
     }
     if (arg == "-e" || arg == "--eval" || arg == "-p" || arg == "--print" ||
         arg == "-pe" || arg == "-ep") {
-      if (i + 1 >= argc) {
+      if (i + 1 >= raw_args.size()) {
         std::fprintf(stderr, "%s: %s requires an argument\n", argv[0], arg.c_str());
         return 9;
       }
@@ -110,7 +138,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "%s: %s requires an argument\n", argv[0], arg.c_str());
         return 9;
       }
-      eval_code = argv[++i];
+      eval_code = raw_args[++i];
       continue;
     }
     if (arg.rfind("--eval=", 0) == 0) {
@@ -121,11 +149,11 @@ int main(int argc, char** argv) {
     if (arg == "--input-type" || arg.rfind("--input-type=", 0) == 0) {
       std::string val;
       if (arg == "--input-type") {
-        if (i + 1 >= argc) {
+        if (i + 1 >= raw_args.size()) {
           std::fprintf(stderr, "error: --input-type requires an argument\n");
           return 9;
         }
-        val = argv[++i];
+        val = raw_args[++i];
       } else {
         val = arg.substr(13);
       }
@@ -138,28 +166,58 @@ int main(int argc, char** argv) {
       net_flags.emplace_back("--input-type=" + val);
       continue;
     }
-    if (arg == "--expose-gc") {
+    if (arg == "-i" || arg == "--interactive") {
+      interactive_mode = true;
+      continue;
+    }
+    if (arg == "--expose-gc" || arg == "--expose_gc") {
       expose_gc = true;
       continue;
     }
     if (arg == "--require" || arg == "-r") {
-      if (i + 1 >= argc) {
+      if (i + 1 >= raw_args.size()) {
         std::fprintf(stderr, "error: %s requires an argument\n", arg.c_str());
         return 1;
       }
-      preload_modules.emplace_back(argv[++i]);
+      preload_modules.emplace_back(raw_args[++i]);
       continue;
     }
     if (arg == "--import") {
-      if (i + 1 >= argc) {
+      if (i + 1 >= raw_args.size()) {
         std::fprintf(stderr, "error: --import requires an argument\n");
         return 1;
       }
-      preload_esm.emplace_back(argv[++i]);
+      preload_esm.emplace_back(raw_args[++i]);
       continue;
     }
     if (arg.rfind("--import=", 0) == 0) {
       preload_esm.emplace_back(arg.substr(9));
+      continue;
+    }
+    if (arg == "--env-file" || arg == "--env-file-if-exists") {
+      if (i + 1 >= raw_args.size()) {
+        std::fprintf(stderr, "error: %s requires an argument\n", arg.c_str());
+        return 9;
+      }
+      net_flags.emplace_back(arg + "=" + raw_args[++i]);
+      continue;
+    }
+    if (arg.rfind("--env-file=", 0) == 0 || arg.rfind("--env-file-if-exists=", 0) == 0) {
+      net_flags.emplace_back(arg);
+      continue;
+    }
+    if (arg == "--experimental-package-map") {
+      if (i + 1 >= raw_args.size()) {
+        std::fprintf(stderr, "error: --experimental-package-map requires an argument\n");
+        return 9;
+      }
+      package_map_path = raw_args[++i];
+      net_flags.emplace_back(arg + "=" + package_map_path);
+      continue;
+    }
+    if (arg.rfind("--experimental-package-map=", 0) == 0) {
+      package_map_path = arg.substr(27);
+      net_flags.emplace_back(arg);
       continue;
     }
     if (arg == "--experimental-require-module") {
@@ -169,6 +227,11 @@ int main(int argc, char** argv) {
     }
     if (arg == "--no-experimental-require-module") {
       allow_require_esm = false;
+      net_flags.emplace_back(arg);
+      continue;
+    }
+    if (arg == "--trace-require-module" ||
+        arg.rfind("--trace-require-module=", 0) == 0) {
       net_flags.emplace_back(arg);
       continue;
     }
@@ -193,7 +256,10 @@ int main(int argc, char** argv) {
         arg == "--no-use-system-ca" ||
         arg == "--use-openssl-ca" ||
         arg == "--no-use-openssl-ca" ||
-        arg == "--test-udp-no-try-send") {
+        arg == "--test-udp-no-try-send" ||
+        arg == "--insecure-http-parser" ||
+        arg == "--noconcurrent_recompilation" ||
+        arg == "--no-concurrent-recompilation") {
       net_flags.emplace_back(arg);
       continue;
     }
@@ -211,6 +277,28 @@ int main(int argc, char** argv) {
         uv_set_process_title(arg.substr(8).c_str());
       }
       net_flags.emplace_back(arg);
+      continue;
+    }
+    if (arg == "--max-http-header-size" || arg.rfind("--max-http-header-size=", 0) == 0) {
+      std::string value;
+      if (arg == "--max-http-header-size") {
+        if (i + 1 >= raw_args.size()) {
+          std::fprintf(stderr, "error: --max-http-header-size requires an argument\n");
+          return 9;
+        }
+        value = raw_args[++i];
+      } else {
+        value = arg.substr(23);
+      }
+      bool valid = !value.empty();
+      for (char c : value) {
+        if (c < '0' || c > '9') { valid = false; break; }
+      }
+      if (!valid) {
+        std::fprintf(stderr, "Error: --max-http-header-size must be a positive integer. Received %s\n", value.c_str());
+        return 9;
+      }
+      net_flags.emplace_back("--max-http-header-size=" + value);
       continue;
     }
     if (arg.rfind("--network-family-autoselection-attempt-timeout=", 0) == 0) {
@@ -236,15 +324,22 @@ int main(int argc, char** argv) {
     // First non-option arg is the script.
     break;
   }
-  if (i < argc) {
-    script = argv[i++];
+  if (i < raw_args.size()) {
+    script = raw_args[i++];
   }
-  for (; i < argc; ++i) script_args.emplace_back(argv[i]);
+  for (; i < raw_args.size(); ++i) script_args.emplace_back(raw_args[i]);
 
   if (!eval_mode && script.empty()) {
-    // REPL-less interactive mode is not supported yet.
-    PrintUsage(argv[0]);
-    return 1;
+    if (interactive_mode) {
+      std::string repl_src((std::istreambuf_iterator<char>(std::cin)),
+                           std::istreambuf_iterator<char>());
+      eval_mode = true;
+      eval_code = "(async () => {\n" + repl_src + "\n})();";
+    } else {
+      // REPL-less interactive mode is not supported yet.
+      PrintUsage(argv[0]);
+      return 1;
+    }
   }
 
   // process.argv = [execPath, script|-e, ...script_args]; -e reports as the
@@ -275,6 +370,13 @@ int main(int argc, char** argv) {
   }
   if (expose_gc) vm.EnableExposeGc();
   vm.SetRequireModule(allow_require_esm);
+  if (!package_map_path.empty()) {
+    std::string pm_err;
+    if (!vm.SetPackageMap(package_map_path, &pm_err)) {
+      std::fprintf(stderr, "Error [ERR_PACKAGE_MAP_INVALID]: %s\n", pm_err.c_str());
+      return 1;
+    }
+  }
   vm.SetMainPath(eval_mode ? std::string() : script);
   vm.InstallProcessObject(exec, proc_argv, exec_argv);
 
@@ -287,6 +389,12 @@ int main(int argc, char** argv) {
   }
 
   bool ok = true;
+  if (!eval_mode && !script.empty() && !input_type.empty()) {
+    std::fprintf(stderr,
+                 "Error [ERR_INPUT_TYPE_NOT_ALLOWED]: --input-type can only be "
+                 "used with string input via --eval, --print, or STDIN\n");
+    return 1;
+  }
   if (eval_mode) {
     if (input_type == "module") {
       ok = vm.EvalEsm(eval_code, "[eval]");
@@ -294,7 +402,12 @@ int main(int argc, char** argv) {
       ok = vm.EvalPrint(eval_code, "[eval]");
     } else {
       // Node's `node -e` runs the source as a CommonJS module.
-      ok = vm.EvalModule(eval_code, "[eval]");
+      std::string eval_fname = "[eval]";
+      if (interactive_mode) {
+        std::error_code ec;
+        eval_fname = std::filesystem::current_path(ec).string() + "/repl.js";
+      }
+      ok = vm.EvalModule(eval_code, eval_fname);
     }
   } else {
     ok = vm.RunMain(script);

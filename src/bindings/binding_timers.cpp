@@ -165,7 +165,7 @@ void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
     t->due = false;
     t->refreshed_in_cb = false;
 
-    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
     JSC::CallData call_data = JSC::getCallData(callback);
     if (call_data.type != JSC::CallData::Type::None) {
       JSC::ArgList args(argv);
@@ -313,7 +313,7 @@ EncodedJSValue js_setImmediate(JSGlobalObject* global, JSC::CallFrame* frame) {
       JSC::JSGlobalObject* global_obj = args->global.get();
       JSC::VM& vm2 = global_obj->vm();
       JSC::JSLockHolder lock(vm2);
-      JSC::ThrowScope scope = JSC::ThrowScope(vm2);
+      JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm2);
       JSC::JSValue cb = args->captured[0].get();
       JSC::CallData call_data = JSC::getCallData(cb);
       if (call_data.type != JSC::CallData::Type::None) {

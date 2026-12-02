@@ -25,6 +25,7 @@
 #include <JavaScriptCore/JSModuleRecord.h>
 #include <JavaScriptCore/JSNativeStdFunction.h>
 #include <JavaScriptCore/JSObjectInlines.h>
+#include <JavaScriptCore/runtime/JSModuleLoader.h>
 #include <JavaScriptCore/JSPromise.h>
 #include <JavaScriptCore/JSPromiseConstructor.h>
 #include <JavaScriptCore/runtime/JSPromisePrototype.h>
@@ -47,7 +48,9 @@
 
 #include <cstdio>
 #include <fstream>
+#include <filesystem>
 #include <string>
+#include <unordered_set>
 #include <unistd.h>
 #include <vector>
 
@@ -199,6 +202,8 @@ std::string ReadSourceLine(JSC::JSGlobalObject* global,
   return lines[line_1based - 1];
 }
 
+static thread_local std::string g_last_esm_specifier;
+
 std::string FormatFatalException(JSC::JSGlobalObject* global,
                                  JSC::Exception* exc_ptr,
                                  JSC::JSValue thrown) {
@@ -213,13 +218,72 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
         obj->inherits<JSC::ErrorInstance>() || !nm.empty() || !msg.empty() ||
         !stack.empty();
     if (is_err) {
-      const std::string label = nm.empty() ? std::string("Error") : nm;
-      if (!stack.empty()) {
-        if (stack.rfind(label + ":", 0) == 0 || stack.rfind(label + " [", 0) == 0)
-          return stack;
-        return label + (msg.empty() ? std::string() : ": " + msg) + "\n" + stack;
+      const std::string base_label = nm.empty() ? std::string("Error") : nm;
+      std::string code = SafeGetStringProp(global, obj, "code"_s);
+      const std::string label =
+          (!code.empty() && code.rfind("ERR_", 0) == 0 && base_label.find('[') == std::string::npos)
+              ? (base_label + " [" + code + "]")
+              : base_label;
+      if (base_label == "SyntaxError" && msg.rfind("Importing binding name '", 0) == 0) {
+        size_t q2 = msg.find('\'', 24);
+        if (q2 != std::string::npos) {
+          std::string binding = msg.substr(24, q2 - 24);
+          std::string spec = g_last_esm_specifier.empty() ? std::string("module") : g_last_esm_specifier;
+          msg = "The requested module '" + spec + "' does not provide an export named '" + binding + "'";
+        }
       }
-      return label + (msg.empty() ? std::string() : ": " + msg);
+      std::string tla_prefix;
+      std::string req_mod = SafeGetStringProp(global, obj, "requiredModule"_s);
+      if (!req_mod.empty()) {
+        msg += "\nRequired module: " + req_mod;
+      }
+      std::string req_stack_str;
+      {
+        auto rscope = DECLARE_CATCH_SCOPE(vm);
+        JSC::JSValue rstack = obj->get(global, JSC::Identifier::fromString(vm, "requireStack"_s));
+        if (!rscope.exception() && rstack.isObject()) {
+          JSC::JSObject* rarr = rstack.getObject();
+          uint64_t rlen = rarr->get(global, vm.propertyNames->length).toUInt32(global);
+          if (rlen > 0) {
+            req_stack_str += "\nRequire stack:";
+            for (uint64_t rk = 0; rk < rlen; ++rk) {
+              JSC::JSValue rv = rarr->getIndex(global, static_cast<unsigned>(rk));
+              if (rv.isString()) req_stack_str += "\n- " + FromWtf(rv.toWTFString(global));
+            }
+          }
+        }
+        if (rscope.exception()) (void)rscope.tryClearException();
+
+        if (msg.find("--experimental-print-required-tla") == std::string::npos) {
+          JSC::JSValue tlocs = obj->get(global, JSC::Identifier::fromString(vm, "topLevelAwaitLocations"_s));
+          if (!rscope.exception() && tlocs.isObject()) {
+            JSC::JSObject* tarr = tlocs.getObject();
+            uint64_t tlen = tarr->get(global, vm.propertyNames->length).toUInt32(global);
+            if (tlen > 0) {
+              JSC::JSValue first = tarr->getIndex(global, 0);
+              if (first.isObject()) {
+                JSC::JSObject* fo = first.getObject();
+                std::string u = SafeGetStringProp(global, fo, "url"_s);
+                if (u.rfind("file://", 0) == 0) u = u.substr(7);
+                int ln = fo->get(global, JSC::Identifier::fromString(vm, "line"_s)).toInt32(global);
+                std::string sl = SafeGetStringProp(global, fo, "sourceLine"_s);
+                tla_prefix = u + ":" + std::to_string(ln) + "\n" + sl + "\n^\n\n";
+              }
+            }
+          }
+          if (rscope.exception()) (void)rscope.tryClearException();
+        }
+      }
+      std::string suffix = code.empty() ? std::string() : ("\n{\n  code: '" + code + "'\n}");
+      if (!stack.empty()) {
+        if (!req_mod.empty() || !req_stack_str.empty()) {
+          return tla_prefix + label + (msg.empty() ? std::string() : ": " + msg) + req_stack_str + "\n" + stack + suffix;
+        }
+        if (stack.rfind(label + ":", 0) == 0 || stack.rfind(label + " [", 0) == 0)
+          return stack + suffix;
+        return label + (msg.empty() ? std::string() : ": " + msg) + "\n" + stack + suffix;
+      }
+      return label + (msg.empty() ? std::string() : ": " + msg) + suffix;
     }
   }
   std::string inspected = InspectValue(global, thrown);
@@ -248,7 +312,7 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
 JSC_DEFINE_HOST_FUNCTION(InternalBindingTrampoline, (JSC::JSGlobalObject* global,
                                                     JSC::CallFrame* frame)) {
   JSC::VM& vm = global->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   WTF::String name = frame->argument(0).toWTFString(global);
   RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
   JSC::EncodedJSValue value = loader::BuiltinRegistry::instance().InternalBinding(
@@ -307,7 +371,7 @@ const JSC::GlobalObjectMethodTable* CorkGlobalObject::globalObjectMethodTable() 
       &moduleLoaderResolve,
       &moduleLoaderFetch,
       &moduleLoaderCreateImportMetaProperties,
-      nullptr,  // moduleLoaderEvaluate (default evaluateNonVirtual)
+      &moduleLoaderEvaluate,
       &promiseRejectionTracker,
       &reportUncaughtExceptionAtEventLoop,
       &currentScriptExecutionOwner,
@@ -325,6 +389,7 @@ const JSC::GlobalObjectMethodTable* CorkGlobalObject::globalObjectMethodTable() 
 }
 
 // ESM module loader hooks ----------------------------------------------------
+static thread_local std::unordered_set<std::string> g_loaded_esm_urls;
 
 JSC::JSPromise* CorkGlobalObject::moduleLoaderImportModule(
     JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*,
@@ -332,22 +397,106 @@ JSC::JSPromise* CorkGlobalObject::moduleLoaderImportModule(
     WTF::RefPtr<JSC::ScriptFetchParameters> parameters,
     const JSC::SourceOrigin& sourceOrigin, bool deferred) {
   JSC::VM& vm = globalObject->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   WTF::String specifier = moduleNameValue->value(globalObject);
   RETURN_IF_EXCEPTION(scope, nullptr);
-  WTF::String referrer_str =
-      sourceOrigin.isNull() ? WTF::String() : sourceOrigin.string();
-  return JSC::importModule(
+  if (sourceOrigin.isNull() || sourceOrigin.string().isEmpty() ||
+      sourceOrigin.string() == "node:module"_s) {
+    JSC::JSObject* errObj = JSC::createTypeError(
+        globalObject, "A dynamic import callback was not specified."_s);
+    errObj->putDirect(vm, JSC::Identifier::fromString(vm, "code"_s),
+                      JSC::jsString(vm, WTF::String("ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING"_s)));
+    return JSC::JSPromise::rejectedPromise(globalObject, errObj);
+  }
+  WTF::String referrer_str = sourceOrigin.string();
+  std::string resolved_url;
+  CorkVM* cork = static_cast<CorkGlobalObject*>(globalObject)->cork_vm();
+  if (cork && cork->cjs_loader()) {
+    std::string resolve_err;
+    if (cork->EsmResolve(FromWtf(specifier), FromWtf(referrer_str), &resolved_url, &resolve_err)) {
+      if (resolved_url.rfind("file://", 0) == 0) {
+        cork->cjs_loader()->MarkAsyncImportInFlight(resolved_url);
+      }
+    }
+  }
+  JSC::JSPromise* raw_promise = JSC::importModule(
       globalObject, JSC::Identifier::fromString(vm, specifier),
       JSC::Identifier::fromString(vm, referrer_str), WTF::move(parameters),
       sourceOrigin.fetcher(), deferred);
+  RETURN_IF_EXCEPTION(scope, nullptr);
+  if (!raw_promise) return nullptr;
+
+  // Wrap rejection to normalize JSC ESM error messages to Node.js conventions.
+  auto cscope = DECLARE_CATCH_SCOPE(vm);
+  JSC::Identifier wrap_id = JSC::Identifier::fromString(vm, "__corkWrapImportPromise"_s);
+  JSC::JSValue wrap_fn = globalObject->get(globalObject, wrap_id);
+  if (cscope.exception()) (void)cscope.tryClearException();
+  if (!wrap_fn.isCallable()) {
+    static const char* kWrapHelperSrc = R"JS(
+      (function(p, spec, url) {
+        return p.catch(function(err) {
+          if (err && typeof err === 'object' && typeof err.message === 'string') {
+            if (err.name === 'SyntaxError') {
+              var m = /^Importing binding name '([^']+)' /.exec(err.message);
+              if (m) {
+                err.message = "The requested module '" + spec + "' does not provide an export named '" + m[1] + "'";
+              }
+            } else if (err.name === 'ReferenceError') {
+              var r = /^Can't find variable: (require|exports|module|__filename|__dirname)$/.exec(err.message);
+              if (r) {
+                var v = r[1];
+                var msg = v + ' is not defined in ES module scope';
+                if (v === 'require') msg += ', you can use import instead';
+                if (typeof url === 'string' && url.startsWith('file://')) {
+                  var pth = url.slice(7).split(/[?#]/)[0];
+                  if (pth.endsWith('.js')) {
+                    msg += "\nThis file is being treated as an ES module because it has a '.js' file extension and its nearest package.json has \"type\": \"module\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension.";
+                  }
+                }
+                err.message = msg;
+              }
+            }
+          }
+          throw err;
+        });
+      })
+    )JS";
+    WTF::NakedPtr<JSC::Exception> eval_ex;
+    wrap_fn = JSC::evaluate(
+        globalObject,
+        JSC::makeSource(WTF::String::fromUTF8(kWrapHelperSrc),
+                        JSC::SourceOrigin{WTF::URL("node:internal/esm_wrap"_s)},
+                        JSC::SourceTaintedOrigin::Untainted),
+        JSC::jsUndefined(), eval_ex);
+    if (!eval_ex && wrap_fn.isCallable()) {
+      globalObject->putDirect(vm, wrap_id, wrap_fn,
+                              static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+    } else {
+      if (cscope.exception()) (void)cscope.tryClearException();
+      return raw_promise;
+    }
+  }
+  JSC::MarkedArgumentBuffer args;
+  args.append(raw_promise);
+  args.append(JSC::jsString(vm, specifier));
+  args.append(JSC::jsString(vm, ToWtf(resolved_url.empty() ? FromWtf(specifier) : resolved_url)));
+  JSC::JSValue wrapped = JSC::call(globalObject, wrap_fn, JSC::getCallData(wrap_fn),
+                                   JSC::jsUndefined(), args);
+  if (cscope.exception()) {
+    (void)cscope.tryClearException();
+    return raw_promise;
+  }
+  if (auto* wp = dynamicDowncast<JSC::JSPromise>(wrapped)) {
+    return wp;
+  }
+  return raw_promise;
 }
 
 JSC::Identifier CorkGlobalObject::moduleLoaderResolve(
     JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*, JSC::JSValue name,
     JSC::JSValue referrer, WTF::RefPtr<JSC::ScriptFetcher>, bool) {
   JSC::VM& vm = globalObject->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
 
   std::string specifier = FromWtf(name.toWTFString(globalObject));
   RETURN_IF_EXCEPTION(scope, {});
@@ -360,19 +509,49 @@ JSC::Identifier CorkGlobalObject::moduleLoaderResolve(
   CorkVM* cork = static_cast<CorkGlobalObject*>(globalObject)->cork_vm();
   std::string url;
   std::string error;
+  auto makeCodedError = [&](const std::string& raw) -> JSC::JSObject* {
+    std::string code;
+    std::string msg = raw;
+    if (raw.size() > 3 && raw[0] == '[') {
+      size_t nl = raw.find("]\n");
+      if (nl != std::string::npos) {
+        code = raw.substr(1, nl - 1);
+        msg = raw.substr(nl + 2);
+      }
+    }
+    JSC::JSObject* errObj = (code == "ERR_IMPORT_ATTRIBUTE_MISSING" || code == "ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE")
+        ? JSC::createTypeError(globalObject, ToWtf(msg))
+        : JSC::createError(globalObject, ToWtf(msg));
+    if (!code.empty()) {
+      errObj->putDirect(vm, JSC::Identifier::fromString(vm, "code"),
+                        JSC::jsString(vm, ToWtf(code)));
+    }
+    return errObj;
+  };
   if (!cork->EsmResolve(specifier, referrer_url, &url, &error)) {
-    JSC::throwVMError(globalObject, scope,
-                      JSC::createError(globalObject, ToWtf(error)));
+    JSC::throwVMError(globalObject, scope, makeCodedError(error));
     return {};
   }
+  if (url.rfind("file://", 0) == 0 && !g_loaded_esm_urls.count(url)) {
+    std::string fpath = url.substr(7);
+    size_t q = fpath.find_first_of("?#");
+    if (q != std::string::npos) fpath = fpath.substr(0, q);
+    std::error_code ec;
+    if (!std::filesystem::exists(fpath, ec)) {
+      JSC::throwVMError(globalObject, scope,
+                        makeCodedError("[ERR_MODULE_NOT_FOUND]\nCannot find module '" + url + "' imported from " + referrer_url));
+      return {};
+    }
+  }
+  g_last_esm_specifier = specifier;
   return JSC::Identifier::fromString(vm, ToWtf(url));
 }
 
 JSC::JSPromise* CorkGlobalObject::moduleLoaderFetch(
     JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*, JSC::JSValue key,
-    WTF::RefPtr<JSC::ScriptFetchParameters>, WTF::RefPtr<JSC::ScriptFetcher>) {
+    WTF::RefPtr<JSC::ScriptFetchParameters> parameters, WTF::RefPtr<JSC::ScriptFetcher>) {
   JSC::VM& vm = globalObject->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
 
   std::string url = FromWtf(key.toWTFString(globalObject));
   RETURN_IF_EXCEPTION(scope, nullptr);
@@ -389,8 +568,23 @@ JSC::JSPromise* CorkGlobalObject::moduleLoaderFetch(
 
   std::string source;
   std::string error;
-  if (!cork->EsmFetch(url, &source, &error)) {
-    promise->reject(vm, JSC::createError(globalObject, ToWtf(error)));
+  bool expect_json = parameters && parameters->type() == JSC::ScriptFetchParameters::Type::JSON;
+  if (!cork->EsmFetch(url, &source, &error, expect_json)) {
+    std::string code;
+    std::string msg = error;
+    if (error.size() > 3 && error[0] == '[') {
+      size_t nl = error.find("]\n");
+      if (nl != std::string::npos) {
+        code = error.substr(1, nl - 1);
+        msg = error.substr(nl + 2);
+      }
+    }
+    JSC::JSObject* errObj = JSC::createError(globalObject, ToWtf(msg));
+    if (!code.empty()) {
+      errObj->putDirect(vm, JSC::Identifier::fromString(vm, "code"),
+                        JSC::jsString(vm, ToWtf(code)));
+    }
+    promise->reject(vm, errObj);
     return promise;
   }
 
@@ -400,6 +594,7 @@ JSC::JSPromise* CorkGlobalObject::moduleLoaderFetch(
       WTF::TextPosition(), JSC::SourceProviderSourceType::Module);
   JSC::JSSourceCode* sourceCodeJs =
       JSC::JSSourceCode::create(vm, std::move(code));
+  g_loaded_esm_urls.insert(url);
   promise->resolve(globalObject, vm, sourceCodeJs);
   return promise;
 }
@@ -408,7 +603,7 @@ JSC::JSObject* CorkGlobalObject::moduleLoaderCreateImportMetaProperties(
     JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*, JSC::JSValue key,
     JSC::JSModuleRecord*, WTF::RefPtr<JSC::ScriptFetcher>) {
   JSC::VM& vm = globalObject->vm();
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
 
   JSC::JSObject* meta =
       JSC::JSFinalObject::create(vm, globalObject->nullPrototypeObjectStructure());
@@ -429,6 +624,32 @@ JSC::JSObject* CorkGlobalObject::moduleLoaderCreateImportMetaProperties(
   meta->putDirect(vm, JSC::Identifier::fromString(vm, "dirname"_s),
                   JSC::jsString(vm, ToWtf(dirname)));
   return meta;
+}
+
+
+JSC::JSValue CorkGlobalObject::moduleLoaderEvaluate(
+    JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader* loader,
+    JSC::JSValue key, JSC::JSValue moduleRecordValue,
+    WTF::RefPtr<JSC::ScriptFetcher> scriptFetcher,
+    JSC::JSValue sentValue, JSC::JSValue resumeMode) {
+  JSC::VM& vm = globalObject->vm();
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
+  std::string url;
+  if (key.isString()) {
+    url = FromWtf(key.toWTFString(globalObject));
+    RETURN_IF_EXCEPTION(scope, JSC::jsUndefined());
+  }
+  CorkVM* cork = static_cast<CorkGlobalObject*>(globalObject)->cork_vm();
+  loader::CjsLoader* cjs = cork ? cork->cjs_loader() : nullptr;
+  if (cjs && !url.empty()) cjs->EnterEsmEval(url);
+  struct Guard {
+    loader::CjsLoader* cjs;
+    std::string url;
+    ~Guard() { if (cjs && !url.empty()) cjs->LeaveEsmEval(url); }
+  } guard{cjs, url};
+  RELEASE_AND_RETURN(scope, loader->evaluateNonVirtual(
+      globalObject, key, moduleRecordValue, WTF::move(scriptFetcher),
+      sentValue, resumeMode));
 }
 
 // Promise rejection tracking -------------------------------------------------
@@ -542,19 +763,29 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
   const char* globals_expr =
       "(function() {"
       "  const __require = globalThis.__corkRequire;"
-      "  globalThis.__corkMakeRequire = function(parent) {"
+      "  globalThis.__corkMakeRequire = function(parent, mod) {"
+      "    if (mod && globalThis.process && globalThis.process.pendingDeprecation) {"
+      "      let _p = mod.parent; let _warned = false;"
+      "      const _w = () => { if (!_warned) { _warned = true; globalThis.process.emitWarning('module.parent is deprecated due to accuracy issues. Please use require.main to find program entry point instead.', 'DeprecationWarning', 'DEP0144'); } };"
+      "      Object.defineProperty(mod, 'parent', { configurable: true, enumerable: true, get() { _w(); return _p; }, set(v) { _w(); _p = v; } });"
+      "    }"
       "    const req = function require(id) {"
       "      if (typeof id !== 'string') { const e = new TypeError('The \"id\" argument must be of type string. Received ' + id); e.code = 'ERR_INVALID_ARG_TYPE'; throw e; }"
       "      if (id === '') { const e = new TypeError(\`The argument 'id' must be a non-empty string. Received ''\`); e.code = 'ERR_INVALID_ARG_VALUE'; throw e; }"
+      "      if (id !== 'module' && globalThis.__corkModuleLoad && globalThis.__corkModuleExts && Object.keys(globalThis.__corkModuleExts).length > 3) return globalThis.__corkModuleLoad(id, mod || { id: parent, filename: parent }, false);\n"
       "      return __require(id, parent, false);"
       "    };"
-      "    req.resolve = function resolve(id) {"
-      "      if (typeof id !== 'string') { const e = new TypeError('The \"id\" argument must be of type string. Received ' + id); e.code = 'ERR_INVALID_ARG_TYPE'; throw e; }"
+      "    req.resolve = function resolve(id, options) {"
+      "      if (typeof id !== 'string' || options !== undefined) {"
+      "        const M = require('module');"
+      "        return M._resolveFilename(id, { id: parent, filename: parent, paths: M._nodeModulePaths(parent) }, false, options);"
+      "      }"
       "      return globalThis.__corkResolveFilename(id, parent);"
       "    };"
       "    req.resolve.paths = function paths(id) {"
       "      const M = require('module');"
-      "      return M._resolveLookupPaths(id, { filename: parent, paths: M._nodeModulePaths(parent) });"
+      "      const p = parent ? require('path').dirname(parent) : process.cwd();"
+      "      return M._resolveLookupPaths(id, { filename: parent, paths: M._nodeModulePaths(p) });"
       "    };"
       "    Object.defineProperties(req, {"
       "      main: { get() { return typeof process !== 'undefined' ? process.mainModule : undefined; }, enumerable: true, configurable: true },"
@@ -562,6 +793,38 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "      extensions: { get() { try { return __require('module', parent, false)._extensions; } catch (_) { return undefined; } }, enumerable: true, configurable: true },"
       "    });"
       "    return req;"
+      "  };"
+      "  globalThis.__corkWrapCircularExports = function(entryObj) {"
+      "    if (!entryObj || entryObj.loaded) return;"
+      "    const exp = entryObj.exports;"
+      "    if (!exp || typeof exp !== 'object' || entryObj._corkCircularWrapped) return;"
+      "    if (Object.getOwnPropertyDescriptor(exp, '__esModule')) return;"
+      "    if (Object.getPrototypeOf(exp) !== Object.prototype) return;"
+      "    const warned = new Set();"
+      "    const proxy = new Proxy(Object.prototype, {"
+      "      get(target, prop, receiver) {"
+      "        if (prop === '__esModule') return Reflect.get(target, prop, receiver);"
+      "        if ((typeof prop === 'string' || typeof prop === 'symbol') && !entryObj.loaded && !warned.has(prop)) {"
+      "          warned.add(prop);"
+      "          const key = typeof prop === 'symbol' ? prop.toString() : prop;"
+      "          globalThis.process.emitWarning(`Accessing non-existent property '${key}' of module exports inside circular dependency`);"
+      "        }"
+      "        return Reflect.get(target, prop, receiver);"
+      "      }"
+      "    });"
+      "    Object.setPrototypeOf(exp, proxy);"
+      "    entryObj._corkCircularWrapped = proxy;"
+      "    entryObj._corkCircularExports = exp;"
+      "  };"
+      "  globalThis.__corkUnwrapCircularExports = function(entryObj) {"
+      "    if (!entryObj || !entryObj._corkCircularWrapped) return;"
+      "    const exp = entryObj._corkCircularExports;"
+      "    const proxy = entryObj._corkCircularWrapped;"
+      "    delete entryObj._corkCircularWrapped;"
+      "    delete entryObj._corkCircularExports;"
+      "    if (exp && typeof exp === 'object' && Object.getPrototypeOf(exp) === proxy) {"
+      "      Object.setPrototypeOf(exp, Object.prototype);"
+      "    }"
       "  };"
       "  const require = __corkMakeRequire('');"
       "  const b = require('buffer');"
@@ -618,6 +881,7 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "  for (const k of ['internalBinding','__corkRequire',"
       "      '__corkResolveFilename','__corkIsBuiltin','__corkBuiltinIds',"
       "      '__corkResolvePaths','__corkCompileWrapper','__corkMakeRequire',"
+      "      '__corkWrapCircularExports','__corkUnwrapCircularExports',"
       "      '__corkSetModuleHooks','__corkRunMain',"
       "      'console','Module','URL','URLSearchParams']) {"
       "    if (k in globalThis) {"
@@ -655,6 +919,7 @@ void CorkGlobalObject::installGc() {
       vm(), this, 0, "gc"_s,
       [](JSC::JSGlobalObject* g, JSC::CallFrame*) -> JSC::EncodedJSValue {
         JSC::VM& vm = g->vm();
+        vm.finalizeSynchronousJSExecution();
         vm.heap.collect(JSC::Synchronousness::Sync,
                         JSC::GCRequest(JSC::CollectionScope::Full));
         return JSC::encodedJSUndefined();
@@ -708,7 +973,7 @@ bool CorkGlobalObject::evaluateEsm(const std::string& source,
       JSC::SourceProviderSourceType::Module);
   JSC::JSPromise* promise = nullptr;
   {
-    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
     promise = JSC::loadAndEvaluateModule(this, std::move(code), nullptr);
     if (scope.exception()) {
       JSC::JSValue ex = scope.exception();
@@ -745,7 +1010,7 @@ bool CorkGlobalObject::evaluatePrint(const std::string& source,
       "const __corkPrintVal = eval(\"" + esc + "\");\n"
       "if (typeof __corkPrintVal === 'string') console.log(__corkPrintVal);\n"
       "else console.log(require('util').inspect(__corkPrintVal));\n";
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   cork_->cjs_loader()->EvalModule(this, wrapper, filename);
   if (scope.exception()) {
     JSC::JSValue ex = scope.exception();
@@ -759,7 +1024,7 @@ bool CorkGlobalObject::evaluatePrint(const std::string& source,
 bool CorkGlobalObject::runMain(const std::string& path) {
   JSC::VM& vm = this->vm();
   JSC::JSLockHolder lock(vm);
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   try {
     if (JSC::JSObject* run_fn = cork_->cjs_loader()->run_main_fn(); run_fn && JSC::JSValue(run_fn).isCallable()) {
       JSC::MarkedArgumentBuffer args;
@@ -797,7 +1062,7 @@ bool CorkGlobalObject::preloadEsm(const std::string& request) {
   JSC::JSLockHolder lock(vm);
   JSC::JSPromise* promise = nullptr;
   {
-    JSC::ThrowScope scope = JSC::ThrowScope(vm);
+    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
     promise = JSC::importModule(
         this, JSC::Identifier::fromString(vm, ToWtf(url)),
         JSC::Identifier::fromString(vm, ToWtf(ref)), nullptr, nullptr);
@@ -817,7 +1082,7 @@ bool CorkGlobalObject::preloadEsm(const std::string& request) {
 bool CorkGlobalObject::preload(const std::string& request) {
   JSC::VM& vm = this->vm();
   JSC::JSLockHolder lock(vm);
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   try {
     cork_->cjs_loader()->Require(this, request, "");
     if (scope.exception()) {
@@ -846,7 +1111,7 @@ bool CorkGlobalObject::runBeforeExit() {
     auto catchScope = DECLARE_CATCH_SCOPE(vm);
     if (!fn.isCallable()) return false;
   }
-  JSC::ThrowScope scope = JSC::ThrowScope(vm);
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   JSC::CallData call_data = JSC::getCallData(fn);
   JSC::MarkedArgumentBuffer argv;
   JSC::ArgList args(argv);
@@ -919,6 +1184,17 @@ bool CorkGlobalObject::handleFatalException(JSC::JSValue exception) {
   std::string out = message.empty() ? std::string("Uncaught exception") : message;
   out += "\n";
   bindings::StderrWrite(out);
+  {
+    auto ec_guard = DECLARE_CATCH_SCOPE(vm);
+    JSC::JSValue pv = get(this, JSC::Identifier::fromString(vm, "process"_s));
+    if (!ec_guard.exception() && pv.isObject()) {
+      JSC::PutPropertySlot slot(pv);
+      pv.getObject()->methodTable()->put(
+          pv.getObject(), this, JSC::Identifier::fromString(vm, "exitCode"_s),
+          JSC::jsNumber(1), slot);
+    }
+    if (ec_guard.exception()) (void)ec_guard.tryClearException();
+  }
   bindings::SetRequestedExitCode(1);
   cork_->loop().SetExitCode(1);
   return false;
