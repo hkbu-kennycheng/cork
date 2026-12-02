@@ -303,6 +303,7 @@ int CorkVM::Run() {
   loop_.callbacks().pending = [this]() {
     JSC::JSLockHolder lock(this->vm());
     bindings::DrainFs(impl_->global);
+    bindings::DrainNet(impl_->global);
   };
   // beforeExit: give JS one last chance to schedule work. runBeforeExit
   // emits the JS 'beforeExit' event; keep_going is true when JS scheduled

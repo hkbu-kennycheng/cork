@@ -35,6 +35,7 @@
 #include <arpa/inet.h>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -328,6 +329,19 @@ EncodedJSValue js_connect(JSGlobalObject* global, JSC::CallFrame* frame) {
   return JSValue::encode(jsUndefined());
 }
 
+std::string NormalizePipePath(const std::string& p) {
+  if (p.empty() || p[0] == '\0' || p[0] == '/' || p.size() < sizeof(sockaddr_un::sun_path)) {
+    return p;
+  }
+  std::error_code ec;
+  auto abs = std::filesystem::absolute(p, ec);
+  if (!ec) {
+    std::string norm = abs.lexically_normal().string();
+    if (norm.size() < sizeof(sockaddr_un::sun_path)) return norm;
+  }
+  return p;
+}
+
 EncodedJSValue js_connectPipe(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
   if (!s) { Throw(global, NewError(global, "net: invalid socket handle")); return JSValue::encode(jsUndefined()); }
@@ -350,8 +364,9 @@ EncodedJSValue js_connectPipe(JSGlobalObject* global, JSC::CallFrame* frame) {
   }
   s->connect_req.data = s;
 #if UV_VERSION_HEX >= 0x012e00
+  std::string norm_path = NormalizePipePath(path);
   int crc = uv_pipe_connect2(&s->connect_req, reinterpret_cast<uv_pipe_t*>(s->handle),
-                             path.data(), path.size(), UV_PIPE_NO_TRUNCATE, OnConnect);
+                             norm_path.data(), norm_path.size(), UV_PIPE_NO_TRUNCATE, OnConnect);
   if (crc < 0) OnConnect(&s->connect_req, crc);
 #else
   uv_pipe_connect(&s->connect_req, reinterpret_cast<uv_pipe_t*>(s->handle),
@@ -374,8 +389,9 @@ EncodedJSValue js_bind(JSGlobalObject* global, JSC::CallFrame* frame) {
   int rc = 0;
   if (s->is_pipe) {
 #if UV_VERSION_HEX >= 0x012e00
-    rc = uv_pipe_bind2(reinterpret_cast<uv_pipe_t*>(s->handle), host.data(),
-                       host.size(), UV_PIPE_NO_TRUNCATE);
+    std::string norm_host = NormalizePipePath(host);
+    rc = uv_pipe_bind2(reinterpret_cast<uv_pipe_t*>(s->handle), norm_host.data(),
+                       norm_host.size(), UV_PIPE_NO_TRUNCATE);
 #else
     if (host.size() >= sizeof(sockaddr_un::sun_path)) {
       rc = UV_EINVAL;
