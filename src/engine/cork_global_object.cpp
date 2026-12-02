@@ -48,7 +48,9 @@
 
 #include <cstdio>
 #include <fstream>
+#include <filesystem>
 #include <string>
+#include <unordered_set>
 #include <unistd.h>
 #include <vector>
 
@@ -200,6 +202,8 @@ std::string ReadSourceLine(JSC::JSGlobalObject* global,
   return lines[line_1based - 1];
 }
 
+static thread_local std::string g_last_esm_specifier;
+
 std::string FormatFatalException(JSC::JSGlobalObject* global,
                                  JSC::Exception* exc_ptr,
                                  JSC::JSValue thrown) {
@@ -214,8 +218,20 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
         obj->inherits<JSC::ErrorInstance>() || !nm.empty() || !msg.empty() ||
         !stack.empty();
     if (is_err) {
-      const std::string label = nm.empty() ? std::string("Error") : nm;
+      const std::string base_label = nm.empty() ? std::string("Error") : nm;
       std::string code = SafeGetStringProp(global, obj, "code"_s);
+      const std::string label =
+          (!code.empty() && base_label.find('[') == std::string::npos)
+              ? (base_label + " [" + code + "]")
+              : base_label;
+      if (base_label == "SyntaxError" && msg.rfind("Importing binding name '", 0) == 0) {
+        size_t q2 = msg.find('\'', 24);
+        if (q2 != std::string::npos) {
+          std::string binding = msg.substr(24, q2 - 24);
+          std::string spec = g_last_esm_specifier.empty() ? std::string("module") : g_last_esm_specifier;
+          msg = "The requested module '" + spec + "' does not provide an export named '" + binding + "'";
+        }
+      }
       std::string tla_prefix;
       std::string req_mod = SafeGetStringProp(global, obj, "requiredModule"_s);
       if (!req_mod.empty()) {
@@ -373,6 +389,7 @@ const JSC::GlobalObjectMethodTable* CorkGlobalObject::globalObjectMethodTable() 
 }
 
 // ESM module loader hooks ----------------------------------------------------
+static thread_local std::unordered_set<std::string> g_loaded_esm_urls;
 
 JSC::JSPromise* CorkGlobalObject::moduleLoaderImportModule(
     JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader*,
@@ -383,21 +400,96 @@ JSC::JSPromise* CorkGlobalObject::moduleLoaderImportModule(
   JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
   WTF::String specifier = moduleNameValue->value(globalObject);
   RETURN_IF_EXCEPTION(scope, nullptr);
-  WTF::String referrer_str =
-      sourceOrigin.isNull() ? WTF::String() : sourceOrigin.string();
+  if (sourceOrigin.isNull() || sourceOrigin.string().isEmpty() ||
+      sourceOrigin.string() == "node:module"_s) {
+    JSC::JSObject* errObj = JSC::createTypeError(
+        globalObject, "A dynamic import callback was not specified."_s);
+    errObj->putDirect(vm, JSC::Identifier::fromString(vm, "code"_s),
+                      JSC::jsString(vm, WTF::String("ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING"_s)));
+    return JSC::JSPromise::rejectedPromise(globalObject, errObj);
+  }
+  WTF::String referrer_str = sourceOrigin.string();
+  std::string resolved_url;
   CorkVM* cork = static_cast<CorkGlobalObject*>(globalObject)->cork_vm();
   if (cork && cork->cjs_loader()) {
-    std::string resolved_url, resolve_err;
+    std::string resolve_err;
     if (cork->EsmResolve(FromWtf(specifier), FromWtf(referrer_str), &resolved_url, &resolve_err)) {
       if (resolved_url.rfind("file://", 0) == 0) {
         cork->cjs_loader()->MarkAsyncImportInFlight(resolved_url);
       }
     }
   }
-  return JSC::importModule(
+  JSC::JSPromise* raw_promise = JSC::importModule(
       globalObject, JSC::Identifier::fromString(vm, specifier),
       JSC::Identifier::fromString(vm, referrer_str), WTF::move(parameters),
       sourceOrigin.fetcher(), deferred);
+  RETURN_IF_EXCEPTION(scope, nullptr);
+  if (!raw_promise) return nullptr;
+
+  // Wrap rejection to normalize JSC ESM error messages to Node.js conventions.
+  auto cscope = DECLARE_CATCH_SCOPE(vm);
+  JSC::Identifier wrap_id = JSC::Identifier::fromString(vm, "__corkWrapImportPromise"_s);
+  JSC::JSValue wrap_fn = globalObject->get(globalObject, wrap_id);
+  if (cscope.exception()) (void)cscope.tryClearException();
+  if (!wrap_fn.isCallable()) {
+    static const char* kWrapHelperSrc = R"JS(
+      (function(p, spec, url) {
+        return p.catch(function(err) {
+          if (err && typeof err === 'object' && typeof err.message === 'string') {
+            if (err.name === 'SyntaxError') {
+              var m = /^Importing binding name '([^']+)' /.exec(err.message);
+              if (m) {
+                err.message = "The requested module '" + spec + "' does not provide an export named '" + m[1] + "'";
+              }
+            } else if (err.name === 'ReferenceError') {
+              var r = /^Can't find variable: (require|exports|module|__filename|__dirname)$/.exec(err.message);
+              if (r) {
+                var v = r[1];
+                var msg = v + ' is not defined in ES module scope';
+                if (v === 'require') msg += ', you can use import instead';
+                if (typeof url === 'string' && url.startsWith('file://')) {
+                  var pth = url.slice(7).split(/[?#]/)[0];
+                  if (pth.endsWith('.js')) {
+                    msg += "\nThis file is being treated as an ES module because it has a '.js' file extension and its nearest package.json has \"type\": \"module\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension.";
+                  }
+                }
+                err.message = msg;
+              }
+            }
+          }
+          throw err;
+        });
+      })
+    )JS";
+    WTF::NakedPtr<JSC::Exception> eval_ex;
+    wrap_fn = JSC::evaluate(
+        globalObject,
+        JSC::makeSource(WTF::String::fromUTF8(kWrapHelperSrc),
+                        JSC::SourceOrigin{WTF::URL("node:internal/esm_wrap"_s)},
+                        JSC::SourceTaintedOrigin::Untainted),
+        JSC::jsUndefined(), eval_ex);
+    if (!eval_ex && wrap_fn.isCallable()) {
+      globalObject->putDirect(vm, wrap_id, wrap_fn,
+                              static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+    } else {
+      if (cscope.exception()) (void)cscope.tryClearException();
+      return raw_promise;
+    }
+  }
+  JSC::MarkedArgumentBuffer args;
+  args.append(raw_promise);
+  args.append(JSC::jsString(vm, specifier));
+  args.append(JSC::jsString(vm, ToWtf(resolved_url.empty() ? FromWtf(specifier) : resolved_url)));
+  JSC::JSValue wrapped = JSC::call(globalObject, wrap_fn, JSC::getCallData(wrap_fn),
+                                   JSC::jsUndefined(), args);
+  if (cscope.exception()) {
+    (void)cscope.tryClearException();
+    return raw_promise;
+  }
+  if (auto* wp = dynamicDowncast<JSC::JSPromise>(wrapped)) {
+    return wp;
+  }
+  return raw_promise;
 }
 
 JSC::Identifier CorkGlobalObject::moduleLoaderResolve(
@@ -440,6 +532,18 @@ JSC::Identifier CorkGlobalObject::moduleLoaderResolve(
     JSC::throwVMError(globalObject, scope, makeCodedError(error));
     return {};
   }
+  if (url.rfind("file://", 0) == 0 && !g_loaded_esm_urls.count(url)) {
+    std::string fpath = url.substr(7);
+    size_t q = fpath.find_first_of("?#");
+    if (q != std::string::npos) fpath = fpath.substr(0, q);
+    std::error_code ec;
+    if (!std::filesystem::exists(fpath, ec)) {
+      JSC::throwVMError(globalObject, scope,
+                        makeCodedError("[ERR_MODULE_NOT_FOUND]\nCannot find module '" + url + "' imported from " + referrer_url));
+      return {};
+    }
+  }
+  g_last_esm_specifier = specifier;
   return JSC::Identifier::fromString(vm, ToWtf(url));
 }
 
@@ -490,6 +594,7 @@ JSC::JSPromise* CorkGlobalObject::moduleLoaderFetch(
       WTF::TextPosition(), JSC::SourceProviderSourceType::Module);
   JSC::JSSourceCode* sourceCodeJs =
       JSC::JSSourceCode::create(vm, std::move(code));
+  g_loaded_esm_urls.insert(url);
   promise->resolve(globalObject, vm, sourceCodeJs);
   return promise;
 }

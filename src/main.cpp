@@ -19,6 +19,8 @@
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
+#include <filesystem>
+#include <iostream>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -82,6 +84,7 @@ int main(int argc, char** argv) {
   bool expose_gc = false;
   bool allow_require_esm = true;
   bool eval_mode = false;
+  bool interactive_mode = false;
   bool print_eval = false;
   std::string input_type;
   std::string eval_code;
@@ -160,6 +163,10 @@ int main(int argc, char** argv) {
       }
       input_type = val;
       net_flags.emplace_back("--input-type=" + val);
+      continue;
+    }
+    if (arg == "-i" || arg == "--interactive") {
+      interactive_mode = true;
       continue;
     }
     if (arg == "--expose-gc" || arg == "--expose_gc") {
@@ -308,9 +315,16 @@ int main(int argc, char** argv) {
   for (; i < raw_args.size(); ++i) script_args.emplace_back(raw_args[i]);
 
   if (!eval_mode && script.empty()) {
-    // REPL-less interactive mode is not supported yet.
-    PrintUsage(argv[0]);
-    return 1;
+    if (interactive_mode) {
+      std::string repl_src((std::istreambuf_iterator<char>(std::cin)),
+                           std::istreambuf_iterator<char>());
+      eval_mode = true;
+      eval_code = "(async () => {\n" + repl_src + "\n})();";
+    } else {
+      // REPL-less interactive mode is not supported yet.
+      PrintUsage(argv[0]);
+      return 1;
+    }
   }
 
   // process.argv = [execPath, script|-e, ...script_args]; -e reports as the
@@ -366,7 +380,12 @@ int main(int argc, char** argv) {
       ok = vm.EvalPrint(eval_code, "[eval]");
     } else {
       // Node's `node -e` runs the source as a CommonJS module.
-      ok = vm.EvalModule(eval_code, "[eval]");
+      std::string eval_fname = "[eval]";
+      if (interactive_mode) {
+        std::error_code ec;
+        eval_fname = std::filesystem::current_path(ec).string() + "/repl.js";
+      }
+      ok = vm.EvalModule(eval_code, eval_fname);
     }
   } else {
     ok = vm.RunMain(script);

@@ -1783,9 +1783,8 @@ ResolveResult Resolver::resolve(std::string_view specifier,
   if (starts_with(specifier, "node:")) {
     std::string normalized = normalize_builtin_specifier(specifier);
     if (normalized.empty()) {
-      ResolverError err("ERR_MODULE_NOT_FOUND",
-                        "Cannot find module '" + std::string(specifier) +
-                            "' imported from " + std::string(referrer_url));
+      ResolverError err("ERR_UNKNOWN_BUILTIN_MODULE",
+                        "No such built-in module: " + std::string(specifier));
       err.set_url(std::string(specifier));
       throw err;
     }

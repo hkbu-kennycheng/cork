@@ -25,6 +25,8 @@
 #include <JavaScriptCore/JSGlobalObject.h>
 #include <JavaScriptCore/JSGlobalObjectInlines.h>
 #include <JavaScriptCore/JSObject.h>
+#include <JavaScriptCore/JSPromise.h>
+#include <JavaScriptCore/ScriptFetchParameters.h>
 #include <JavaScriptCore/JSObjectInlines.h>
 #include <JavaScriptCore/PropertyNameArray.h>
 #include <JavaScriptCore/SourceOrigin.h>
@@ -40,6 +42,7 @@
 #include <wtf/text/WTFString.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <unordered_map>
 
@@ -59,13 +62,17 @@ class VmRealmGlobal final : public JSC::JSGlobalObject {
   static const JSC::ClassInfo s_info;
   static const JSC::ClassInfo* info() { return &s_info; }
 
-  VmRealmGlobal(JSC::VM& vm, JSC::Structure* structure)
-      : Base(vm, structure, nullptr) {}
+  VmRealmGlobal(JSC::VM& vm, JSC::Structure* structure,
+                CorkGlobalObject* host, bool use_main_loader)
+      : Base(vm, structure, globalObjectMethodTable()),
+        host_(host),
+        use_main_loader_(use_main_loader) {}
 
-  static VmRealmGlobal* create(JSC::VM& vm, JSC::Structure* structure) {
+  static VmRealmGlobal* create(JSC::VM& vm, JSC::Structure* structure,
+                               CorkGlobalObject* host, bool use_main_loader) {
     auto* cell =
         new (NotNull, JSC::allocateCell<VmRealmGlobal>(vm))
-            VmRealmGlobal(vm, structure);
+            VmRealmGlobal(vm, structure, host, use_main_loader);
     cell->finishCreation(vm);
     return cell;
   }
@@ -78,6 +85,67 @@ class VmRealmGlobal final : public JSC::JSGlobalObject {
     return result;
   }
 
+  static JSC::JSPromise* moduleLoaderImportModule(
+      JSC::JSGlobalObject* globalObject, JSC::JSModuleLoader* loader,
+      JSC::JSString* moduleNameValue,
+      WTF::RefPtr<JSC::ScriptFetchParameters> parameters,
+      const JSC::SourceOrigin& sourceOrigin, bool deferred) {
+    auto* self = static_cast<VmRealmGlobal*>(globalObject);
+    if (self->use_main_loader_ && self->host_) {
+      JSC::SourceOrigin eff = sourceOrigin;
+      if (eff.isNull() || eff.string().isEmpty() || !eff.string().startsWith("file://"_s)) {
+        std::error_code ec;
+        std::string cwd = std::filesystem::current_path(ec).string();
+        std::string url = "file://" + cwd + "/evalmachine.<anonymous>";
+        eff = JSC::SourceOrigin{WTF::URL(WTF::String::fromUTF8(url))};
+      }
+      return static_cast<JSC::JSGlobalObject*>(self->host_)->globalObjectMethodTable()->moduleLoaderImportModule(
+          self->host_, loader, moduleNameValue, WTF::move(parameters),
+          eff, deferred);
+    }
+    JSC::VM& vm = globalObject->vm();
+    JSC::JSObject* errObj = JSC::createTypeError(
+        globalObject, "A dynamic import callback was not specified."_s);
+    errObj->putDirect(vm, JSC::Identifier::fromString(vm, "code"_s),
+                      JSC::jsString(vm, WTF::String("ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING"_s)));
+    return JSC::JSPromise::rejectedPromise(globalObject, errObj);
+  }
+
+  static void promiseRejectionTracker(JSC::JSGlobalObject*, JSC::JSPromise*,
+                                      JSC::JSPromiseRejectionOperation) {}
+  static void reportUncaughtExceptionAtEventLoop(JSC::JSGlobalObject*,
+                                                 JSC::Exception*) {}
+
+  static const JSC::GlobalObjectMethodTable* globalObjectMethodTable() {
+    static constexpr JSC::GlobalObjectMethodTable table{
+        &supportsRichSourceInfo,
+        &shouldInterruptScript,
+        &javaScriptRuntimeFlags,
+        &shouldInterruptScriptBeforeTimeout,
+        &moduleLoaderImportModule,
+        nullptr,  // moduleLoaderResolve
+        nullptr,  // moduleLoaderFetch
+        nullptr,  // moduleLoaderCreateImportMetaProperties
+        nullptr,  // moduleLoaderEvaluate
+        &promiseRejectionTracker,
+        &reportUncaughtExceptionAtEventLoop,
+        &currentScriptExecutionOwner,
+        &scriptExecutionStatus,
+        &reportViolationForUnsafeEval,
+        nullptr,  // defaultLanguage
+        nullptr,  // compileStreaming
+        nullptr,  // instantiateStreaming
+        nullptr,  // deriveShadowRealmGlobalObject
+        &codeForEval,
+        &canCompileStrings,
+        &trustedScriptStructure,
+    };
+    return &table;
+  }
+
+ private:
+  CorkGlobalObject* host_;
+  bool use_main_loader_;
 };
 
 const JSC::ClassInfo VmRealmGlobal::s_info = {
@@ -139,8 +207,10 @@ JSC::EncodedJSValue JsCreateContext(JSC::JSGlobalObject* global,
   JSC::VM& vm = global->vm();
   JSC::JSValue sandbox = call_frame->argument(0);
 
+  bool use_main_loader = call_frame->argument(1).toBoolean(global);
+  auto* host = dynamicDowncast<CorkGlobalObject>(global);
   JSC::Structure* structure = VmRealmGlobal::createStructure(vm, JSC::jsNull());
-  JSC::JSGlobalObject* realm = VmRealmGlobal::create(vm, structure);
+  JSC::JSGlobalObject* realm = VmRealmGlobal::create(vm, structure, host, use_main_loader);
 
   if (sandbox.isObject()) {
     JSC::JSObject* src = sandbox.getObject();

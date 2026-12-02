@@ -193,6 +193,27 @@ std::string BuildJsonEsmSource(std::string_view json_source) {
   std::string_view body = json_source;
   JsonStripBom(&body);
 
+  // Detect unterminated JSON string literals so dynamic/static JSON imports
+  // report a clear JSON SyntaxError with position (matching Node/V8).
+  {
+    bool in_str = false;
+    bool esc = false;
+    for (size_t i = 0; i < body.size(); ++i) {
+      char c = body[i];
+      if (in_str) {
+        if (esc) { esc = false; continue; }
+        if (c == '\\') { esc = true; continue; }
+        if (c == '"') { in_str = false; }
+      } else {
+        if (c == '"') { in_str = true; }
+      }
+    }
+    if (in_str) {
+      return "throw new SyntaxError(\"Unterminated string in JSON at position " +
+             std::to_string(body.size()) + "\");\nexport default undefined;\n";
+    }
+  }
+
   std::string out;
   out.reserve(json_source.size() + 64);
   // JSON is a subset of JS expression syntax (U+2028/U+2029 in string
@@ -319,7 +340,28 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
     std::string mime;
     std::string decoded = DecodeDataUrl(result.url, &mime);
     if (mime == "application/json") {
-      out.source = BuildJsonEsmSource(decoded);
+      std::string_view body = decoded;
+      JsonStripBom(&body);
+      bool in_str = false;
+      bool esc = false;
+      for (size_t i = 0; i < body.size(); ++i) {
+        char c = body[i];
+        if (in_str) {
+          if (esc) { esc = false; continue; }
+          if (c == '\\') { esc = true; continue; }
+          if (c == '"') in_str = false;
+        } else {
+          if (c == '"') in_str = true;
+        }
+      }
+      if (in_str) {
+        out.source = "throw new SyntaxError(\"Unterminated string in JSON at position " +
+                     std::to_string(body.size()) + "\");\nexport default undefined;\n";
+      } else {
+        out.source = "const __json = (";
+        out.source.append(body.data(), body.size());
+        out.source += ");\nexport default __json;\n";
+      }
       out.format = ModuleFormat::kJson;
       out.is_synthetic = true;
       return out;

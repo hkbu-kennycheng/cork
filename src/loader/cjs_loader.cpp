@@ -16,6 +16,8 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -1699,9 +1701,57 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
     std::string disp = (file_url.compare(0, 7, "file://") == 0)
                            ? file_url_to_path(file_url)
                            : file_url;
+    std::string pdisp = (parent_url.compare(0, 7, "file://") == 0)
+                            ? file_url_to_path(parent_url)
+                            : parent_url;
+    std::string basename = disp;
+    size_t slash = disp.find_last_of("/\\");
+    if (slash != std::string::npos) basename = disp.substr(slash + 1);
+    std::string msg = "require() of ES Module " + disp;
+    if (!pdisp.empty()) msg += " from " + pdisp;
+    msg += " not supported.\n";
+    bool is_js_in_pkg_module = false;
+    std::string pjson_path;
+    if (disp.size() >= 3 && disp.compare(disp.size() - 3, 3, ".js") == 0) {
+      std::filesystem::path dir = std::filesystem::path(disp).parent_path();
+      while (!dir.empty()) {
+        std::filesystem::path candidate = dir / "package.json";
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(candidate, ec)) {
+          std::ifstream pf(candidate);
+          std::string pcontent((std::istreambuf_iterator<char>(pf)), std::istreambuf_iterator<char>());
+          if (pcontent.find("\"type\"") != std::string::npos && pcontent.find("\"module\"") != std::string::npos) {
+            // Check if the .js file looks like CJS (no ESM import/export syntax)
+            std::ifstream sf(disp);
+            std::string scontent((std::istreambuf_iterator<char>(sf)), std::istreambuf_iterator<char>());
+            bool has_esm_kw = (scontent.find("export ") != std::string::npos ||
+                               scontent.find("export{") != std::string::npos ||
+                               scontent.find("export\n") != std::string::npos ||
+                               scontent.find("import ") != std::string::npos ||
+                               scontent.find("import{") != std::string::npos ||
+                               scontent.find("import\n") != std::string::npos);
+            if (!has_esm_kw) {
+              is_js_in_pkg_module = true;
+              pjson_path = candidate.string();
+            }
+          }
+          break;
+        }
+        auto parent = dir.parent_path();
+        if (parent == dir) break;
+        dir = parent;
+      }
+    }
+    if (is_js_in_pkg_module) {
+      msg += basename + " is treated as an ES module file as it is a .js file whose nearest parent package.json contains \"type\": \"module\" which declares all .js files in that package scope as ES modules.\n";
+      msg += "Instead either rename " + basename + " to end in .cjs, change the requiring code to use dynamic import() which is available in all CommonJS modules, or change \"type\": \"module\" to \"type\": \"commonjs\" in " + pjson_path + " to treat all .js files as CommonJS (using .mjs for all ES modules instead).\n";
+    } else {
+      msg += "Instead change the require of " + basename;
+      if (!pdisp.empty()) msg += " in " + pdisp;
+      msg += " to a dynamic import() which is available in all CommonJS modules.\n";
+    }
     JSC::throwVMError(global, scope,
-                      ThrowNodeCodeError(global, "ERR_REQUIRE_ESM",
-                                         "require() of ES Module " + disp + " not supported.\nInstead change the require of " + disp + " to a dynamic import() which is available in all CommonJS modules."));
+                      ThrowNodeCodeError(global, "ERR_REQUIRE_ESM", msg));
     return JSC::jsUndefined();
   }
 
@@ -1725,12 +1775,17 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
     return JSC::jsUndefined();
   }
   if (!is_main && async_import_in_flight_.count(file_url)) {
-    JSC::throwVMError(
-        global, scope,
-        ThrowNodeCodeError(
-            global, "ERR_REQUIRE_ESM_RACE_CONDITION",
-            "Cannot require() ES Module " + disp + " because it is currently being loaded asynchronously"));
-    return JSC::jsUndefined();
+    std::unordered_set<std::string> tla_v;
+    std::vector<TlaLoc> tla_locs_check;
+    FindTopLevelAwaitInGraph(file_url, resolver_, tla_v, tla_locs_check);
+    if (tla_locs_check.empty()) {
+      JSC::throwVMError(
+          global, scope,
+          ThrowNodeCodeError(
+              global, "ERR_REQUIRE_ESM_RACE_CONDITION",
+              "Cannot require() ES Module " + disp + " because it is currently being loaded asynchronously"));
+      return JSC::jsUndefined();
+    }
   }
   if (!is_main) {
     std::unordered_set<std::string> cvisited;

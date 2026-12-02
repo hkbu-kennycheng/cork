@@ -101,6 +101,9 @@ bool CorkVM::EsmFetch(const std::string& url, std::string* source,
           names.reserve(builder.size());
           for (const auto& id : builder) {
             std::string n = id.string().string().utf8().data();
+            if (url == "node:fs" && (n == "F_OK" || n == "R_OK" || n == "W_OK" || n == "X_OK")) {
+              continue;
+            }
             if (is_ident(n)) names.push_back(std::move(n));
           }
           std::sort(names.begin(), names.end());
