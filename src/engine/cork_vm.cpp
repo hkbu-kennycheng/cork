@@ -327,7 +327,7 @@ int CorkVM::Run() {
     // liveness check then re-arms. Report keep_going when JS still has
     // queued work by checking process._tickInfo via a zero-cost probe: a
     // pending nextTick shows as _tickInfo.count from the last drain.
-    return loop_.checkpoint().NextTickSize() > 0;
+    return bindings::RequestedExitCode() < 0;
   };
   // The terminal 'exit' event is emitted exactly once, from emitExit().
   loop_.callbacks().exit = [this]() { emitExit(); };
@@ -360,7 +360,11 @@ void CorkVM::emitExit() {
                   JSC::jsBoolean(true));
   JSC::JSValue code =
       proc->get(impl_->global, JSC::Identifier::fromString(vm, "exitCode"_s));
-  int exit_code = code.isNumber() ? static_cast<int>(code.toNumber(impl_->global)) : 0;
+  JSC::JSValue expl0 =
+      proc->get(impl_->global, JSC::Identifier::fromString(vm, "_exitCodeExplicit"_s));
+  int exit_code = (expl0.toBoolean(impl_->global) && code.isNumber())
+                      ? static_cast<int>(code.toNumber(impl_->global))
+                      : (bindings::RequestedExitCode() >= 0 ? bindings::RequestedExitCode() : 0);
   JSC::JSValue emit =
       proc->get(impl_->global, JSC::Identifier::fromString(vm, "emit"_s));
   {

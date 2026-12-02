@@ -1151,6 +1151,17 @@ bool CorkGlobalObject::handleFatalException(JSC::JSValue exception) {
   std::string out = message.empty() ? std::string("Uncaught exception") : message;
   out += "\n";
   bindings::StderrWrite(out);
+  {
+    auto ec_guard = DECLARE_CATCH_SCOPE(vm);
+    JSC::JSValue pv = get(this, JSC::Identifier::fromString(vm, "process"_s));
+    if (!ec_guard.exception() && pv.isObject()) {
+      JSC::PutPropertySlot slot(pv);
+      pv.getObject()->methodTable()->put(
+          pv.getObject(), this, JSC::Identifier::fromString(vm, "exitCode"_s),
+          JSC::jsNumber(1), slot);
+    }
+    if (ec_guard.exception()) (void)ec_guard.tryClearException();
+  }
   bindings::SetRequestedExitCode(1);
   cork_->loop().SetExitCode(1);
   return false;

@@ -2030,7 +2030,43 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
         if (catchScope.exception()) (void)catchScope.tryClearException();
       }
     }
-    return LoadBuiltin(global, normalize_builtin_specifier(req));
+    {
+      std::string bname = normalize_builtin_specifier(req);
+      if (bname == "stream/iter" || bname == "node:stream/iter") {
+        bool has_flag = false;
+        auto fscope = DECLARE_CATCH_SCOPE(vm);
+        JSC::JSValue pv = global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+        if (!fscope.exception() && pv.isObject()) {
+          JSC::JSValue ea = pv.getObject()->get(global, JSC::Identifier::fromString(vm, "execArgv"_s));
+          if (!fscope.exception() && ea.isObject()) {
+            JSC::JSObject* arr = ea.getObject();
+            uint64_t len = arr->get(global, vm.propertyNames->length).toUInt32(global);
+            for (uint64_t k = 0; k < len; ++k) {
+              JSC::JSValue v = arr->getIndex(global, static_cast<unsigned>(k));
+              if (v.isString() && v.toWTFString(global) == "--experimental-stream-iter"_s) {
+                has_flag = true;
+                break;
+              }
+            }
+          }
+        }
+        if (fscope.exception()) (void)fscope.tryClearException();
+        if (!has_flag) {
+          auto tscope = DECLARE_THROW_SCOPE(vm);
+          if (req.rfind("node:", 0) == 0) {
+            JSC::throwVMError(global, tscope,
+                              ThrowNodeCodeError(global, "ERR_UNKNOWN_BUILTIN_MODULE",
+                                                 "No such built-in module: " + req));
+          } else {
+            JSC::throwVMError(global, tscope,
+                              ThrowNodeCodeError(global, "MODULE_NOT_FOUND",
+                                                 "Cannot find module '" + req + "'"));
+          }
+          return JSC::jsUndefined();
+        }
+      }
+      return LoadBuiltin(global, bname);
+    }
   }
 
   if (req.rfind("data:", 0) == 0) {
@@ -2168,8 +2204,43 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
       }
     }
   }
-  if (is_builtin_module(id))
-    return LoadBuiltin(global, normalize_builtin_specifier(id));
+  if (is_builtin_module(id)) {
+    std::string bname = normalize_builtin_specifier(id);
+    if (bname == "stream/iter" || bname == "node:stream/iter") {
+      bool has_flag = false;
+      auto fscope = DECLARE_CATCH_SCOPE(vm);
+      JSC::JSValue pv = global->get(global, JSC::Identifier::fromString(vm, "process"_s));
+      if (!fscope.exception() && pv.isObject()) {
+        JSC::JSValue ea = pv.getObject()->get(global, JSC::Identifier::fromString(vm, "execArgv"_s));
+        if (!fscope.exception() && ea.isObject()) {
+          JSC::JSObject* arr = ea.getObject();
+          uint64_t len = arr->get(global, vm.propertyNames->length).toUInt32(global);
+          for (uint64_t k = 0; k < len; ++k) {
+            JSC::JSValue v = arr->getIndex(global, static_cast<unsigned>(k));
+            if (v.isString() && v.toWTFString(global) == "--experimental-stream-iter"_s) {
+              has_flag = true;
+              break;
+            }
+          }
+        }
+      }
+      if (fscope.exception()) (void)fscope.tryClearException();
+      if (!has_flag) {
+        auto tscope = DECLARE_THROW_SCOPE(vm);
+        if (req.rfind("node:", 0) == 0) {
+          JSC::throwVMError(global, tscope,
+                            ThrowNodeCodeError(global, "ERR_UNKNOWN_BUILTIN_MODULE",
+                                               "No such built-in module: " + req));
+        } else {
+          JSC::throwVMError(global, tscope,
+                            ThrowNodeCodeError(global, "MODULE_NOT_FOUND",
+                                               "Cannot find module '" + req + "'"));
+        }
+        return JSC::jsUndefined();
+      }
+    }
+    return LoadBuiltin(global, bname);
+  }
 
   if (!is_main && !evaluating_esm_.count(path_to_file_url(id))) {
     if (JSC::JSObject* mc = module_cache_obj_.get()) {
