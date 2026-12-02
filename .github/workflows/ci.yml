@@ -6,6 +6,7 @@
 #   Selftest: Python test_runner_self suite.
 #   Build A: native x86_64 host build with ASan/UBSan + host JSC enabled.
 #   Build B: linux-x32 build & tests inside a rootless Podman x32 container.
+#   Build C: native x86_64 release build with JSC JIT (cached) + Waves 1-4.
 
 name: ci
 
@@ -395,5 +396,190 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: node-compat-reports-x32
+          path: reports/
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # Build C — native x86_64 with JSC JIT (LLInt + Baseline + DFG + FTL)
+  # ---------------------------------------------------------------------------
+  build-x86_64-jit:
+    name: Build C · x86_64 + JIT
+    runs-on: [self-hosted, Linux, X64, cs7159]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate shared caches & compute JIT JSC cache key
+        id: jitenv
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHARED=""
+          for cand in \
+            "${CORK_SHARED_WORKSPACE:-}" \
+            "${{ vars.CORK_SHARED_WORKSPACE }}" \
+            "/home/kenny/workspace/cork" \
+            "${HOME}/cork-cache" \
+            "/opt/cork-cache"
+          do
+            if [ -n "${cand}" ] && [ -d "${cand}" ]; then
+              SHARED="${cand}"
+              break
+            fi
+          done
+
+          JSC_KEY="$(cat deps/webkit.pin deps/webkit-patches/*.patch scripts/build-jsc-host.sh | sha256sum | cut -c1-16)"
+          CACHE_ROOT="${HOME}/cork-cache"
+          mkdir -p "${CACHE_ROOT}"
+
+          HOST_JIT_JSC="${CORK_HOST_JIT_JSC_DIR:-}"
+          HIT="false"
+          if [ -n "${HOST_JIT_JSC}" ] && [ -r "${HOST_JIT_JSC}/lib/libJavaScriptCore.a" ]; then
+            HIT="true"
+          elif [ -n "${SHARED}" ] && [ -r "${SHARED}/build/jsc-host-jit/lib/libJavaScriptCore.a" ] \
+            && [ -r "${SHARED}/build/jsc-host-jit/.cork-jit-key" ] \
+            && [ "$(cat "${SHARED}/build/jsc-host-jit/.cork-jit-key")" = "${JSC_KEY}" ]; then
+            HOST_JIT_JSC="${SHARED}/build/jsc-host-jit"
+            HIT="true"
+          elif [ -r "${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}/lib/libJavaScriptCore.a" ]; then
+            HOST_JIT_JSC="${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}"
+            HIT="true"
+          else
+            HOST_JIT_JSC="${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}"
+          fi
+
+          HOST_LIBUV=""
+          if [ -n "${SHARED}" ] && [ -r "${SHARED}/build/deps/libuv-host/libuv.a" ]; then
+            HOST_LIBUV="${SHARED}/build/deps/libuv-host"
+          elif [ -r "${CACHE_ROOT}/libuv-host/libuv.a" ]; then
+            HOST_LIBUV="${CACHE_ROOT}/libuv-host"
+          fi
+
+          WEBKIT_SRC=""
+          if [ -d "deps/webkit/Source" ]; then
+            WEBKIT_SRC="$PWD/deps/webkit"
+          elif [ -n "${SHARED}" ] && [ -d "${SHARED}/deps/webkit/Source" ]; then
+            WEBKIT_SRC="${SHARED}/deps/webkit"
+          fi
+
+          echo "shared=${SHARED}" >> "$GITHUB_OUTPUT"
+          echo "jsc_key=${JSC_KEY}" >> "$GITHUB_OUTPUT"
+          echo "host_jit_jsc=${HOST_JIT_JSC}" >> "$GITHUB_OUTPUT"
+          echo "local_jsc_hit=${HIT}" >> "$GITHUB_OUTPUT"
+          echo "host_libuv=${HOST_LIBUV}" >> "$GITHUB_OUTPUT"
+          echo "webkit_src=${WEBKIT_SRC}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore JIT JSC from GitHub Actions cache (if not on runner disk)
+        if: ${{ steps.jitenv.outputs.local_jsc_hit != 'true' }}
+        id: jsc-gh-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.jitenv.outputs.host_jit_jsc }}
+          key: jsc-host-jit-x86_64-${{ steps.jitenv.outputs.jsc_key }}
+
+      - name: Build static JSCOnly (x86_64 JIT) on cache miss
+        shell: bash
+        run: |
+          set -euo pipefail
+          JIT_JSC="${{ steps.jitenv.outputs.host_jit_jsc }}"
+          WEBKIT_SRC="${{ steps.jitenv.outputs.webkit_src }}"
+          if [ -n "${WEBKIT_SRC}" ] && [ "${WEBKIT_SRC}" != "$PWD/deps/webkit" ]; then
+            rm -rf deps/webkit
+            ln -sfn "${WEBKIT_SRC}" deps/webkit
+          fi
+          if [ -r "${JIT_JSC}/lib/libJavaScriptCore.a" ]; then
+            echo "Using cached x86_64 JIT JSC from ${JIT_JSC}"
+            exit 0
+          fi
+          echo "Cache miss — building x86_64 JIT JSC into ${JIT_JSC}"
+          CC=gcc CXX=g++ scripts/build-jsc-host.sh --jit --build-dir "${JIT_JSC}" -j "$(nproc)"
+          echo "${{ steps.jitenv.outputs.jsc_key }}" > "${JIT_JSC}/.cork-jit-key"
+
+      - name: Prepare libuv (host)
+        shell: bash
+        run: |
+          set -euo pipefail
+          HOST_LIBUV="${{ steps.jitenv.outputs.host_libuv }}"
+          if [ -n "${HOST_LIBUV}" ] && [ -r "${HOST_LIBUV}/libuv.a" ]; then
+            echo "LIBUV_DIR=${HOST_LIBUV}" >> "$GITHUB_ENV"
+          else
+            if [ ! -f build/deps/libuv-host/libuv.a ]; then
+              CC=gcc CXX=g++ scripts/build-libuv-x32.sh host
+            fi
+            mkdir -p "${HOME}/cork-cache/libuv-host"
+            cp -a build/deps/libuv-host/. "${HOME}/cork-cache/libuv-host/"
+            echo "LIBUV_DIR=$PWD/build/deps/libuv-host" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Cork (x86_64 + JIT)
+        shell: bash
+        run: |
+          set -euo pipefail
+          GEN=""
+          if command -v ninja >/dev/null 2>&1; then
+            GEN="-G Ninja"
+          fi
+          cmake -S . -B build-jit ${GEN} \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCORK_ABI=native \
+            -DCORK_ENABLE_JSC=ON \
+            -DCORK_JSC_BUILD_DIR="${{ steps.jitenv.outputs.host_jit_jsc }}" \
+            -DCORK_LIBUV_BUILD_DIR="${LIBUV_DIR}" \
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+          cmake --build build-jit -j "$(nproc)"
+
+      - name: CTest & JIT runtime verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          ctest --test-dir build-jit --output-on-failure
+          ./build-jit/cork -e '
+            const assert = require("assert");
+            const v = process.config.variables;
+            console.log("JIT runtime mode:", v.cork_jsc_mode, "jit:", v.cork_jsc_jit);
+            assert.strictEqual(v.cork_jsc_jit, 1);
+            assert.strictEqual(v.cork_jsc_mode, "jit-ftl");
+          '
+          ./build-jit/cork --jitless -e '
+            const assert = require("assert");
+            const v = process.config.variables;
+            console.log("Jitless runtime mode:", v.cork_jsc_mode, "jit:", v.cork_jsc_jit);
+            assert.strictEqual(v.cork_jsc_jit, 0);
+            assert.strictEqual(v.cork_jsc_mode, "jitless");
+          '
+
+      - name: Node-compat suites (x86_64 JIT, Waves 1-4 + os)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHARED="${{ steps.jitenv.outputs.shared }}"
+          if [ -n "${SHARED}" ] && [ -r "${SHARED}/tests/vendor/node/UPSTREAM_VERSION" ] \
+            && [ "$(cat "${SHARED}/tests/vendor/node/UPSTREAM_VERSION")" = "${NODE_TEST_VERSION}" ]; then
+            rm -rf tests/vendor
+            ln -sfn "${SHARED}/tests/vendor" tests/vendor
+          else
+            scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
+          fi
+          JOBS="$(nproc 2>/dev/null || echo 4)"
+          mkdir -p reports/x86_64-jit/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,os}
+          run_compat() {
+            python3 tests/node-compat/run.py --arch-mode x86_64 --binary "$PWD/build-jit/cork" \
+              --no-strict --jobs "${JOBS}" "$@"
+          }
+          run_compat --suite parallel --wave wave1-primitives --report-dir reports/x86_64-jit/w1
+          run_compat --suite parallel --wave wave2-core-loop --report-dir reports/x86_64-jit/w2p
+          run_compat --suite sequential --wave wave2-core-loop --report-dir reports/x86_64-jit/w2s
+          run_compat --suite parallel --wave wave3-modules-fs --report-dir reports/x86_64-jit/w3p
+          run_compat --suite es-module --wave wave3-modules-fs --report-dir reports/x86_64-jit/w3e
+          run_compat --suite sequential --wave wave3-modules-fs --report-dir reports/x86_64-jit/w3s
+          run_compat --suite parallel --wave wave4-net-crypto-wpt --report-dir reports/x86_64-jit/w4p
+          run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir reports/x86_64-jit/w4w
+          run_compat --suite parallel --filter test-os --report-dir reports/x86_64-jit/os
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-compat-reports-x86_64-jit
           path: reports/
           if-no-files-found: ignore
