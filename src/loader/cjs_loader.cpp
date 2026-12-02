@@ -2268,8 +2268,24 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
           }
           JSC::JSValue cached_exp = entry_obj->get(
               global, JSC::Identifier::fromString(vm, "exports"_s));
-          if (catchScope.exception()) (void)catchScope.tryClearException();
-          else return cached_exp;
+          if (catchScope.exception()) {
+            (void)catchScope.tryClearException();
+          } else {
+            JSC::JSValue loaded_v = entry_obj->getDirect(vm, JSC::Identifier::fromString(vm, "loaded"_s));
+            if (loaded_v.isFalse() && cached_exp.isObject() &&
+                cached_exp.getObject()->type() != JSC::ProxyObjectType) {
+              JSC::JSValue wrap_circ = global->getDirect(
+                  vm, JSC::Identifier::fromString(vm, "__corkWrapCircularExports"_s));
+              if (wrap_circ && wrap_circ.isCallable()) {
+                JSC::MarkedArgumentBuffer wargs;
+                wargs.append(entry_obj);
+                JSC::call(global, wrap_circ, JSC::getCallData(wrap_circ),
+                          JSC::jsUndefined(), JSC::ArgList(wargs));
+                if (catchScope.exception()) (void)catchScope.tryClearException();
+              }
+            }
+            return cached_exp;
+          }
         }
       }
       if (catchScope.exception()) (void)catchScope.tryClearException();
@@ -2756,6 +2772,17 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
 
   module->putDirect(vm, JSC::Identifier::fromString(vm, "loaded"_s),
                     JSC::jsBoolean(true));
+  {
+    JSC::JSValue unwrap_circ = global->getDirect(
+        vm, JSC::Identifier::fromString(vm, "__corkUnwrapCircularExports"_s));
+    if (unwrap_circ && unwrap_circ.isCallable()) {
+      JSC::MarkedArgumentBuffer uargs;
+      uargs.append(module);
+      JSC::call(global, unwrap_circ, JSC::getCallData(unwrap_circ),
+                JSC::jsUndefined(), JSC::ArgList(uargs));
+      if (scope.exception()) (void)scope.tryClearException();
+    }
+  }
   JSC::JSValue final_exports =
       module->get(global, JSC::Identifier::fromString(vm, "exports"_s));
   if (scope.exception()) scope.tryClearException();

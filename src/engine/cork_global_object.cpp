@@ -221,7 +221,7 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
       const std::string base_label = nm.empty() ? std::string("Error") : nm;
       std::string code = SafeGetStringProp(global, obj, "code"_s);
       const std::string label =
-          (!code.empty() && base_label.find('[') == std::string::npos)
+          (!code.empty() && code != "MODULE_NOT_FOUND" && base_label.find('[') == std::string::npos)
               ? (base_label + " [" + code + "]")
               : base_label;
       if (base_label == "SyntaxError" && msg.rfind("Importing binding name '", 0) == 0) {
@@ -794,6 +794,38 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "    });"
       "    return req;"
       "  };"
+      "  globalThis.__corkWrapCircularExports = function(entryObj) {"
+      "    if (!entryObj || entryObj.loaded) return;"
+      "    const exp = entryObj.exports;"
+      "    if (!exp || typeof exp !== 'object' || entryObj._corkCircularWrapped) return;"
+      "    if (Object.getOwnPropertyDescriptor(exp, '__esModule')) return;"
+      "    if (Object.getPrototypeOf(exp) !== Object.prototype) return;"
+      "    const warned = new Set();"
+      "    const proxy = new Proxy(Object.prototype, {"
+      "      get(target, prop, receiver) {"
+      "        if (prop === '__esModule') return Reflect.get(target, prop, receiver);"
+      "        if ((typeof prop === 'string' || typeof prop === 'symbol') && !entryObj.loaded && !warned.has(prop)) {"
+      "          warned.add(prop);"
+      "          const key = typeof prop === 'symbol' ? prop.toString() : prop;"
+      "          globalThis.process.emitWarning(`Accessing non-existent property '${key}' of module exports inside circular dependency`);"
+      "        }"
+      "        return Reflect.get(target, prop, receiver);"
+      "      }"
+      "    });"
+      "    Object.setPrototypeOf(exp, proxy);"
+      "    entryObj._corkCircularWrapped = proxy;"
+      "    entryObj._corkCircularExports = exp;"
+      "  };"
+      "  globalThis.__corkUnwrapCircularExports = function(entryObj) {"
+      "    if (!entryObj || !entryObj._corkCircularWrapped) return;"
+      "    const exp = entryObj._corkCircularExports;"
+      "    const proxy = entryObj._corkCircularWrapped;"
+      "    delete entryObj._corkCircularWrapped;"
+      "    delete entryObj._corkCircularExports;"
+      "    if (exp && typeof exp === 'object' && Object.getPrototypeOf(exp) === proxy) {"
+      "      Object.setPrototypeOf(exp, Object.prototype);"
+      "    }"
+      "  };"
       "  const require = __corkMakeRequire('');"
       "  const b = require('buffer');"
       "  const __process = require('process');"
@@ -849,6 +881,7 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "  for (const k of ['internalBinding','__corkRequire',"
       "      '__corkResolveFilename','__corkIsBuiltin','__corkBuiltinIds',"
       "      '__corkResolvePaths','__corkCompileWrapper','__corkMakeRequire',"
+      "      '__corkWrapCircularExports','__corkUnwrapCircularExports',"
       "      '__corkSetModuleHooks','__corkRunMain',"
       "      'console','Module','URL','URLSearchParams']) {"
       "    if (k in globalThis) {"

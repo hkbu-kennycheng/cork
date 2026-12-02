@@ -629,6 +629,15 @@ struct Resolver::Impl {
   std::unordered_map<std::string, std::shared_ptr<const PackageJsonConfig>>
       dir_pkg_cache;
 
+  struct PackageMapEntry {
+    std::string key;
+    std::string dir;
+    std::unordered_map<std::string, std::string> deps;
+  };
+  bool has_package_map = false;
+  std::vector<PackageMapEntry> package_map_entries;
+  std::unordered_map<std::string, size_t> package_map_by_key;
+
   std::shared_ptr<const PackageJsonConfig> package_json_for_dir(
       const std::string& dir) {
     auto it = dir_pkg_cache.find(dir);
@@ -684,6 +693,90 @@ std::shared_ptr<const PackageJsonConfig> Resolver::get_package_json_config(
 void Resolver::clear_cache() {
   impl_->pkg_cache.clear();
   impl_->dir_pkg_cache.clear();
+}
+
+void Resolver::set_package_map(const std::string& map_path) {
+  std::error_code ec;
+  fs::path abs_map = fs::weakly_canonical(fs::absolute(fs::path(map_path), ec), ec);
+  std::string resolved_map = ec ? map_path : abs_map.string();
+  std::ifstream ifs(resolved_map, std::ios::binary);
+  if (!ifs) {
+    throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Cannot read package map file: " + map_path);
+  }
+  std::ostringstream ss;
+  ss << ifs.rdbuf();
+  std::string content = ss.str();
+
+  JsonPtr root;
+  try {
+    root = parse_json(content);
+  } catch (const ResolverError& e) {
+    throw ResolverError("ERR_PACKAGE_MAP_INVALID", std::string("Invalid package map JSON: ") + e.what());
+  }
+  if (!root || !root->is_object()) {
+    throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map root must be an object");
+  }
+  const JsonValue* packages = root->find("packages");
+  if (!packages || !packages->is_object()) {
+    throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map missing 'packages' object");
+  }
+
+  std::string map_dir = path_dirname(resolved_map);
+  impl_->package_map_entries.clear();
+  impl_->package_map_by_key.clear();
+  std::unordered_map<std::string, std::string> seen_dirs;
+
+  for (const auto& [pkg_key, pkg_val] : packages->members) {
+    if (!pkg_val || !pkg_val->is_object()) {
+      throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map entry '" + pkg_key + "' must be an object");
+    }
+    const JsonValue* url_val = pkg_val->find("url");
+    if (!url_val || !url_val->is_string()) {
+      throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map entry '" + pkg_key + "' missing string 'url'");
+    }
+    const std::string& url_str = url_val->str;
+    std::string raw_dir;
+    size_t scheme_pos = url_str.find("://");
+    if (scheme_pos != std::string::npos) {
+      if (url_str.rfind("file://", 0) != 0) {
+        throw ResolverError("ERR_PACKAGE_MAP_INVALID",
+                            "Package map entry '" + pkg_key + "' has unsupported URL scheme: " + url_str);
+      }
+      raw_dir = file_url_to_path(url_str);
+    } else {
+      raw_dir = path_normalize(path_join(map_dir, url_str));
+    }
+    fs::path cp = fs::weakly_canonical(fs::path(raw_dir), ec);
+    std::string canon_dir = ec ? path_normalize(raw_dir) : cp.string();
+    if (canon_dir.size() > 1 && canon_dir.back() == '/') canon_dir.pop_back();
+
+    auto dup_it = seen_dirs.find(canon_dir);
+    if (dup_it != seen_dirs.end()) {
+      throw ResolverError("ERR_PACKAGE_MAP_INVALID",
+                          "Duplicate package URL '" + canon_dir + "' for '" + dup_it->second + "' and '" + pkg_key + "'");
+    }
+    seen_dirs.emplace(canon_dir, pkg_key);
+
+    Resolver::Impl::PackageMapEntry entry;
+    entry.key = pkg_key;
+    entry.dir = std::move(canon_dir);
+    const JsonValue* deps_val = pkg_val->find("dependencies");
+    if (deps_val) {
+      if (!deps_val->is_object()) {
+        throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map dependencies for '" + pkg_key + "' must be an object");
+      }
+      for (const auto& [dk, dv] : deps_val->members) {
+        if (!dv || !dv->is_string()) {
+          throw ResolverError("ERR_PACKAGE_MAP_INVALID", "Package map dependency '" + dk + "' must be a string");
+        }
+        entry.deps.emplace(dk, dv->str);
+      }
+    }
+    size_t idx = impl_->package_map_entries.size();
+    impl_->package_map_by_key.emplace(pkg_key, idx);
+    impl_->package_map_entries.push_back(std::move(entry));
+  }
+  impl_->has_package_map = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -872,6 +965,47 @@ class ResolverCore {
     } else if (starts_with(req, "/")) {
       target = path_normalize(req);
     } else {
+      if (impl_.has_package_map) {
+        std::error_code pm_ec;
+        fs::path cp = fs::weakly_canonical(fs::path(parent_dir), pm_ec);
+        std::string canon_parent = pm_ec ? path_normalize(parent_dir) : cp.string();
+        if (canon_parent.size() > 1 && canon_parent.back() == '/') canon_parent.pop_back();
+
+        const Resolver::Impl::PackageMapEntry* best = nullptr;
+        size_t best_len = 0;
+        for (const auto& entry : impl_.package_map_entries) {
+          bool match = (canon_parent == entry.dir) ||
+                       (canon_parent.size() > entry.dir.size() &&
+                        canon_parent.compare(0, entry.dir.size(), entry.dir) == 0 &&
+                        (entry.dir == "/" || canon_parent[entry.dir.size()] == '/'));
+          if (match && entry.dir.size() >= best_len) {
+            best = &entry;
+            best_len = entry.dir.size();
+          }
+        }
+        if (!best) {
+          throw ResolverError(
+              "ERR_PACKAGE_MAP_EXTERNAL_FILE",
+              "Cannot resolve '" + req + "' from external file outside package map: " + parent_dir);
+        }
+        std::string name, subpath;
+        split_package_spec(req, name, subpath);
+        auto dep_it = best->deps.find(name);
+        if (dep_it != best->deps.end()) {
+          auto tgt_it = impl_.package_map_by_key.find(dep_it->second);
+          if (tgt_it == impl_.package_map_by_key.end()) {
+            throw ResolverError("ERR_MODULE_NOT_FOUND", "Cannot find module '" + req + "'");
+          }
+          const std::string& target_dir = impl_.package_map_entries[tgt_it->second].dir;
+          if (subpath == ".") {
+            if (file_exists(target_dir)) return target_dir;
+          }
+          ResolveResult r = resolve_from_package(
+              *make_minimal_config(target_dir), subpath, target_dir,
+              path_to_file_url(path_join(parent_dir, "noop.js")));
+          return r.filename;
+        }
+      }
       return node_modules_resolve(req, parent_dir);
     }
     if (target.size() > 1 && target.back() == '/') {
@@ -977,6 +1111,43 @@ class ResolverCore {
                              const std::string& parent_path,
                              const std::string& parent_url,
                              bool parent_is_file) {
+    if (impl_.has_package_map && parent_is_file) {
+      std::string parent_dir = path_dirname(parent_path);
+      std::error_code pm_ec;
+      fs::path cp = fs::weakly_canonical(fs::path(parent_dir), pm_ec);
+      std::string canon_parent = pm_ec ? path_normalize(parent_dir) : cp.string();
+      if (canon_parent.size() > 1 && canon_parent.back() == '/') canon_parent.pop_back();
+
+      const Resolver::Impl::PackageMapEntry* best = nullptr;
+      size_t best_len = 0;
+      for (const auto& entry : impl_.package_map_entries) {
+        bool match = (canon_parent == entry.dir) ||
+                     (canon_parent.size() > entry.dir.size() &&
+                      canon_parent.compare(0, entry.dir.size(), entry.dir) == 0 &&
+                      (entry.dir == "/" || canon_parent[entry.dir.size()] == '/'));
+        if (match && entry.dir.size() >= best_len) {
+          best = &entry;
+          best_len = entry.dir.size();
+        }
+      }
+      if (!best) {
+        throw ResolverError(
+            "ERR_PACKAGE_MAP_EXTERNAL_FILE",
+            "Cannot resolve '" + std::string(specifier) + "' from external file outside package map: " + parent_dir);
+      }
+      std::string name, subpath;
+      split_package_spec(std::string(specifier), name, subpath);
+      auto dep_it = best->deps.find(name);
+      if (dep_it != best->deps.end()) {
+        auto tgt_it = impl_.package_map_by_key.find(dep_it->second);
+        if (tgt_it == impl_.package_map_by_key.end()) {
+          throw ResolverError("ERR_MODULE_NOT_FOUND", "Cannot find package '" + name + "' imported from " + parent_url);
+        }
+        const std::string& target_dir = impl_.package_map_entries[tgt_it->second].dir;
+        return resolve_from_package(
+            *make_minimal_config(target_dir), subpath, target_dir, parent_url);
+      }
+    }
     std::string name, subpath;
     split_package_spec(specifier, name, subpath);
 

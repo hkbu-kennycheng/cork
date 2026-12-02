@@ -231,7 +231,10 @@ def run_one(
     env.update(envs)
 
     # Isolated temp dir both for TMPDIR (os.tmpdir) and upstream's tmpdir.js.
-    tmp = tempfile.mkdtemp(prefix="cork-nc-")
+    # Place under repo build/.tmp-nc because /tmp may be mounted noexec.
+    base_tmp = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "build", ".tmp-nc")
+    os.makedirs(base_tmp, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="cork-nc-", dir=base_tmp)
     env["TMPDIR"] = tmp
     env["NODE_TEST_DIR"] = tmp
 

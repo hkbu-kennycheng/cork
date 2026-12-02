@@ -217,6 +217,20 @@ void CorkVM::SetRequireModule(bool allow) {
   if (impl_ && impl_->cjs) impl_->cjs->SetAllowRequireEsm(allow);
 }
 
+bool CorkVM::SetPackageMap(const std::string& path, std::string* err) {
+  if (!impl_ || !impl_->cjs) return false;
+  try {
+    impl_->cjs->SetPackageMap(path);
+    return true;
+  } catch (const loader::ResolverError& e) {
+    if (err) *err = e.what();
+    return false;
+  } catch (const std::exception& e) {
+    if (err) *err = e.what();
+    return false;
+  }
+}
+
 bool CorkVM::Preload(const std::vector<std::string>& modules) {
   if (!initialised_) return false;
   bool ok = true;

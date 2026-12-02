@@ -70,6 +70,9 @@ class CorkVM {
   // Control --[no-]experimental-require-module (enabled by default).
   void SetRequireModule(bool allow);
 
+  // Load --experimental-package-map JSON file; returns false with error on failure.
+  bool SetPackageMap(const std::string& path, std::string* err);
+
   // Run a JS source string as a top-level program (eval / REPL). After
   // evaluation the Node turn-model checkpoint is drained.
   bool Evaluate(const std::string& source, const std::string& filename);

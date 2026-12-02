@@ -83,6 +83,7 @@ int main(int argc, char** argv) {
 
   bool expose_gc = false;
   bool allow_require_esm = true;
+  std::string package_map_path;
   bool eval_mode = false;
   bool interactive_mode = false;
   bool print_eval = false;
@@ -202,6 +203,20 @@ int main(int argc, char** argv) {
       continue;
     }
     if (arg.rfind("--env-file=", 0) == 0 || arg.rfind("--env-file-if-exists=", 0) == 0) {
+      net_flags.emplace_back(arg);
+      continue;
+    }
+    if (arg == "--experimental-package-map") {
+      if (i + 1 >= raw_args.size()) {
+        std::fprintf(stderr, "error: --experimental-package-map requires an argument\n");
+        return 9;
+      }
+      package_map_path = raw_args[++i];
+      net_flags.emplace_back(arg + "=" + package_map_path);
+      continue;
+    }
+    if (arg.rfind("--experimental-package-map=", 0) == 0) {
+      package_map_path = arg.substr(27);
       net_flags.emplace_back(arg);
       continue;
     }
@@ -355,6 +370,13 @@ int main(int argc, char** argv) {
   }
   if (expose_gc) vm.EnableExposeGc();
   vm.SetRequireModule(allow_require_esm);
+  if (!package_map_path.empty()) {
+    std::string pm_err;
+    if (!vm.SetPackageMap(package_map_path, &pm_err)) {
+      std::fprintf(stderr, "Error [ERR_PACKAGE_MAP_INVALID]: %s\n", pm_err.c_str());
+      return 1;
+    }
+  }
   vm.SetMainPath(eval_mode ? std::string() : script);
   vm.InstallProcessObject(exec, proc_argv, exec_argv);
 

@@ -185,6 +185,7 @@ class CjsLoader {
                            const std::string& filename);
 
   void SetAllowRequireEsm(bool allow) { allow_require_esm_ = allow; }
+  void SetPackageMap(const std::string& path) { resolver_.set_package_map(path); }
   bool allow_require_esm() const { return allow_require_esm_; }
 
   void SetModuleHooks(JSC::VM& vm, JSC::JSObject* module_cache,

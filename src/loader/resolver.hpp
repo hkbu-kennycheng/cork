@@ -160,6 +160,10 @@ class Resolver {
   // Clears the package.json / resolution caches (used by tests & watch mode).
   void clear_cache();
 
+  // Loads and validates a --experimental-package-map JSON file.
+  // Throws ResolverError("ERR_PACKAGE_MAP_INVALID", ...) on error.
+  void set_package_map(const std::string& map_path);
+
   // Internal implementation (exposed for the internal ResolverCore helpers
   // and unit tests; not part of the public integration surface).
   struct Impl;

@@ -31,6 +31,7 @@
 #endif
 #if defined(CORK_HAS_ZSTD)
 #include <zstd.h>
+#include <zstd_errors.h>
 #endif
 
 #include <JavaScriptCore/JSGlobalObject.h>
@@ -67,6 +68,7 @@ struct ZlibContext {
   int mode = 0;
   bool stream_end = false;
   bool trailing_input = false;
+  std::string err_code_str;
   int level = Z_DEFAULT_COMPRESSION;
   int strategy = Z_DEFAULT_STRATEGY;
   int memLevel = 8;
@@ -206,6 +208,18 @@ bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
       size_t produced = sizeof(tmp) - avail_out;
       if (produced > 0) out->insert(out->end(), tmp, tmp + produced);
       if (rc == BROTLI_DECODER_RESULT_ERROR) {
+        BrotliDecoderErrorCode berr = BrotliDecoderGetErrorCode(ctx->br_dec);
+        const char* bstr = BrotliDecoderErrorString(berr);
+        if (bstr && bstr[0]) {
+          int bc = static_cast<int>(berr);
+          if (strncmp(bstr, "ERR_", 4) == 0) {
+            ctx->err_code_str = std::string(bstr);
+          } else if (bc <= -1 && bc >= -17) {
+            ctx->err_code_str = std::string("ERR__ERROR_FORMAT_") + bstr;
+          } else {
+            ctx->err_code_str = std::string("ERR_") + bstr;
+          }
+        }
         *err_code = Z_DATA_ERROR;
         *err_op = 2;
         return false;
@@ -252,12 +266,27 @@ bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
     return true;
   }
   if (ctx->mode == 10 && ctx->zstd_dctx) {
+    if (ctx->trailing_input) return true;
     ZSTD_inBuffer input = { in, in_len, 0 };
     uint8_t tmp[65536];
     while (input.pos < input.size) {
       ZSTD_outBuffer output = { tmp, sizeof(tmp), 0 };
       size_t ret = ZSTD_decompressStream(ctx->zstd_dctx, &output, &input);
       if (ZSTD_isError(ret)) {
+        if (ctx->stream_end) {
+          ctx->trailing_input = true;
+          break;
+        }
+        ZSTD_ErrorCode zerr = ZSTD_getErrorCode(ret);
+        switch (zerr) {
+          case ZSTD_error_prefix_unknown: ctx->err_code_str = "ZSTD_error_prefix_unknown"; break;
+          case ZSTD_error_version_unsupported: ctx->err_code_str = "ZSTD_error_version_unsupported"; break;
+          case ZSTD_error_corruption_detected: ctx->err_code_str = "ZSTD_error_corruption_detected"; break;
+          case ZSTD_error_checksum_wrong: ctx->err_code_str = "ZSTD_error_checksum_wrong"; break;
+          case ZSTD_error_dstSize_tooSmall: ctx->err_code_str = "ZSTD_error_dstSize_tooSmall"; break;
+          case ZSTD_error_srcSize_wrong: ctx->err_code_str = "ZSTD_error_srcSize_wrong"; break;
+          default: ctx->err_code_str = "ZSTD_error_GENERIC"; break;
+        }
         *err_code = Z_DATA_ERROR;
         *err_op = 2;
         return false;
@@ -394,7 +423,9 @@ EncodedJSValue RunSync(JSGlobalObject* global, JSC::CallFrame* frame, int32_t mo
   }
   if (!ok) {
     const char* op = err_op == 1 ? "deflate" : "inflate";
-    std::string m = std::string(op) + " failed with zlib code " + std::to_string(err_code);
+    std::string m = !ctx.err_code_str.empty()
+        ? ("brotli failed with code " + ctx.err_code_str)
+        : (std::string(op) + " failed with zlib code " + std::to_string(err_code));
     Throw(global, NewError(global, m));
     return JSValue::encode(jsUndefined());
   }
@@ -518,7 +549,9 @@ EncodedJSValue js_process(JSGlobalObject* global, JSC::CallFrame* frame) {
   bool ok = StepStream(ctx, in_ptr, in_size, flush, &out, &err_code, &err_op);
   if (!ok) {
     const char* op = err_op == 1 ? "deflate" : "inflate";
-    std::string m = std::string(op) + " failed with zlib code " + std::to_string(err_code);
+    std::string m = !ctx->err_code_str.empty()
+        ? ("brotli failed with code " + ctx->err_code_str)
+        : (std::string(op) + " failed with zlib code " + std::to_string(err_code));
     InvokeCallback(global, callback, {NewError(global, m), jsUndefined()});
     return JSValue::encode(jsUndefined());
   }
