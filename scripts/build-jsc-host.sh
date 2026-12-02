@@ -187,7 +187,11 @@ cmake -S "${WEBKIT}" -B "${BUILD_DIR}" -G Ninja \
   -DCMAKE_INSTALL_PREFIX="${BUILD_DIR}/install"
 
 # --- 6. Build ---------------------------------------------------------------
-echo "==> Building target 'jsc' (-j${JOBS})"
+if [[ -d "${BUILD_DIR}/JavaScriptCore/PrivateHeaders/JavaScriptCore" ]]; then
+  cp -f "${WEBKIT}/Source/JavaScriptCore/bytecode/InlineCacheCompiler.h" "${BUILD_DIR}/JavaScriptCore/PrivateHeaders/JavaScriptCore/" 2>/dev/null || true
+  cp -f "${WEBKIT}/Source/JavaScriptCore/jit/JIT.h" "${BUILD_DIR}/JavaScriptCore/PrivateHeaders/JavaScriptCore/" 2>/dev/null || true
+fi
+echo "==> Building target 'jsc' (-j${JOBS})" 
 ninja -C "${BUILD_DIR}" -j "${JOBS}" jsc
 
 # --- 7. ABI & smoke gate ----------------------------------------------------

@@ -73,7 +73,8 @@
         "test/es-module/test-require-module-errors.js",
         "test/es-module/test-require-module-warning.js",
         "test/es-module/test-require-module-error-catching.js",
-        "test/parallel/test-fs-readdir-stack-overflow.js"
+        "test/parallel/test-fs-readdir-stack-overflow.js",
+        "test/node-api/test_fatal/test_threads_report.js"
       ]
     },
     "unimplemented-inspector": {

@@ -1,0 +1,74 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+jobs:
+  package-release:
+    name: Package Cork Release Tarballs (x86_64 & linux-x32)
+    runs-on: [self-hosted, Linux, X64, podman, x32, cs7159]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build & package cork-linux-x86_64.tar.gz
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHARED="/home/kenny/workspace/cork"
+          JSC_DIR="${SHARED}/build/jsc-host"
+          LIBUV_DIR="${SHARED}/build/deps/libuv-host"
+          cmake -S . -B build-rel-x64 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCORK_ABI=native \
+            -DCORK_ENABLE_JSC=ON \
+            -DCORK_JSC_BUILD_DIR="${JSC_DIR}" \
+            -DCORK_LIBUV_BUILD_DIR="${LIBUV_DIR}"
+          cmake --build build-rel-x64 -j "$(nproc)"
+          mkdir -p dist/cork-linux-x86_64/bin dist/cork-linux-x86_64/include
+          cp build-rel-x64/cork dist/cork-linux-x86_64/bin/cork
+          strip dist/cork-linux-x86_64/bin/cork || true
+          cp -r include/node dist/cork-linux-x86_64/include/node
+          cp README.md dist/cork-linux-x86_64/
+          tar -C dist -czf dist/cork-linux-x86_64.tar.gz cork-linux-x86_64
+
+      - name: Build & package cork-linux-x32.tar.gz
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHARED="/home/kenny/workspace/cork"
+          IMAGE="docker.io/kennycheng/gentoo-stage4:x32-systemd"
+          mkdir -p build-rel-x32 dist/cork-linux-x32/bin dist/cork-linux-x32/include
+          podman run --rm \
+            -v "$PWD:/cork" \
+            -v "$PWD/build-rel-x32:/build-x32" \
+            -v "${SHARED}/build/jsc-x32:/cork/build/jsc-x32:ro" \
+            -v "${SHARED}/deps/webkit:/cork/deps/webkit:ro" \
+            -v "${SHARED}/build/deps/libuv-x32:/cork/build/deps/libuv-x32:ro" \
+            -w /cork "${IMAGE}" bash -lc "
+              set -euo pipefail
+              cmake -S /cork -B /build-x32 -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_C_FLAGS='-mx32 -O2' \
+                -DCMAKE_CXX_FLAGS='-mx32 -O2' \
+                -DCMAKE_EXE_LINKER_FLAGS='-mx32' \
+                -DCORK_ABI=x32 \
+                -DCORK_ENABLE_JSC=ON \
+                -DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32 \
+                -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32
+              cmake --build /build-x32 -j \"\$(nproc)\"
+              strip /build-x32/cork || true
+            "
+          cp build-rel-x32/cork dist/cork-linux-x32/bin/cork
+          cp -r include/node dist/cork-linux-x32/include/node
+          cp README.md dist/cork-linux-x32/
+          tar -C dist -czf dist/cork-linux-x32.tar.gz cork-linux-x32
+
+      - name: Upload release tarballs
+        uses: actions/upload-artifact@v4
+        with:
+          name: cork-release-tarballs
+          path: dist/*.tar.gz

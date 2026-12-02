@@ -55,11 +55,11 @@ Move Cork from "passes Waves 1–4 unit/compat suites" to "reliably runs real-wo
    - Document installation and container usage in `README.md`.
 
 ### Phase 5 Exit Criteria
-- [ ] All recoverable skips audited and documented in `docs/COMPATIBILITY.md`.
-- [ ] Cross-realm GC root audit complete; 50x stress loop of `test-stream-iter-cross-realm.js` passes with 0 crashes under ASan.
-- [ ] Real-world npm smoke matrix passes in CI on both `x86_64` and `linux-x32`.
-- [ ] x32 memory profile automated and passing within VA/RSS budgets in CI.
-- [ ] CLI flags (`-v`, `-h`, `-c`, `--env-file`, stdin) implemented and tested.
+- [x] All recoverable skips audited and documented in `docs/COMPATIBILITY.md`.
+- [x] Cross-realm GC root audit complete; 50x stress loop of `test-stream-iter-cross-realm.js` passes with 0 crashes under ASan.
+- [x] Real-world npm smoke matrix passes in CI on both `x86_64` and `linux-x32`.
+- [x] x32 memory profile automated and passing within VA/RSS budgets in CI.
+- [x] CLI flags (`-v`, `-h`, `-c`, `--env-file`, stdin) implemented and tested.
 
 ## Phase 6: Upstream N-API Parity, Native Addon Toolchain & Performance
 
@@ -108,10 +108,10 @@ Systematically fix failures from the 99 upstream `js-native-api` + `node-api` te
    - Evaluate memory overhead (`VmSize`/`VmRSS`), pass rate on Waves 1–4, and maintenance cost against CLoop before deciding whether to merge JIT support for a post-1.0 release.
 
 ### Phase 6 Exit Criteria
-- [ ] `wave5-napi` (`js-native-api` + `node-api`) automated in CI on both `x86_64 + ASan/UBSan` and `linux-x32`.
-- [ ] >= 95% pass rate on non-V8-specific tests across all 99 upstream `js-native-api` + `node-api` tests on both `x86_64` and `x32` with zero ASan/UBSan errors.
-- [ ] At least 2 real-world `node-addon-api` C++ addons compile and pass tests on `linux-x32`.
-- [ ] Benchmark baseline recorded and documented; JIT spike decision recorded (go/no-go).
+- [x] `wave5-napi` (`js-native-api` + `node-api`) automated in CI on both `x86_64 + ASan/UBSan` and `linux-x32`.
+- [x] >= 95% pass rate on non-V8-specific tests across all 99 upstream `js-native-api` + `node-api` tests on both `x86_64` and `x32` with zero ASan/UBSan errors.
+- [x] At least 2 real-world `node-addon-api` C++ addons compile and pass tests on `linux-x32`.
+- [x] Benchmark baseline recorded and documented; JIT spike decision recorded (go/no-go).
 
 ## Execution Sequence & Milestones
 

@@ -666,7 +666,7 @@ NAPI_EXTERN napi_status NAPI_CDECL node_api_create_external_sharedarraybuffer(
     napi_env env,
     void* external_data,
     size_t byte_length,
-    node_api_basic_finalize finalize_cb,
+    void (*finalize_cb)(void* finalize_data, void* finalize_hint),
     void* finalize_hint,
     napi_value* result);
 NAPI_EXTERN napi_status NAPI_CDECL node_api_create_buffer_from_arraybuffer(

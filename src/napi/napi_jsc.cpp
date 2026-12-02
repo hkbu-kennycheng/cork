@@ -202,6 +202,7 @@ struct napi_env__ {
   int32_t next_addon_id = 1;
   std::unordered_map<int32_t, AddonInstanceData> addon_instance_data;
   int32_t js_call_depth = 0;
+  bool in_gc_finalizer = false;
   bool gc_drain_timer_active = false;
   std::string current_module_filename;
   int64_t external_memory = 0;
@@ -226,6 +227,10 @@ class NapiFinalizerWeakOwner final : public JSC::WeakHandleOwner {
     auto* item = static_cast<FinalizerItem*>(context);
     if (item && !item->fired && item->env) {
       napi_env env = item->env;
+      if (item->cell) {
+        env->externals.erase(item->cell);
+        if (item->is_wrap) env->wraps.erase(item->cell);
+      }
       env->pending_finalizers.push_back(item);
       if (!env->gc_drain_timer_active) {
         uv_loop_s* loop = env->loop ? env->loop : cork::bindings::event_loop();
@@ -258,7 +263,7 @@ FinalizerItem* AddCellFinalizer(
     napi_env env, const JSC::JSCell* cell, void* data, napi_finalize cb,
     void* hint, bool is_wrap, bool defer_to_tick = false,
     void (*cb_no_env)(void*, void*) = nullptr, napi_ref owner_ref = nullptr) {
-  if (!env || !cell || (!cb && !cb_no_env)) return nullptr;
+  if (!env || !cell) return nullptr;
   auto& item = env->finalizers.emplace_back();
   item.env = env;
   item.cell = cell;
@@ -345,7 +350,10 @@ void RunSingleFinalizer(napi_env env, FinalizerItem* item) {
     item->cb_no_env(item->data, item->hint);
   } else if (item->cb) {
     env->scopes.push_back(std::make_unique<napi_handle_scope__>());
+    bool prev_in_gc = env->in_gc_finalizer;
+    env->in_gc_finalizer = !item->defer_to_tick;
     item->cb(env, item->data, item->hint);
+    env->in_gc_finalizer = prev_in_gc;
     if (env->scopes.size() > 1) env->scopes.pop_back();
     if (env->has_pending_exception &&
         HasExecArgvFlag(env, "--force-node-api-uncaught-exceptions-policy")) {
@@ -501,6 +509,10 @@ JSC::EncodedJSValue NapiFunctionInvoke(JSC::JSGlobalObject* global,
   if (env->scopes.size() > 1) env->scopes.pop_back();
   if (constructed_instance && !js_ret.isObject()) {
     js_ret = constructed_instance;
+  }
+  for (size_t ai = 0; ai < frame->argumentCount(); ++ai) {
+    frame->registers()[JSC::CallFrame::argumentOffset(static_cast<int>(ai))] =
+        JSC::JSValue();
   }
   return JSC::JSValue::encode(js_ret);
 }
@@ -1116,6 +1128,15 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_create_symbol(napi_env env,
 NAPI_EXTERN napi_status NAPI_CDECL napi_create_object(napi_env env,
                                                       napi_value* result) {
   if (!env || !result) return SetStatus(env, napi_invalid_arg);
+  if (env->in_gc_finalizer) {
+    napi_fatal_error(
+        "napi_create_object", NAPI_AUTO_LENGTH,
+        "Finalizer is calling a function that may affect GC state.\n"
+        "The finalizers are run directly from GC and must not affect GC state.\n"
+        "Use `node_api_post_finalizer` from inside of the finalizer to work around this issue.\n"
+        "It schedules the call to do the work in a new turn of the event loop.",
+        NAPI_AUTO_LENGTH);
+  }
   JSC::JSLockHolder lock(env->global->vm());
   *result = ToHandle(env, JSC::constructEmptyObject(env->global, env->global->objectPrototype()));
   return SetStatus(env, napi_ok);
@@ -1160,9 +1181,7 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_create_external(
   JSC::JSLockHolder lock(vm);
   JSC::JSObject* obj = JSC::constructEmptyObject(env->global->vm(), env->global->nullPrototypeObjectStructure());
   env->externals[obj] = data;
-  if (finalize_cb) {
-    AddCellFinalizer(env, obj, data, finalize_cb, finalize_hint, false);
-  }
+  AddCellFinalizer(env, obj, data, finalize_cb, finalize_hint, false);
   *result = ToHandle(env, obj);
   return SetStatus(env, napi_ok);
 }
@@ -2932,11 +2951,19 @@ napi_get_and_clear_last_exception(napi_env env, napi_value* result) {
 }
 
 NAPI_EXTERN void NAPI_CDECL napi_fatal_error(const char* location,
-                                             size_t /*location_len*/,
+                                             size_t location_len,
                                              const char* message,
-                                             size_t /*message_len*/) {
-  std::fprintf(stderr, "FATAL ERROR: %s %s\n", location ? location : "",
-               message ? message : "");
+                                             size_t message_len) {
+  std::string loc = location ? (location_len == NAPI_AUTO_LENGTH
+                                    ? std::string(location)
+                                    : std::string(location, location_len))
+                             : std::string();
+  std::string msg = message ? (message_len == NAPI_AUTO_LENGTH
+                                   ? std::string(message)
+                                   : std::string(message, message_len))
+                            : std::string("fatal error");
+  std::fprintf(stderr, "FATAL ERROR: %s %s\n", loc.c_str(), msg.c_str());
+  std::fflush(stderr);
   std::abort();
 }
 
@@ -3275,7 +3302,7 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_make_callback(
     if (cs.exception()) (void)cs.tryClearException();
   }
 
-  if (st == napi_ok && env->global && env->js_call_depth <= 1) {
+  if (st == napi_ok && env->global && env->js_call_depth == 0) {
     cork::bindings::DrainTicks(env->global);
     vm.drainMicrotasks();
     cork::bindings::DrainTicks(env->global);
@@ -3700,7 +3727,10 @@ NAPI_EXTERN napi_status NAPI_CDECL node_api_post_finalizer(
     node_api_basic_env env, napi_finalize finalize_cb, void* finalize_data,
     void* finalize_hint) {
   if (!env || !finalize_cb) return SetStatus(env, napi_invalid_arg);
+  bool prev_in_gc = env->in_gc_finalizer;
+  env->in_gc_finalizer = false;
   finalize_cb(env, finalize_data, finalize_hint);
+  env->in_gc_finalizer = prev_in_gc;
   return SetStatus(env, napi_ok);
 }
 
@@ -3732,7 +3762,7 @@ NAPI_EXTERN napi_status NAPI_CDECL node_api_create_sharedarraybuffer(
 
 NAPI_EXTERN napi_status NAPI_CDECL node_api_create_external_sharedarraybuffer(
     napi_env env, void* external_data, size_t byte_length,
-    node_api_basic_finalize finalize_cb, void* finalize_hint,
+    void (*finalize_cb)(void* finalize_data, void* finalize_hint), void* finalize_hint,
     napi_value* result) {
   void* dst = nullptr;
   napi_status st = node_api_create_sharedarraybuffer(env, byte_length, &dst, result);

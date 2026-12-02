@@ -1,0 +1,12 @@
+diff --git a/Source/JavaScriptCore/jit/JIT.h b/Source/JavaScriptCore/jit/JIT.h
+index 140cfdf8c5..7b94d4b2ea 100644
+--- a/Source/JavaScriptCore/jit/JIT.h
++++ b/Source/JavaScriptCore/jit/JIT.h
+@@ -31,6 +31,7 @@
+ 
+ #include "BaselineJITCode.h"
+ #include "CodeBlock.h"
++#include "CompilationResult.h"
+ #include "CommonSlowPaths.h"
+ #include "JITDisassembler.h"
+ #include "JITInlineCacheGenerator.h"

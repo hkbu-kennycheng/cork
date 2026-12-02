@@ -1,3 +1,4 @@
+#include <JavaScriptCore/CLoopStack.h>
 #include "napi/napi_jsc.hpp"
 // CorkGlobalObject implementation. Compiled only when CORK_ENABLE_JSC=ON.
 //
@@ -915,11 +916,32 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
   (void)main_path;
 }
 
+[[gnu::noinline]] static void ScrubNativeStack() {
+  volatile uint64_t scrub[512];
+  for (size_t i = 0; i < 512; ++i) scrub[i] = 0;
+}
+
+static void ScrubDeadCLoopRegisters(JSC::VM& vm) {
+#if ENABLE(C_LOOP)
+  auto& cs = vm.cloopStack();
+  auto* sp = static_cast<JSC::Register*>(cs.currentStackPointer());
+  if (!sp) return;
+  while (cs.containsAddress(sp - 1)) {
+    --sp;
+    *sp = JSC::Register();
+  }
+#else
+  (void)vm;
+#endif
+}
+
 void CorkGlobalObject::installGc() {
   auto fn = JSC::JSNativeStdFunction::create(
       vm(), this, 0, "gc"_s,
       [](JSC::JSGlobalObject* g, JSC::CallFrame*) -> JSC::EncodedJSValue {
         JSC::VM& vm = g->vm();
+        ScrubNativeStack();
+        ScrubDeadCLoopRegisters(vm);
         JSC::sanitizeStackForVM(vm);
         vm.finalizeSynchronousJSExecution();
         vm.heap.collectNow(JSC::Synchronousness::Sync,
@@ -1138,6 +1160,15 @@ bool CorkGlobalObject::handleFatalException(JSC::JSValue exception) {
         cell->classInfo()->className == "Exception"_s) {
       exc_ptr = static_cast<JSC::Exception*>(cell);
       thrown = exc_ptr->value();
+    }
+  }
+  if (thrown.isObject()) {
+    auto cs = DECLARE_CATCH_SCOPE(vm);
+    JSC::JSValue we = thrown.getObject()->getDirect(
+        vm, JSC::Identifier::fromString(vm, "__corkWorkerExit"_s));
+    if (cs.exception()) (void)cs.tryClearException();
+    if (we && we.isBoolean() && we.asBoolean()) {
+      return true;
     }
   }
   // Consult JS process._fatalException when user handlers or

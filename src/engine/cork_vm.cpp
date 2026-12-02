@@ -1,3 +1,4 @@
+#include <JavaScriptCore/CLoopStack.h>
 // CorkVM implementation. Compiled only when CORK_ENABLE_JSC=ON.
 //
 // Bootstrap order (mirrors Node's main.cc):
@@ -290,6 +291,16 @@ void CorkVM::DrainMicrotasks() {
       this);
   if (impl_->global) impl_->global->flushPromiseRejections();
   this->vm().finalizeSynchronousJSExecution();
+#if ENABLE(C_LOOP)
+  if (!this->vm().topCallFrame) {
+    auto& cs = this->vm().cloopStack();
+    auto* sp = static_cast<JSC::Register*>(cs.currentStackPointer());
+    while (sp && cs.containsAddress(sp - 1)) {
+      --sp;
+      *sp = JSC::Register(JSC::JSValue());
+    }
+  }
+#endif
 }
 
 int CorkVM::RequestedExitCode() {

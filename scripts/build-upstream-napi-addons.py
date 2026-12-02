@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import ast
 import os
+import shlex
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -94,10 +95,10 @@ def main() -> int:
                     continue
             defs = [f"-D{d}" for d in t.get("defines", [])]
             is_cxx = any(s.suffix in (".cc", ".cpp") for s in srcs)
-            compiler = args.cxx if is_cxx else args.cc
+            compiler = shlex.split(args.cxx if is_cxx else args.cc)
             std_flag = ["-std=c++20"] if is_cxx else ["-std=gnu11"]
             cmd = [
-                compiler,
+                *compiler,
                 *arch_flags,
                 *std_flag,
                 "-O2",

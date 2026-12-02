@@ -203,7 +203,16 @@ EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
   // Worker threads: process.exit just ends the worker (its Run() exits and
   // propagates RequestedExitCode()); std::exit here would kill the whole
   // process. The main thread falls through to libc exit below.
-  if (!cork::bindings::IsMainThread()) return JSValue::encode(jsUndefined());
+  if (!cork::bindings::IsMainThread()) {
+    JSC::VM& vm = global->vm();
+    auto scope = DECLARE_THROW_SCOPE(vm);
+    JSC::JSObject* term = JSC::createError(global, "Worker terminated"_s);
+    term->putDirect(vm, JSC::Identifier::fromString(vm, "__corkWorkerExit"_s),
+                    JSC::jsBoolean(true),
+                    static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+    JSC::throwException(global, scope, term);
+    return JSValue::encode(jsUndefined());
+  }
 
   cork::napi_impl::CleanupDefaultEnv();
   std::exit(code);

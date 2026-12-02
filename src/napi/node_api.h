@@ -68,8 +68,9 @@ NAPI_EXTERN napi_status NAPI_CDECL node_api_get_module_file_name(
   NAPI_MODULE_EXPORT int32_t node_api_module_get_api_version_v1(void) {    \
     return NAPI_VERSION;                                                   \
   }                                                                        \
+  NAPI_MODULE_EXPORT napi_value                                            \
+  napi_register_module_v1(napi_env env, napi_value exports);               \
   EXTERN_C_END                                                             \
-  EXTERN_C_START                                                           \
   NAPI_MODULE_EXPORT napi_value                                            \
   napi_register_module_v1(napi_env env, napi_value exports)
 

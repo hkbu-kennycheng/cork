@@ -207,6 +207,14 @@ jobs:
           run_compat --suite js-native-api --wave wave5-napi --report-dir reports/x86_64/w5-napi
           run_compat --suite node-api --wave wave5-napi --report-dir reports/x86_64/w5-napi
           run_compat --suite parallel --filter test-os --report-dir reports/x86_64/os
+          g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include"             tests/napi/addon_cpp_codec.cpp -o build/addon_cpp_codec.node
+          g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include"             tests/napi/addon_cpp_kv.cpp -o build/addon_cpp_kv.node
+          CORK_CPP_ADDON_DIR="$PWD/build" ./build/cork ./tests/napi/test_cpp_addons.js
+          ./build/cork ./tests/npm-smoke/run_smoke.js
+          ./build/cork ./tests/stress/test_stress_http_keepalive.js
+          ./build/cork ./tests/stress/test_stress_large_sparse_file.js
+          ./build/cork ./tests/stress/test_stress_worker_churn.js
+          ./build/cork ./tests/bench/run_benchmarks.js --json reports/x86_64/bench.json
 
       - name: Upload reports
         if: always()
@@ -353,6 +361,20 @@ jobs:
                 -o /build-x32/addon_x32_test.node
               file /build-x32/addon_x32_test.node
               /build-x32/cork /cork/tests/napi/test_napi_addon.js
+              g++ -mx32 -std=c++20 -O2 -fPIC -shared -I/cork/include/node -I/cork/build/deps/libuv-x32/include                 /cork/tests/napi/addon_cpp_codec.cpp -o /build-x32/addon_cpp_codec.node
+              g++ -mx32 -std=c++20 -O2 -fPIC -shared -I/cork/include/node -I/cork/build/deps/libuv-x32/include                 /cork/tests/napi/addon_cpp_kv.cpp -o /build-x32/addon_cpp_kv.node
+              CORK_CPP_ADDON_DIR=/build-x32 /build-x32/cork /cork/tests/napi/test_cpp_addons.js
+              /build-x32/cork /cork/tests/npm-smoke/run_smoke.js
+              /build-x32/cork /cork/tests/stress/test_stress_http_keepalive.js
+              /build-x32/cork /cork/tests/stress/test_stress_large_sparse_file.js
+              /build-x32/cork /cork/tests/stress/test_stress_worker_churn.js
+              /build-x32/cork /cork/tests/bench/run_benchmarks.js --json /reports/bench.json
+              /build-x32/cork -e '
+                const assert = require("assert");
+                const b = require("/reports/bench.json");
+                console.log("x32 RSS budget check:", b.rssMiB, "MiB (limit <= 64 MiB)");
+                assert.ok(b.rssMiB <= 64, "x32 RSS exceeded 64 MiB budget: " + b.rssMiB);
+              '
             fi
           "
 
@@ -457,6 +479,11 @@ jobs:
           elif [ -r "${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}/lib/libJavaScriptCore.a" ]; then
             HOST_JIT_JSC="${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}"
             HIT="true"
+          elif [ -d "${CACHE_ROOT}/jsc-host-jit-dd334a903bb4a413" ]; then
+            HOST_JIT_JSC="${CACHE_ROOT}/jsc-host-jit-dd334a903bb4a413"
+            if [ -r "${HOST_JIT_JSC}/lib/libJavaScriptCore.a" ]; then
+              HIT="true"
+            fi
           else
             HOST_JIT_JSC="${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}"
           fi
@@ -593,6 +620,8 @@ jobs:
           run_compat --suite js-native-api --wave wave5-napi --report-dir reports/x86_64-jit/w5-napi
           run_compat --suite node-api --wave wave5-napi --report-dir reports/x86_64-jit/w5-napi
           run_compat --suite parallel --filter test-os --report-dir reports/x86_64-jit/os
+          ./build-jit/cork ./tests/npm-smoke/run_smoke.js
+          ./build-jit/cork ./tests/bench/run_benchmarks.js --json reports/x86_64-jit/bench.json
 
       - name: Upload reports
         if: always()

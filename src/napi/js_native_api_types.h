@@ -21,12 +21,12 @@
 typedef uint16_t char16_t;
 #endif
 
-#if !defined(_WIN32) && !defined(__APPLE__)
-#define NAPI_VERSION 8
+#ifndef NAPI_VERSION
+#ifdef NAPI_EXPERIMENTAL
+#define NAPI_VERSION 2147483647
+#else
+#define NAPI_VERSION 10
 #endif
-
-#if defined(__APPLE__) && TARGET_OS_IPHONE
-#define NAPI_VERSION 8
 #endif
 
 #ifdef __cplusplus
