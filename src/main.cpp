@@ -60,6 +60,7 @@ void PrintUsage(const char* argv0, FILE* out = stderr) {
                "  --import <module>            Preload an ES module.\n"
                "  --env-file=<file>            Load environment variables from file.\n"
                "  --expose-gc                  Install globalThis.gc().\n"
+               "  --jitless                    Disable JSC JIT at runtime (x86_64 JIT builds).\n"
                "  --no-warnings                Suppress runtime warnings.\n"
                "  --                           Stop processing options.\n",
                argv0, argv0);
@@ -192,6 +193,11 @@ int main(int argc, char** argv) {
     }
     if (arg == "--expose-gc" || arg == "--expose_gc") {
       expose_gc = true;
+      continue;
+    }
+    if (arg == "--jitless") {
+      ::setenv("CORK_NO_JIT", "1", 1);
+      net_flags.emplace_back("--jitless");
       continue;
     }
     if (arg == "--require" || arg == "-r") {

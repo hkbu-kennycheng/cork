@@ -18,7 +18,17 @@ sudo apt-get update && sudo apt-get install -y \
    ```bash
    ./scripts/build-libuv-x32.sh host
    ```
-2. **Build static `JSCOnly` (CLoop)** into `build/jsc-host-vm` (with `ENABLE_C_LOOP=ON`, `ENABLE_JIT=OFF`, `ENABLE_WEBASSEMBLY=OFF`).
+2. **Build static `JSCOnly`** for native `x86_64` (choose JIT or CLoop):
+   ```bash
+   # Full JIT (LLInt + Baseline + DFG + FTL) -> build/jsc-host-jit
+   ./scripts/build-jsc-host.sh --jit
+
+   # Or faster Baseline-only JIT -> build/jsc-host-jit-baseline
+   ./scripts/build-jsc-host.sh --baseline-only
+
+   # Or portable CLoop (mirrors x32 / required for ASan) -> build/jsc-host-cloop
+   ./scripts/build-jsc-host.sh --cloop
+   ```
 3. **Bundle the embedded JS standard library** (required after any edit under `lib/`):
    ```bash
    python3 scripts/bundle_stdlib.py

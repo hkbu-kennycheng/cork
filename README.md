@@ -5,7 +5,7 @@ Cork is a lightweight, Node.js-compatible JavaScript runtime powered by **JavaSc
 ## Why Cork?
 
 - **Compact memory footprint**: Runs typical HTTP, crypto, and worker workloads in ~20–32 MiB RSS (~204 MiB virtual address reservation, ~5% of the 4 GiB x32 address space).
-- **Deterministic execution**: Uses JavaScriptCore's portable CLoop interpreter (`JSVALUE32_64`) without allocating `PROT_EXEC` JIT pages.
+- **Dual-mode execution**: Uses JavaScriptCore's portable CLoop interpreter (`JSVALUE32_64`, zero `PROT_EXEC` pages) on Linux x32, and supports optional JSC JIT (`LLInt` + Baseline + DFG + FTL) on native `x86_64`.
 - **High Node.js v24 compatibility**: Implements CommonJS, ES Modules (`import`/`export`), `node:*` built-ins, Web APIs, `worker_threads`, and **N-API v8** native addons (`.node`).
 
 ## Quick Start
@@ -46,6 +46,7 @@ cork --expose-gc memory-check.js
 | `--input-type=<commonjs\|module>` | Set module type for `--eval` or stdin input |
 | `-r`, `--require <module>` | Preload a CommonJS module before running the entry script |
 | `--expose-gc` | Expose `globalThis.gc()` for manual garbage collection |
+| `--jitless` | Disable JSC JIT at runtime on `x86_64` JIT builds |
 | `--no-warnings` | Suppress runtime and deprecation warnings |
 | `--experimental-stream-iter` | Enable experimental stream iterator APIs |
 | `--` | Stop processing runtime flags; pass remaining arguments to the script |

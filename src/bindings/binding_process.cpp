@@ -20,6 +20,7 @@
 #include <JavaScriptCore/SourceCode.h>
 #include <JavaScriptCore/SourceProvider.h>
 #include <JavaScriptCore/StackVisitor.h>
+#include <JavaScriptCore/Options.h>
 #include <JavaScriptCore/VM.h>
 #include <wtf/TimeZone.h>
 
@@ -884,6 +885,26 @@ EncodedJSValue ProvideProcess(JSC::JSGlobalObject* global, const std::string& na
   SetProperty(global, versions, "napi", NewString(vm, "8"));
   SetProperty(global, versions, "modules", NewString(vm, "127"));
   SetProperty(global, binding, "versions", versions);
+
+  // Dual-mode JSC execution metadata (x86_64 JIT vs x32/host CLoop)
+  bool jsc_jit_active = false;
+  const char* jsc_exec_mode = "cloop";
+#if defined(CORK_JSC_JIT) && CORK_JSC_JIT
+  if (JSC::Options::useJIT()) {
+    jsc_jit_active = true;
+#if defined(CORK_JSC_FTL_JIT) && CORK_JSC_FTL_JIT
+    jsc_exec_mode = "jit-ftl";
+#elif defined(CORK_JSC_DFG_JIT) && CORK_JSC_DFG_JIT
+    jsc_exec_mode = "jit-dfg";
+#else
+    jsc_exec_mode = "jit-baseline";
+#endif
+  } else {
+    jsc_exec_mode = "jitless";
+  }
+#endif
+  SetProperty(global, binding, "jscJit", JSC::jsBoolean(jsc_jit_active));
+  SetProperty(global, binding, "jscExecutionMode", NewString(vm, jsc_exec_mode));
 
   return JSValue::encode(binding);
 }

@@ -26,9 +26,10 @@ Cork is a C++20 Node.js-compatible JavaScript runtime built on **WebKit JavaScri
 - `src/abi/x32_guards.hpp` enforces `static_assert` layout checks at compile time (`sizeof(void*) == 4`, `sizeof(off_t) == 8`, `sizeof(struct stat) == 144`).
 - `scripts/check-no-long.py` enforces zero raw `long` / `unsigned long` types across `src/` so every integer width is explicit (`int32_t`, `int64_t`, `size_t`, `ssize_t`).
 
-### 2. JavaScriptCore CLoop (`JSVALUE32_64`)
-- WebKit JSCOnly is compiled with `ENABLE_C_LOOP=ON`, `ENABLE_JIT=OFF`, `ENABLE_WEBASSEMBLY=OFF`, using 8-byte `JSVALUE32_64` NaN-boxing.
-- This keeps virtual address reservations compact (~5% of x32's 4 GiB VA space) and eliminates `PROT_EXEC` JIT pages. See [Phase 6 N-API & JIT Decision Record](phase6-napi-and-jit-decision.md) for the JIT evaluation.
+### 2. Dual-Mode JavaScriptCore (`x32` CLoop + `x86_64` JIT)
+- **Linux x32 (`CORK_ABI=x32`)**: WebKit JSCOnly is compiled with `ENABLE_C_LOOP=ON`, `ENABLE_JIT=OFF`, `ENABLE_WEBASSEMBLY=OFF`, using 8-byte `JSVALUE32_64` NaN-boxing. This keeps virtual address reservations compact (~5% of x32's 4 GiB VA space) and eliminates `PROT_EXEC` JIT pages. CMake rejects linking a JIT-enabled JSC build when `CORK_ABI=x32`.
+- **Native `x86_64` (`CORK_ABI=native`)**: Supports either **JSC JIT** (`scripts/build-jsc-host.sh --jit` or `--baseline-only`, with `ENABLE_C_LOOP=OFF`, `ENABLE_JIT=ON`) or **CLoop** (`scripts/build-jsc-host.sh --cloop` / `--asan`). WebKit's `ENABLE_WEBASSEMBLY` remains `OFF` in both modes so Cork's portable `src/wasm/` engine is uniform across ABIs.
+- **Runtime inspection & toggle**: `process.config.variables.cork_jsc_jit` (`1`/`0`) and `process.config.variables.cork_jsc_mode` (`cloop`, `jitless`, `jit-baseline`, `jit-dfg`, `jit-ftl`) report the active mode; `--jitless` or `CORK_NO_JIT=1` disables JIT at runtime on JIT builds. See [Phase 6 N-API & JIT Decision Record](phase6-napi-and-jit-decision.md) for the x32 JIT evaluation.
 
 ### 3. Event Loop & Turn Model (`src/loop/`)
 - Every `libuv` callback enters a Node.js turn checkpoint: JS callback execution → `process.nextTick` queue drain → JSC microtask queue drain (`vm.drainMicrotasks()`) → repeat until both queues are empty.

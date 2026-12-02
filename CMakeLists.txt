@@ -227,6 +227,10 @@ if(CORK_ENABLE_JSC)
     "${_jsc_lib}" "${_jsc_wtf}" "${_jsc_bmalloc}"
     icui18n icuuc icudata z m pthread dl rt ssl crypto
   )
+  find_library(_cork_atomic_lib atomic)
+  if(_cork_atomic_lib)
+    target_link_libraries(cork_engine PUBLIC "${_cork_atomic_lib}")
+  endif()
   find_path(BROTLI_INC_DIR brotli/encode.h)
   find_library(BROTLI_ENC_LIB brotlienc)
   find_library(BROTLI_DEC_LIB brotlidec)
@@ -271,7 +275,51 @@ if(CORK_ENABLE_JSC)
       )
     endif()
   endif()
-  message(STATUS "Cork: JSC engine enabled (${_jsc_lib})")
+  # Dual-mode JSC detection (x86_64 JIT vs x32/host CLoop)
+  set(_jsc_jit 0)
+  set(_jsc_dfg_jit 0)
+  set(_jsc_ftl_jit 0)
+  set(_jsc_cloop 1)
+  if(EXISTS "${CORK_JSC_BUILD_DIR}/CMakeCache.txt")
+    file(READ "${CORK_JSC_BUILD_DIR}/CMakeCache.txt" _jsc_mode_cache)
+    if(_jsc_mode_cache MATCHES "ENABLE_JIT:[^=]*=ON")
+      set(_jsc_jit 1)
+      set(_jsc_cloop 0)
+    endif()
+    if(_jsc_mode_cache MATCHES "ENABLE_DFG_JIT:[^=]*=ON")
+      set(_jsc_dfg_jit 1)
+    endif()
+    if(_jsc_mode_cache MATCHES "ENABLE_FTL_JIT:[^=]*=ON")
+      set(_jsc_ftl_jit 1)
+    endif()
+    if(_jsc_mode_cache MATCHES "ENABLE_C_LOOP:[^=]*=ON")
+      set(_jsc_cloop 1)
+    endif()
+  endif()
+  if(CORK_ABI STREQUAL "x32" AND _jsc_jit EQUAL 1)
+    message(FATAL_ERROR
+      "JSC JIT is not supported on CORK_ABI=x32 (ILP32). "
+      "Build x32 JSC with scripts/build-jsc-x32.sh (CLoop), "
+      "or use CORK_ABI=native for x86_64 JIT builds.")
+  endif()
+  target_compile_definitions(cork_engine PUBLIC
+    CORK_JSC_JIT=${_jsc_jit}
+    CORK_JSC_DFG_JIT=${_jsc_dfg_jit}
+    CORK_JSC_FTL_JIT=${_jsc_ftl_jit}
+    CORK_JSC_CLOOP=${_jsc_cloop}
+  )
+  if(_jsc_jit EQUAL 1)
+    if(_jsc_ftl_jit EQUAL 1)
+      set(_jsc_mode_desc "JIT (LLInt + Baseline + DFG + FTL)")
+    elseif(_jsc_dfg_jit EQUAL 1)
+      set(_jsc_mode_desc "JIT (LLInt + Baseline + DFG)")
+    else()
+      set(_jsc_mode_desc "JIT (LLInt + Baseline)")
+    endif()
+  else()
+    set(_jsc_mode_desc "CLoop (portable C++ interpreter)")
+  endif()
+  message(STATUS "Cork: JSC engine enabled (${_jsc_lib}) — mode: ${_jsc_mode_desc}")
 else()
   add_library(cork_engine INTERFACE)
   target_link_libraries(cork_engine INTERFACE cork_loop)
@@ -365,6 +413,8 @@ if(CORK_ENABLE_JSC)
     COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_event_loop_order.js)
   add_test(NAME wasm_js
     COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_wasm.js)
+  add_test(NAME jit_mode_js
+    COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_jit_mode.js)
 endif()
 
 # ---------------------------------------------------------------------------

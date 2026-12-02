@@ -32,6 +32,8 @@
 #include <wtf/text/WTFString.h>
 
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <fstream>
 #include <sstream>
@@ -78,6 +80,10 @@ bool CorkVM::Initialise() {
     JSC::Options::initialize([]() {
       JSC::Options::useSharedArrayBuffer() = true;
       JSC::Options::useTailCalls() = false;
+      const char* no_jit = std::getenv("CORK_NO_JIT");
+      if (no_jit && no_jit[0] != '\0' && std::strcmp(no_jit, "0") != 0) {
+        JSC::Options::useJIT() = false;
+      }
     });
     JSC::initialize();
   });
