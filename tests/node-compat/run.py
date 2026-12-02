@@ -231,9 +231,14 @@ def run_one(
     env.update(envs)
 
     # Isolated temp dir both for TMPDIR (os.tmpdir) and upstream's tmpdir.js.
-    # Place under repo build/.tmp-nc because /tmp may be mounted noexec.
+    # Place under repo build/.tmp-nc when writable (in case /tmp is noexec),
+    # falling back to tempfile.gettempdir() when the repo is mounted read-only (e.g. podman CI).
     base_tmp = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "build", ".tmp-nc")
-    os.makedirs(base_tmp, exist_ok=True)
+    try:
+        os.makedirs(base_tmp, exist_ok=True)
+    except OSError:
+        base_tmp = os.path.join(tempfile.gettempdir(), "cork-nc-tmp")
+        os.makedirs(base_tmp, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="cork-nc-", dir=base_tmp)
     env["TMPDIR"] = tmp
     env["NODE_TEST_DIR"] = tmp
