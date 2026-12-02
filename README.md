@@ -62,7 +62,7 @@ Cork implements core Node.js v24 built-in modules (accessible with or without th
 | **Networking & Security** | `crypto`, `dgram`, `dns`, `dns/promises`, `http`, `https`, `net`, `tls` |
 | **Diagnostics & Testing** | `async_hooks`, `diagnostics_channel`, `perf_hooks`, `test` (`node:test`), `os`, `tty` |
 | **Native Addons** | N-API v8 (`process.dlopen` and `require('./addon.node')`) |
-| **Web Standard Globals** | `fetch`, `Headers`, `Request`, `Response`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `crypto.subtle` (WebCrypto), `ReadableStream` / `WritableStream` / `TransformStream`, `EventTarget`, `AbortController`, `structuredClone`, `MessageChannel` |
+| **Web Standard Globals** | `fetch`, `Headers`, `Request`, `Response`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `crypto.subtle` (WebCrypto), `ReadableStream` / `WritableStream` / `TransformStream`, `EventTarget`, `AbortController`, `structuredClone`, `MessageChannel`, `WebAssembly` (Wasm 1.0 + Bulk Memory, Sign-Extension, Non-Trapping Float-to-Int, Reference Types, Streaming API) |
 
 ## Compatibility Status (Node.js v24.22.3)
 
@@ -78,7 +78,6 @@ Tested against upstream `nodejs/node` (`v24.22.3`) on both `x86_64` (with ASan/U
 ## Current Limitations
 
 - **No V8-specific APIs**: V8 heap snapshots, inspector protocol (`node:inspector`), and V8 native C++ addons are not supported (use N-API addons instead).
-- **No WebAssembly under CLoop**: WebAssembly is disabled in the portable CLoop JSCOnly build.
 - **Selected Node.js modules not yet implemented**: `node:http2`, `node:sqlite`, and `node:quic` are not currently included.
 
 ## Documentation

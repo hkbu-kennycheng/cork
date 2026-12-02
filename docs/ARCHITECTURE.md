@@ -12,6 +12,7 @@ Cork is a C++20 Node.js-compatible JavaScript runtime built on **WebKit JavaScri
 - `src/loop/` — `libuv` ↔ JSC event loop integration and Node.js turn model (`process.nextTick`, microtask checkpoint, timers, `setImmediate`)
 - `src/loader/` — Unified Node.js module resolver, CommonJS `require()`, JSC ESM loader hooks, and generated embedded stdlib (`src/loader/generated/stdlib_data.{hpp,cpp}`)
 - `src/bindings/` — Native C++20 bindings exposed via `internalBinding()` (`fs`, `net`, `tls`, `http`, `dns`, `dgram`, `crypto`, `zlib`, `buffer`, `process`, `vm`, `worker_threads`, `child_process`, `os`, etc.)
+- `src/wasm/` — Portable C++20 WebAssembly 1.0 (+ Post-MVP) decoder, validator & interpreter (zero-JIT, x32-safe)
 - `src/napi/` — N-API v8 C compatibility shim (`js_native_api.h`, `node_api.h`, `napi_jsc.cpp`)
 - `lib/` — Embedded JavaScript implementations of `node:*` standard library modules (bundled into C++ by `scripts/bundle_stdlib.py`)
 - `scripts/` — Build, stdlib bundling, ABI linting (`check-no-long.py`), memory profiling, and upstream test sync helpers

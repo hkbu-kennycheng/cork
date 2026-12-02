@@ -200,6 +200,8 @@ if(CORK_ENABLE_JSC)
     src/bindings/binding_tls_capi.c
     src/bindings/binding_worker.cpp
     src/bindings/binding_vm.cpp
+    src/wasm/wasm_engine.cpp
+    src/bindings/binding_wasm.cpp
     src/napi/napi_jsc.cpp
   )
 
@@ -361,6 +363,8 @@ add_test(NAME check_no_long
 if(CORK_ENABLE_JSC)
   add_test(NAME event_loop_order_js
     COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_event_loop_order.js)
+  add_test(NAME wasm_js
+    COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_wasm.js)
 endif()
 
 # ---------------------------------------------------------------------------
