@@ -5,7 +5,7 @@
   "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
   "upstreamVersion": "v24.22.3",
   "timeoutMs": 120000,
-  "elapsedSeconds": 8.06,
+  "elapsedSeconds": 8.21,
   "summary": {
     "total": 190,
     "executed": 165,
@@ -5825,7 +5825,7 @@
       "test": "test/parallel/test-event-emitter-add-listeners.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 158,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5834,16 +5834,16 @@
       "test": "test/parallel/test-event-emitter-check-listener-leaks.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 168,
+      "duration_ms": 99,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:43533) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 default listeners added to [EventEmitter]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(Use `cork --trace-warnings ...` to show where the warning was created)\n(node:43533) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 2 Symbol(symbol) listeners added to [EventEmitter]. MaxListeners is 1. Use emitter.setMaxListeners() to increase limit\n(node:43533) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 6 specific listeners added to [EventEmitter]. MaxListeners is 5. Use emitter.setMaxListeners() to increase limit\n(node:43533) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 2 only one listeners added to [EventEmitter]. MaxListeners is 1. Use emitter.setMaxListeners() to increase limit\n(node:43533) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 43 fortytwo listeners added to [EventEmitter]. MaxListeners is 42. Use emitter.setMaxListeners() to increase limit\n(node:43533) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 45 fortytwo listeners added to [EventEmitter]. MaxListeners is 44. Use emitter.setMaxListeners() to increase limit\n(node:43533) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 2 uno listeners added to [EventEmitter]. MaxListeners is 1. Use emitter.setMaxListeners() to increase limit\n"
+      "stderr": "(node:26472) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 default listeners added to [EventEmitter]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(Use `cork --trace-warnings ...` to show where the warning was created)\n(node:26472) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 2 Symbol(symbol) listeners added to [EventEmitter]. MaxListeners is 1. Use emitter.setMaxListeners() to increase limit\n(node:26472) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 6 specific listeners added to [EventEmitter]. MaxListeners is 5. Use emitter.setMaxListeners() to increase limit\n(node:26472) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 2 only one listeners added to [EventEmitter]. MaxListeners is 1. Use emitter.setMaxListeners() to increase limit\n(node:26472) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 43 fortytwo listeners added to [EventEmitter]. MaxListeners is 42. Use emitter.setMaxListeners() to increase limit\n(node:26472) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 45 fortytwo listeners added to [EventEmitter]. MaxListeners is 44. Use emitter.setMaxListeners() to increase limit\n(node:26472) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 2 uno listeners added to [EventEmitter]. MaxListeners is 1. Use emitter.setMaxListeners() to increase limit\n"
     },
     {
       "test": "test/parallel/test-event-emitter-emit-context.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 155,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5852,7 +5852,7 @@
       "test": "test/parallel/test-event-emitter-error-monitor.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 159,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5861,7 +5861,7 @@
       "test": "test/parallel/test-event-emitter-errors.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 203,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5870,7 +5870,7 @@
       "test": "test/parallel/test-event-emitter-get-max-listeners.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 78,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5879,7 +5879,7 @@
       "test": "test/parallel/test-event-emitter-invalid-listener.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 192,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5888,7 +5888,7 @@
       "test": "test/parallel/test-event-emitter-listener-count.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 193,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5897,7 +5897,7 @@
       "test": "test/parallel/test-event-emitter-listeners-side-effects.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 75,
+      "duration_ms": 67,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -5906,7 +5906,7 @@
       "test": "test/parallel/test-event-emitter-listeners.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 157,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5915,7 +5915,7 @@
       "test": "test/parallel/test-event-emitter-max-listeners-warning-for-null.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 71,
       "flags": [
         "--no-warnings"
       ],
@@ -5926,7 +5926,7 @@
       "test": "test/parallel/test-event-emitter-max-listeners-warning-for-symbol.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 143,
+      "duration_ms": 73,
       "flags": [
         "--no-warnings"
       ],
@@ -5937,7 +5937,7 @@
       "test": "test/parallel/test-event-emitter-max-listeners-warning.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 150,
+      "duration_ms": 72,
       "flags": [
         "--no-warnings"
       ],
@@ -5948,7 +5948,7 @@
       "test": "test/parallel/test-event-emitter-max-listeners.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 160,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5957,7 +5957,7 @@
       "test": "test/parallel/test-event-emitter-method-names.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5966,7 +5966,7 @@
       "test": "test/parallel/test-event-emitter-modify-in-emit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5975,7 +5975,7 @@
       "test": "test/parallel/test-event-emitter-no-error-provided-to-error-event.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 162,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5984,7 +5984,7 @@
       "test": "test/parallel/test-event-emitter-num-args.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 86,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -5993,7 +5993,7 @@
       "test": "test/parallel/test-event-emitter-once.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 172,
+      "duration_ms": 68,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6002,7 +6002,7 @@
       "test": "test/parallel/test-event-emitter-prepend.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 173,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6011,7 +6011,7 @@
       "test": "test/parallel/test-event-emitter-remove-all-listeners.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 168,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6020,7 +6020,7 @@
       "test": "test/parallel/test-event-emitter-remove-listeners.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 158,
+      "duration_ms": 80,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6029,7 +6029,7 @@
       "test": "test/parallel/test-event-emitter-set-max-listeners-side-effects.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6038,7 +6038,7 @@
       "test": "test/parallel/test-event-emitter-special-event-names.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6047,7 +6047,7 @@
       "test": "test/parallel/test-event-emitter-subclass.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "ok\n",
       "stderr": ""
@@ -6056,7 +6056,7 @@
       "test": "test/parallel/test-event-emitter-symbols.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6065,7 +6065,7 @@
       "test": "test/parallel/test-microtask-queue-integration.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6074,7 +6074,7 @@
       "test": "test/parallel/test-microtask-queue-run-immediate.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6083,7 +6083,7 @@
       "test": "test/parallel/test-microtask-queue-run.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6092,7 +6092,7 @@
       "test": "test/parallel/test-next-tick-doesnt-hang.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6101,7 +6101,7 @@
       "test": "test/parallel/test-next-tick-domain.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6110,7 +6110,7 @@
       "test": "test/parallel/test-next-tick-errors.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 155,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6119,7 +6119,7 @@
       "test": "test/parallel/test-next-tick-fixed-queue-regression.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 271,
+      "duration_ms": 112,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6128,7 +6128,7 @@
       "test": "test/parallel/test-next-tick-intentional-starvation.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 307,
+      "duration_ms": 224,
       "flags": [],
       "stdout": "The timer is starving, just as we planned.\nThe timer ran once the ban was lifted\n",
       "stderr": ""
@@ -6137,7 +6137,7 @@
       "test": "test/parallel/test-next-tick-ordering.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 175,
+      "duration_ms": 97,
       "flags": [],
       "stdout": "Running from main.\nRunning from nextTick\nRunning from setTimeout 0\nRunning from setTimeout 1\nRunning from setTimeout 2\nRunning from setTimeout 3\nRunning from setTimeout 4\nRunning from setTimeout 5\nRunning from setTimeout 6\nRunning from setTimeout 7\nRunning from setTimeout 8\nRunning from setTimeout 9\nRunning from setTimeout 10\nRunning from setTimeout 11\nRunning from setTimeout 12\nRunning from setTimeout 13\nRunning from setTimeout 14\nRunning from setTimeout 15\nRunning from setTimeout 16\nRunning from setTimeout 17\nRunning from setTimeout 18\nRunning from setTimeout 19\nRunning from setTimeout 20\nRunning from setTimeout 21\nRunning from setTimeout 22\nRunning from setTimeout 23\nRunning from setTimeout 24\nRunning from setTimeout 25\nRunning from setTimeout 26\nRunning from setTimeout 27\nRunning from setTimeout 28\nRunning from setTimeout 29\n",
       "stderr": ""
@@ -6146,7 +6146,7 @@
       "test": "test/parallel/test-next-tick-ordering2.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 115,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6155,7 +6155,7 @@
       "test": "test/parallel/test-next-tick-when-exiting.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 82,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6164,7 +6164,7 @@
       "test": "test/parallel/test-next-tick.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 188,
+      "duration_ms": 126,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6173,7 +6173,7 @@
       "test": "test/parallel/test-process-abort.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 122,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6182,7 +6182,7 @@
       "test": "test/parallel/test-process-argv-0.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 219,
+      "duration_ms": 152,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6191,7 +6191,7 @@
       "test": "test/parallel/test-process-available-memory.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 67,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6200,7 +6200,7 @@
       "test": "test/parallel/test-process-beforeexit-throw-exit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": "Error\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/parallel/test-process-beforeexit-throw-exit.js:15:18\n_return@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/common/index.js:481:20\nemit@node:events:279:33\n@node:process:226:17\n"
@@ -6209,7 +6209,7 @@
       "test": "test/parallel/test-process-beforeexit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 183,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6218,7 +6218,7 @@
       "test": "test/parallel/test-process-binding-internalbinding-allowlist.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 173,
+      "duration_ms": 74,
       "flags": [
         "--no-warnings"
       ],
@@ -6229,7 +6229,7 @@
       "test": "test/parallel/test-process-binding-util.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6249,7 +6249,7 @@
       "test": "test/parallel/test-process-chdir-errormessage.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6258,7 +6258,7 @@
       "test": "test/parallel/test-process-chdir.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 143,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6267,7 +6267,7 @@
       "test": "test/parallel/test-process-config.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 68,
       "flags": [],
       "stdout": "1..0 # Skipped: config.gypi does not exist.\n",
       "stderr": ""
@@ -6276,7 +6276,7 @@
       "test": "test/parallel/test-process-constants-noatime.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 141,
+      "duration_ms": 68,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6285,7 +6285,7 @@
       "test": "test/parallel/test-process-constrained-memory.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6294,7 +6294,7 @@
       "test": "test/parallel/test-process-cpuUsage.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 157,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6303,7 +6303,7 @@
       "test": "test/parallel/test-process-default.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 154,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6321,7 +6321,7 @@
       "test": "test/parallel/test-process-dlopen-undefined-exports.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 143,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6330,7 +6330,7 @@
       "test": "test/parallel/test-process-domain-segfault.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 156,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "this console.log statement should not make node crash\n",
       "stderr": ""
@@ -6339,7 +6339,7 @@
       "test": "test/parallel/test-process-emit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 144,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6348,7 +6348,7 @@
       "test": "test/parallel/test-process-emitwarning.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 154,
+      "duration_ms": 76,
       "flags": [
         "--no-warnings"
       ],
@@ -6359,7 +6359,7 @@
       "test": "test/parallel/test-process-env-allowed-flags-are-documented.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -6368,7 +6368,7 @@
       "test": "test/parallel/test-process-env-allowed-flags.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6377,7 +6377,7 @@
       "test": "test/parallel/test-process-env-delete.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 155,
+      "duration_ms": 67,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6386,18 +6386,18 @@
       "test": "test/parallel/test-process-env-deprecation.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 71,
       "flags": [
         "--pending-deprecation"
       ],
       "stdout": "",
-      "stderr": "(node:43831) [DEP0104] DeprecationWarning: Assigning any value other than a string, number, or boolean to a process.env property is deprecated. Please make sure to convert the value to a string before setting process.env with it.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:26651) [DEP0104] DeprecationWarning: Assigning any value other than a string, number, or boolean to a process.env property is deprecated. Please make sure to convert the value to a string before setting process.env with it.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-process-env-ignore-getter-setter.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6406,7 +6406,7 @@
       "test": "test/parallel/test-process-env-sideeffects.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "1..0 # Skipped: V8 inspector is disabled\n",
       "stderr": ""
@@ -6415,7 +6415,7 @@
       "test": "test/parallel/test-process-env-symbols.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6424,7 +6424,7 @@
       "test": "test/parallel/test-process-env-tz.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6433,7 +6433,7 @@
       "test": "test/parallel/test-process-env-windows-error-reset.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 135,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6442,7 +6442,7 @@
       "test": "test/parallel/test-process-env.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 311,
+      "duration_ms": 151,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6451,7 +6451,7 @@
       "test": "test/parallel/test-process-euid-egid.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 169,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6460,7 +6460,7 @@
       "test": "test/parallel/test-process-exception-capture-errors.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 159,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6469,7 +6469,7 @@
       "test": "test/parallel/test-process-exception-capture-should-abort-on-uncaught-setflagsfromstring.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6478,7 +6478,7 @@
       "test": "test/parallel/test-process-exception-capture-should-abort-on-uncaught.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 142,
+      "duration_ms": 73,
       "flags": [
         "--abort-on-uncaught-exception"
       ],
@@ -6489,7 +6489,7 @@
       "test": "test/parallel/test-process-exception-capture.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 144,
+      "duration_ms": 71,
       "flags": [
         "--abort-on-uncaught-exception"
       ],
@@ -6500,7 +6500,7 @@
       "test": "test/parallel/test-process-exec-argv.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 678,
+      "duration_ms": 458,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6509,7 +6509,7 @@
       "test": "test/parallel/test-process-execpath.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 499,
+      "duration_ms": 318,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6518,7 +6518,7 @@
       "test": "test/parallel/test-process-execve-abort.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 525,
+      "duration_ms": 210,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6527,7 +6527,7 @@
       "test": "test/parallel/test-process-execve-no-args.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 253,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "1..0 # Skipped: /working_dir/c_d32e0446a27d536f/cork/build-jsc/nop binary is not available\n",
       "stderr": ""
@@ -6536,7 +6536,7 @@
       "test": "test/parallel/test-process-execve-on-exit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 420,
+      "duration_ms": 140,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6570,7 +6570,7 @@
       "test": "test/parallel/test-process-execve-socket.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 341,
+      "duration_ms": 148,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6579,25 +6579,25 @@
       "test": "test/parallel/test-process-execve-validation.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:43964) ExperimentalWarning: process.execve is an experimental feature and might change at any time\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+      "stderr": "(node:26742) ExperimentalWarning: process.execve is an experimental feature and might change at any time\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-process-execve-worker-threads.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 295,
+      "duration_ms": 143,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:43971) ExperimentalWarning: process.execve is an experimental feature and might change at any time\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+      "stderr": "(node:26744) ExperimentalWarning: process.execve is an experimental feature and might change at any time\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-process-execve.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 553,
+      "duration_ms": 142,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6606,7 +6606,7 @@
       "test": "test/parallel/test-process-exit-after-fetch-throw.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 767,
+      "duration_ms": 385,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6624,7 +6624,7 @@
       "test": "test/parallel/test-process-exit-code.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 750,
+      "duration_ms": 604,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6633,7 +6633,7 @@
       "test": "test/parallel/test-process-exit-from-before-exit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 400,
+      "duration_ms": 250,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6642,7 +6642,7 @@
       "test": "test/parallel/test-process-exit-handler.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 337,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6651,7 +6651,7 @@
       "test": "test/parallel/test-process-exit-recursive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 317,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6660,7 +6660,7 @@
       "test": "test/parallel/test-process-exit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6669,7 +6669,7 @@
       "test": "test/parallel/test-process-external-stdio-close-spawn.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 309,
+      "duration_ms": 148,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6678,7 +6678,7 @@
       "test": "test/parallel/test-process-external-stdio-close.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 313,
+      "duration_ms": 156,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6687,7 +6687,7 @@
       "test": "test/parallel/test-process-features.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 141,
+      "duration_ms": 82,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6696,7 +6696,7 @@
       "test": "test/parallel/test-process-getactivehandles.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 168,
+      "duration_ms": 82,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6705,7 +6705,7 @@
       "test": "test/parallel/test-process-getactiverequests.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6714,7 +6714,7 @@
       "test": "test/parallel/test-process-getactiveresources-track-active-handles.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 180,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6723,7 +6723,7 @@
       "test": "test/parallel/test-process-getactiveresources-track-active-requests.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 157,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6732,7 +6732,7 @@
       "test": "test/parallel/test-process-getactiveresources-track-interval-lifetime.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 79,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6741,7 +6741,7 @@
       "test": "test/parallel/test-process-getactiveresources-track-multiple-timers.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 86,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6750,7 +6750,7 @@
       "test": "test/parallel/test-process-getactiveresources-track-timer-lifetime.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6759,7 +6759,7 @@
       "test": "test/parallel/test-process-getactiveresources.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 142,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6768,7 +6768,7 @@
       "test": "test/parallel/test-process-getgroups.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 162,
+      "duration_ms": 85,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6803,7 +6803,7 @@
       "test": "test/parallel/test-process-initgroups.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6812,7 +6812,7 @@
       "test": "test/parallel/test-process-kill-null.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 164,
+      "duration_ms": 80,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6821,7 +6821,7 @@
       "test": "test/parallel/test-process-kill-pid.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 157,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6839,7 +6839,7 @@
       "test": "test/parallel/test-process-next-tick.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 156,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6848,7 +6848,7 @@
       "test": "test/parallel/test-process-no-deprecation.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 156,
+      "duration_ms": 73,
       "flags": [
         "--no-warnings"
       ],
@@ -6859,7 +6859,7 @@
       "test": "test/parallel/test-process-ppid.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 287,
+      "duration_ms": 151,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6868,7 +6868,7 @@
       "test": "test/parallel/test-process-prototype.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 150,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6877,7 +6877,7 @@
       "test": "test/parallel/test-process-raw-debug.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 259,
+      "duration_ms": 151,
       "flags": [],
       "stdout": "ok - child exited nicely\nok - got expected message\n",
       "stderr": ""
@@ -6886,7 +6886,7 @@
       "test": "test/parallel/test-process-really-exit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 329,
+      "duration_ms": 147,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6895,7 +6895,7 @@
       "test": "test/parallel/test-process-redirect-warnings-env.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 342,
+      "duration_ms": 139,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6904,7 +6904,7 @@
       "test": "test/parallel/test-process-redirect-warnings.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 202,
+      "duration_ms": 138,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6913,7 +6913,7 @@
       "test": "test/parallel/test-process-ref-unref.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 192,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: process.ref/unref work as expected\nok 1 - refs...\nok 2 - process.ref/unref work as expected\n",
       "stderr": ""
@@ -6922,7 +6922,7 @@
       "test": "test/parallel/test-process-release.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 164,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6931,7 +6931,7 @@
       "test": "test/parallel/test-process-remove-all-signal-listeners.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 304,
+      "duration_ms": 141,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6940,7 +6940,7 @@
       "test": "test/parallel/test-process-setgroups.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 160,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6949,7 +6949,7 @@
       "test": "test/parallel/test-process-setsourcemapsenabled.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6958,7 +6958,7 @@
       "test": "test/parallel/test-process-threadCpuUsage-main-thread.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 151,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6967,7 +6967,7 @@
       "test": "test/parallel/test-process-threadCpuUsage-worker-threads.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -6976,7 +6976,7 @@
       "test": "test/parallel/test-process-title-cli.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 67,
       "flags": [
         "--title=foo"
       ],
@@ -6987,7 +6987,7 @@
       "test": "test/parallel/test-process-uid-gid.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 154,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6996,7 +6996,7 @@
       "test": "test/parallel/test-process-umask-mask.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7005,7 +7005,7 @@
       "test": "test/parallel/test-process-umask.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7023,10 +7023,10 @@
       "test": "test/parallel/test-process-uptime.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 154,
+      "duration_ms": 83,
       "flags": [],
       "stdout": "",
-      "stderr": "0.109700993\n"
+      "stderr": "0.057958129\n"
     },
     {
       "test": "test/parallel/test-process-versions.js",
@@ -7041,16 +7041,16 @@
       "test": "test/parallel/test-process-warning.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 158,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:44312) Warning: test\n(Use `cork --trace-warnings ...` to show where the warning was created)\n(node:44312) Error: test\n(node:44312) Warning: test\nfoo\n"
+      "stderr": "(node:26960) Warning: test\n(Use `cork --trace-warnings ...` to show where the warning was created)\n(node:26960) Error: test\n(node:26960) Warning: test\nfoo\n"
     },
     {
       "test": "test/parallel/test-timers-api-refs.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 152,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7059,7 +7059,7 @@
       "test": "test/parallel/test-timers-args.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 330,
+      "duration_ms": 239,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7080,7 +7080,7 @@
       "test": "test/parallel/test-timers-clear-null-does-not-throw-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 139,
+      "duration_ms": 69,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7089,7 +7089,7 @@
       "test": "test/parallel/test-timers-clear-object-does-not-throw-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 125,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7098,7 +7098,7 @@
       "test": "test/parallel/test-timers-clear-timeout-interval-equivalent.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 158,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7107,7 +7107,7 @@
       "test": "test/parallel/test-timers-clearImmediate-als.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 98,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7116,7 +7116,7 @@
       "test": "test/parallel/test-timers-clearImmediate.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 139,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7125,7 +7125,7 @@
       "test": "test/parallel/test-timers-destroyed.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 105,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7134,7 +7134,7 @@
       "test": "test/parallel/test-timers-dispose.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 177,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7168,7 +7168,7 @@
       "test": "test/parallel/test-timers-immediate-queue-throw.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 177,
+      "duration_ms": 80,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7216,7 +7216,7 @@
       "test": "test/parallel/test-timers-immediate.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 166,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7237,7 +7237,7 @@
       "test": "test/parallel/test-timers-interval-throw.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 91,
+      "duration_ms": 78,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7246,7 +7246,7 @@
       "test": "test/parallel/test-timers-invalid-clear.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 142,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7266,34 +7266,34 @@
       "test": "test/parallel/test-timers-max-duration-warning.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 156,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:44381) TimeoutOverflowWarning: 2147483648 does not fit into a 32-bit signed integer.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n(node:44381) TimeoutOverflowWarning: 2147483648 does not fit into a 32-bit signed integer.\nTimeout duration was set to 1.\n"
+      "stderr": "(node:27004) TimeoutOverflowWarning: 2147483648 does not fit into a 32-bit signed integer.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n(node:27004) TimeoutOverflowWarning: 2147483648 does not fit into a 32-bit signed integer.\nTimeout duration was set to 1.\n"
     },
     {
       "test": "test/parallel/test-timers-nan-duration-emit-once-per-process.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 157,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:44387) TimeoutNaNWarning: NaN is not a number.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+      "stderr": "(node:27006) TimeoutNaNWarning: NaN is not a number.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-timers-nan-duration-warning-promises.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 162,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:44390) TimeoutNaNWarning: NaN is not a number.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+      "stderr": "(node:27010) TimeoutNaNWarning: NaN is not a number.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-timers-nan-duration-warning.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 583,
+      "duration_ms": 283,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7302,16 +7302,16 @@
       "test": "test/parallel/test-timers-negative-duration-warning-emit-once-per-process.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:44403) TimeoutNegativeWarning: -1 is a negative number.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
+      "stderr": "(node:27016) TimeoutNegativeWarning: -1 is a negative number.\nTimeout duration was set to 1.\n(Use `cork --trace-warnings ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-timers-negative-duration-warning.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 525,
+      "duration_ms": 287,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7342,7 +7342,7 @@
       "test": "test/parallel/test-timers-non-integer-delay.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 219,
+      "duration_ms": 131,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7351,7 +7351,7 @@
       "test": "test/parallel/test-timers-not-emit-duration-zero.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 149,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7384,7 +7384,7 @@
       "test": "test/parallel/test-timers-process-tampering.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 148,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7393,7 +7393,7 @@
       "test": "test/parallel/test-timers-promises-scheduler.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 168,
+      "duration_ms": 86,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7402,7 +7402,7 @@
       "test": "test/parallel/test-timers-promises.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 161,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - (node:timers/promises) is equal to (node:timers).promises\n",
       "stderr": ""
@@ -7411,7 +7411,7 @@
       "test": "test/parallel/test-timers-refresh-in-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 146,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7431,7 +7431,7 @@
       "test": "test/parallel/test-timers-reset-process-domain-on-throw.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 199,
+      "duration_ms": 121,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7440,7 +7440,7 @@
       "test": "test/parallel/test-timers-same-timeout-wrong-list-deleted.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 258,
+      "duration_ms": 171,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7449,7 +7449,7 @@
       "test": "test/parallel/test-timers-setimmediate-infinite-loop.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 141,
+      "duration_ms": 77,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7458,7 +7458,7 @@
       "test": "test/parallel/test-timers-socket-timeout-removes-other-socket-unref-timer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 126,
+      "duration_ms": 84,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7467,7 +7467,7 @@
       "test": "test/parallel/test-timers-this.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 129,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7476,7 +7476,7 @@
       "test": "test/parallel/test-timers-throw-when-cb-not-function.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 67,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7497,7 +7497,7 @@
       "test": "test/parallel/test-timers-timeout-to-interval.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 147,
+      "duration_ms": 72,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7506,7 +7506,7 @@
       "test": "test/parallel/test-timers-timeout-with-non-integer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 220,
+      "duration_ms": 124,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7515,7 +7515,7 @@
       "test": "test/parallel/test-timers-to-primitive.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 145,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7524,7 +7524,7 @@
       "test": "test/parallel/test-timers-uncaught-exception.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 150,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7533,7 +7533,7 @@
       "test": "test/parallel/test-timers-unenroll-unref-interval.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 155,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7542,7 +7542,7 @@
       "test": "test/parallel/test-timers-unref-throw-then-ref.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 84,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7551,7 +7551,7 @@
       "test": "test/parallel/test-timers-unref.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 356,
+      "duration_ms": 271,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7560,7 +7560,7 @@
       "test": "test/parallel/test-timers-unrefd-interval-still-fires.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 153,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7569,7 +7569,7 @@
       "test": "test/parallel/test-timers-unrefed-in-beforeexit.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 139,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7578,7 +7578,7 @@
       "test": "test/parallel/test-timers-unrefed-in-callback.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 138,
+      "duration_ms": 83,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7587,7 +7587,7 @@
       "test": "test/parallel/test-timers-user-call.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 77,
+      "duration_ms": 78,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -7596,7 +7596,7 @@
       "test": "test/parallel/test-timers-zero-timeout.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 74,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""

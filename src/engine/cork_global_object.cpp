@@ -221,7 +221,7 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
       const std::string base_label = nm.empty() ? std::string("Error") : nm;
       std::string code = SafeGetStringProp(global, obj, "code"_s);
       const std::string label =
-          (!code.empty() && code != "MODULE_NOT_FOUND" && base_label.find('[') == std::string::npos)
+          (!code.empty() && code.rfind("ERR_", 0) == 0 && base_label.find('[') == std::string::npos)
               ? (base_label + " [" + code + "]")
               : base_label;
       if (base_label == "SyntaxError" && msg.rfind("Importing binding name '", 0) == 0) {

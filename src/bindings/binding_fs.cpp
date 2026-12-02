@@ -148,6 +148,7 @@ struct FsRequest {
   std::string path;
   std::vector<uint8_t> owned_data;                 // writeFile/appendFile/readFile snapshot
   uv_file fd = -1;
+  int64_t truncate_len = 0;
   uv_buf_t iov{};  // owned iovec: uv_buf_t must outlive the uv_fs_* call (stack-use-after-return otherwise)
 
   // Completion snapshot (computed on the uv thread, consumed by DrainFs).
@@ -1466,7 +1467,7 @@ EncodedJSValue js_truncate(JSGlobalObject* global, JSC::CallFrame* frame) {
   r->path = p;
   r->kind = 0;
   r->syscall = "open";
-  r->fd = len;  // stash target size for the ftruncate step
+  r->truncate_len = len;  // stash 64-bit target size for the ftruncate step
   FsRequest* raw = TrackRequest(std::move(r));
   uv_fs_open(event_loop(), &raw->req, p.c_str(), UV_FS_O_WRONLY, 0666,
              [](uv_fs_t* open_req) {
@@ -1474,7 +1475,7 @@ EncodedJSValue js_truncate(JSGlobalObject* global, JSC::CallFrame* frame) {
     uv_file fd = open_req->result;
     if (fd < 0) { FsAfter(open_req); return; }
     uv_fs_t treq;
-    int trc = uv_fs_ftruncate(event_loop(), &treq, fd, self->fd, nullptr);
+    int trc = uv_fs_ftruncate(event_loop(), &treq, fd, self->truncate_len, nullptr);
     uv_fs_req_cleanup(&treq);
     if (trc < 0) open_req->result = trc;
     uv_fs_t creq;

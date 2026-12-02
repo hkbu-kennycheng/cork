@@ -4,8 +4,8 @@
   "archMode": "x86_64",
   "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
   "upstreamVersion": "v24.22.3",
-  "timeoutMs": 40000.0,
-  "elapsedSeconds": 8.3,
+  "timeoutMs": 120000,
+  "elapsedSeconds": 6.69,
   "summary": {
     "total": 44,
     "executed": 30,
@@ -6065,7 +6065,7 @@
       "test": "test/parallel/test-assert-async.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 110,
+      "duration_ms": 90,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6074,10 +6074,10 @@
       "test": "test/parallel/test-assert-calltracker-calls.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 79,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:28289) [DEP0173] DeprecationWarning: assert.CallTracker is deprecated.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:26338) [DEP0173] DeprecationWarning: assert.CallTracker is deprecated.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-assert-calltracker-getCalls.js",
@@ -6092,25 +6092,25 @@
       "test": "test/parallel/test-assert-calltracker-report.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 109,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:28295) [DEP0173] DeprecationWarning: assert.CallTracker is deprecated.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:26344) [DEP0173] DeprecationWarning: assert.CallTracker is deprecated.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-assert-calltracker-verify.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 76,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "",
-      "stderr": "(node:28297) [DEP0173] DeprecationWarning: assert.CallTracker is deprecated.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
+      "stderr": "(node:26346) [DEP0173] DeprecationWarning: assert.CallTracker is deprecated.\n(Use `cork --trace-deprecation ...` to show where the warning was created)\n"
     },
     {
       "test": "test/parallel/test-assert-checktag.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 97,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - the api # SKIP\n",
       "stderr": ""
@@ -6128,7 +6128,7 @@
       "test": "test/parallel/test-assert-class.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 179,
+      "duration_ms": 141,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - Assert constructor requires new\nok 2 - Assert class non strict\nok 3 - Assert class strict\nok 4 - Assert class with invalid diff option\nok 5 - Assert class non strict with full diff\nok 6 - Assert class non strict with simple diff\nok 7 - Assert class strict with skipPrototype\nok 8 - Assert class non strict with skipPrototype\nok 9 - Assert class skipPrototype with complex objects\nok 10 - Assert class skipPrototype with arrays and special objects\nok 11 - Assert class skipPrototype with notDeepStrictEqual\nok 12 - Assert class skipPrototype with mixed types\n",
       "stderr": ""
@@ -6137,7 +6137,7 @@
       "test": "test/parallel/test-assert-deep-with-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 99,
+      "duration_ms": 82,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - Handle error causes\nok 2 - Handle undefined causes\n",
       "stderr": ""
@@ -6155,7 +6155,7 @@
       "test": "test/parallel/test-assert-esm-cjs-message-verify.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 222,
+      "duration_ms": 197,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: ensure the assert.ok throwing similar error messages for esm and cjs files\nok 1 - should return code 1 for each command\nok 2 - ensure the assert.ok throwing similar error messages for esm and cjs files\n",
       "stderr": ""
@@ -6164,7 +6164,7 @@
       "test": "test/parallel/test-assert-fail-deprecation.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 106,
+      "duration_ms": 80,
       "flags": [
         "--no-warnings"
       ],
@@ -6175,7 +6175,7 @@
       "test": "test/parallel/test-assert-fail.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 129,
+      "duration_ms": 74,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - No args\nok 2 - One arg = message\nok 3 - One arg = Error\nok 4 - Object prototype get\n",
       "stderr": ""
@@ -6184,7 +6184,7 @@
       "test": "test/parallel/test-assert-first-line.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 62,
+      "duration_ms": 81,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - Verify that asserting in the very first line produces the expected result\n",
       "stderr": ""
@@ -6193,7 +6193,7 @@
       "test": "test/parallel/test-assert-if-error.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 82,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - Test that assert.ifError has the correct stack trace of both stacks\nok 2 - General ifError tests\nok 3 - Should not throw\nok 4 - https://github.com/nodejs/node-v0.x-archive/issues/2893\n",
       "stderr": ""
@@ -6213,7 +6213,7 @@
       "test": "test/parallel/test-assert-partial-deep-equal.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 769,
+      "duration_ms": 587,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: Object Comparison Tests\n# Subtest: partialDeepStrictEqual\n# Subtest: does not throw an error\nok 1 - Object Comparison Tests\n# Subtest: throws an error\nok 2 - partialDeepStrictEqual\nok 3 - compares two identical simple objects\nok 4 - compares two objects with different property order\nok 5 - compares two deeply nested objects with partial equality\nok 6 - compares plain objects from different realms\nok 7 - compares two integers\nok 8 - compares two strings\nok 9 - compares two objects with nested objects\nok 10 - compares two objects with circular references\nok 11 - compares two arrays with identical elements\nok 12 - compares [0] with [0]\nok 13 - compares [-0] with [-0]\nok 14 - compares [0, -0, 0] with [0, 0]\nok 15 - comparing an array with symbol properties matching\nok 16 - comparing an array with extra properties matching\nok 17 - compares two Date objects with the same time\nok 18 - compares two objects with large number of properties\nok 19 - compares two objects with Symbol properties\nok 20 - compares two objects with RegExp properties\nok 21 - compares two objects with identical function properties\nok 22 - compares two objects with mixed types of properties\nok 23 - compares two objects with Buffers\nok 24 - compares two objects with identical Error properties\nok 25 - compares two Uint8Array objects\nok 26 - compares two Int16Array objects\nok 27 - compares two DataView objects with the same buffer and different views\nok 28 - compares two DataView objects with different buffers\nok 29 - compares two DataView objects with the same buffer and same views\nok 30 - compares two SharedArrayBuffers with the same length\nok 31 - compares two Uint8Array objects from SharedArrayBuffer\nok 32 - compares two Int16Array objects from SharedArrayBuffer\nok 33 - compares two DataView objects with the same SharedArrayBuffer and different views\nok 34 - compares two DataView objects with different SharedArrayBuffers\nok 35 - compares two DataView objects with the same SharedArrayBuffer and same views\nok 36 - compares two SharedArrayBuffers\nok 37 - compares two SharedArrayBuffers with data inside\nok 38 - compares two Map objects with identical entries\nok 39 - compares two Map where one is a subset of the other\nok 40 - compares maps with object keys\nok 41 - \nok 42 - \nok 43 - \nok 44 - \nok 45 - \nok 46 - compares two Set objects with identical objects\nok 47 - compares two Set objects where expected is a subset of actual\nok 48 - compares two Sets with mixed entries\nok 49 - compares two Sets with mixed entries different order\nok 50 - compares two Sets with mixed entries different order 2\nok 51 - compares two Set objects with identical arrays\nok 52 - compares two Set objects\nok 53 - compares two Map objects from different realms with identical entries\nok 54 - compares two Map objects where expected is a subset of actual\nok 55 - compares two deeply nested Maps\nok 56 - compares Maps nested into Maps\nok 57 - compares Maps with nested arrays inside\nok 58 - compares two objects with identical getter/setter properties\nok 59 - compares two objects with no prototype\nok 60 - compares two objects with identical non-enumerable properties\nok 61 - compares two identical primitives, string\nok 62 - compares two identical primitives, number\nok 63 - compares two identical primitives, boolean\nok 64 - compares two identical primitives, null\nok 65 - compares two identical primitives, undefined\nok 66 - compares two identical primitives, Symbol\nok 67 - compares one subset object with another\nok 68 - compares one subset array with another\nok 69 - ensures that File extends Blob\nok 70 - compares NaN with NaN\nok 71 - compares two identical urls\nok 72 - compares a more complex object with additional parts on the actual\nok 73 - comparing two Errors with missing cause on the expected Error\nok 74 - comparing two Errors with cause set to undefined on the actual Error\nok 75 - comparing two Errors with missing message on the expected Error\nok 76 - comparing two AggregateErr\n...[truncated]",
       "stderr": ""
@@ -6222,7 +6222,7 @@
       "test": "test/parallel/test-assert-typedarray-deepequal.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 7562,
+      "duration_ms": 6077,
       "flags": [],
       "stdout": "TAP version 13\n# Subtest: equalArrayPairs\n# Subtest: looseEqualArrayPairs\n# Subtest: notEqualArrayPairs\nok 1 - equalArrayPairs\nok 2 - looseEqualArrayPairs\nok 3 - notEqualArrayPairs\nok 4 - the api\nok 5 - the api\nok 6 - the api\nok 7 - the api\nok 8 - the api\nok 9 - the api\nok 10 - the api\nok 11 - the api\nok 12 - the api\nok 13 - the api\nok 14 - the api\nok 15 - the api\nok 16 - the api\nok 17 - the api\nok 18 - the api\nok 19 - the api\nok 20 - the api\nok 21 - the api\nok 22 - the api\nok 23 - the api\nok 24 - the api\nok 25 - the api\nok 26 - the api\nok 27 - the api\nok 28 - the api\nok 29 - the api\nok 30 - the api\nok 31 - the api\nok 32 - the api\nok 33 - the api\nok 34 - the api\nok 35 - the api\nok 36 - the api\nok 37 - the api\nok 38 - the api\nok 39 - the api\nok 40 - the api\nok 41 - the api\nok 42 - the api\nok 43 - the api\nok 44 - the api\nok 45 - the api\nok 46 - the api\nok 47 - the api\n",
       "stderr": ""
@@ -6231,7 +6231,7 @@
       "test": "test/parallel/test-assert.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 125,
+      "duration_ms": 107,
       "flags": [],
       "stdout": "TAP version 13\nok 1 - some basics\nok 2 - Throw message if the message is instanceof Error\nok 3 - Errors created in different contexts are handled as any other custom error\nok 4 - assert.throws()\nok 5 - Check messages from assert.throws()\nok 6 - Test assertion messages\nok 7 - Custom errors\nok 8 - Verify that throws() and doesNotThrow() throw on non-functions\nok 9 - https://github.com/nodejs/node/issues/3275\nok 10 - Long values should be truncated for display\nok 11 - Output that extends beyond 10 lines should also be truncated for display\nok 12 - Bad args to AssertionError constructor should throw TypeError.\nok 13 - NaN is handled correctly\nok 14 - Test strict assert\nFOO\nok 15 - Additional asserts\nok 16 - Throws accepts objects\nok 17 - Additional assert\nok 18 - assert/strict exists\n",
       "stderr": ""
@@ -6272,7 +6272,7 @@
       "test": "test/parallel/test-buffer-arraybuffer.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 69,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6312,7 +6312,7 @@
       "test": "test/parallel/test-error-reporting.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 322,
+      "duration_ms": 349,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6321,7 +6321,7 @@
       "test": "test/parallel/test-global-console-exists.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 58,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6341,7 +6341,7 @@
       "test": "test/parallel/test-global-domexception.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 71,
+      "duration_ms": 76,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6350,7 +6350,7 @@
       "test": "test/parallel/test-global-encoder.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 61,
+      "duration_ms": 75,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6359,7 +6359,7 @@
       "test": "test/parallel/test-global-setters.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 73,
+      "duration_ms": 71,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6379,7 +6379,7 @@
       "test": "test/parallel/test-global-webcrypto.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 63,
+      "duration_ms": 73,
       "flags": [],
       "stdout": "1..0 # Skipped: missing crypto\n",
       "stderr": ""
@@ -6388,7 +6388,7 @@
       "test": "test/parallel/test-global-webstreams.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 68,
+      "duration_ms": 70,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6397,7 +6397,7 @@
       "test": "test/parallel/test-global.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 100,
+      "duration_ms": 91,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6406,7 +6406,7 @@
       "test": "test/parallel/test-string-decoder-end.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 72,
+      "duration_ms": 87,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6415,7 +6415,7 @@
       "test": "test/parallel/test-string-decoder-fuzz.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 179,
+      "duration_ms": 169,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6424,7 +6424,7 @@
       "test": "test/parallel/test-string-decoder.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 3517,
+      "duration_ms": 2746,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6442,7 +6442,7 @@
       "test": "test/parallel/test-util-inspect-getters-accessing-this.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 131,
+      "duration_ms": 78,
       "flags": [],
       "stdout": "",
       "stderr": ""
@@ -6451,7 +6451,7 @@
       "test": "test/parallel/test-util-inspect-long-running.js",
       "status": "PASS",
       "reason": "",
-      "duration_ms": 732,
+      "duration_ms": 697,
       "flags": [],
       "stdout": "",
       "stderr": ""
