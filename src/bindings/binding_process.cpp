@@ -204,6 +204,12 @@ EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
   // process. The main thread falls through to libc exit below.
   if (!cork::bindings::IsMainThread()) return JSValue::encode(jsUndefined());
 
+  static thread_local bool in_js_exit = false;
+  if (in_js_exit) {
+    std::exit(code);
+  }
+  in_js_exit = true;
+
   JSC::VM& vm = global->vm();
   JSC::JSValue process =
       global->get(global, JSC::Identifier::fromString(vm, "process"_s));
