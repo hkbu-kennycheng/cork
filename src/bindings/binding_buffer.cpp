@@ -16,6 +16,7 @@
 #include <JavaScriptCore/JSString.h>
 #include <JavaScriptCore/JSObject.h>
 #include <JavaScriptCore/VM.h>
+#include <wtf/SIMDUTF.h>
 
 #include <algorithm>
 #include <cmath>
@@ -69,68 +70,56 @@ int HexValue(char c) {
   return -1;
 }
 
-// Encodes a buffer as base64 (url-safe when `url_safe`).
+// Encodes a buffer as base64 (url-safe when `url_safe`) using WebKit's simdutf.
 std::string Base64Encode(const uint8_t* data, size_t len, bool url_safe) {
-  static const char* kStd = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  static const char* kUrl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-  const char* alphabet = url_safe ? kUrl : kStd;
-  std::string out;
-  out.reserve(((len + 2) / 3) * 4);
-  size_t i = 0;
-  for (; i + 2 < len; i += 3) {
-    uint32_t v = (static_cast<uint32_t>(data[i]) << 16) |
-                 (static_cast<uint32_t>(data[i + 1]) << 8) | data[i + 2];
-    out += alphabet[(v >> 18) & 0x3F];
-    out += alphabet[(v >> 12) & 0x3F];
-    out += alphabet[(v >> 6) & 0x3F];
-    out += alphabet[v & 0x3F];
-  }
-  size_t rem = len - i;
-  if (rem == 1) {
-    uint32_t v = static_cast<uint32_t>(data[i]) << 16;
-    out += alphabet[(v >> 18) & 0x3F];
-    out += alphabet[(v >> 12) & 0x3F];
-    // No padding for url-safe (base64url); Node emits '=' for base64.
-    if (!url_safe) out += "==";
-  } else if (rem == 2) {
-    uint32_t v = (static_cast<uint32_t>(data[i]) << 16) |
-                 (static_cast<uint32_t>(data[i + 1]) << 8);
-    out += alphabet[(v >> 18) & 0x3F];
-    out += alphabet[(v >> 12) & 0x3F];
-    out += alphabet[(v >> 6) & 0x3F];
-    if (!url_safe) out += '=';
-  }
+  if (len == 0) return {};
+  const simdutf::base64_options opts =
+      url_safe ? simdutf::base64_url : simdutf::base64_default;
+  const size_t out_len = simdutf::base64_length_from_binary(len, opts);
+  std::string out(out_len, '\0');
+  simdutf::binary_to_base64(reinterpret_cast<const char*>(data), len,
+                            out.data(), opts);
   return out;
 }
 
-// Decodes base64/base64url; returns false on invalid characters.
-bool Base64Decode(const std::string& s, std::vector<uint8_t>* out) {
-  int decode_table[256];
-  for (int i = 0; i < 256; ++i) decode_table[i] = -1;
-  static const char* kStd = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  static const char* kUrl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-  for (int i = 0; i < 64; ++i) {
-    decode_table[static_cast<unsigned char>(kStd[i])] = i;
-    decode_table[static_cast<unsigned char>(kUrl[i])] = i;
+// Decodes base64/base64url directly into `dst` (up to `dst_len` bytes) using
+// simdutf with Node.js forgiving semantics: accepts hybrid std/url alphabets,
+// skips whitespace and non-base64 characters, stops at the first '=', and
+// ignores a dangling single-character final chunk.
+size_t Base64DecodeInto(const std::string& s, uint8_t* dst, size_t dst_len) {
+  if (s.empty() || dst_len == 0) return 0;
+  size_t out_len = dst_len;
+  const simdutf::result res = simdutf::base64_to_binary_safe(
+      s.data(), s.size(), reinterpret_cast<char*>(dst), out_len,
+      simdutf::base64_default_or_url_accept_garbage,
+      simdutf::last_chunk_handling_options::loose);
+  if (res.error == simdutf::SUCCESS ||
+      res.error == simdutf::BASE64_INPUT_REMAINDER) {
+    return out_len;
   }
-  decode_table[static_cast<unsigned char>('=')] = 0;
-
-  out->clear();
-  uint32_t acc = 0;
-  int bits = 0;
-  for (char c : s) {
-    if (c == '\n' || c == '\r' || c == ' ' || c == '\t') continue;
-    if (c == '=') break;
-    int v = decode_table[static_cast<unsigned char>(c)];
-    if (v < 0) return false;
-    acc = (acc << 6) | static_cast<uint32_t>(v);
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out->push_back(static_cast<uint8_t>((acc >> bits) & 0xFF));
+  if (res.error == simdutf::OUTPUT_BUFFER_TOO_SMALL) {
+    // simdutf stops before a partial 3-byte output triplet when dst_len % 3 != 0.
+    // Decode at most one more 4-char chunk into a 3-byte stack buffer so
+    // Buffer.prototype.write(str, off, len, 'base64') matches Node.js truncation.
+    const size_t rem = dst_len - out_len;
+    if (rem > 0 && res.count < s.size()) {
+      char tail_out[3];
+      size_t tail_len = sizeof(tail_out);
+      const simdutf::result tail_res = simdutf::base64_to_binary_safe(
+          s.data() + res.count, s.size() - res.count, tail_out, tail_len,
+          simdutf::base64_default_or_url_accept_garbage,
+          simdutf::last_chunk_handling_options::loose);
+      if (tail_res.error == simdutf::SUCCESS ||
+          tail_res.error == simdutf::OUTPUT_BUFFER_TOO_SMALL ||
+          tail_res.error == simdutf::BASE64_INPUT_REMAINDER) {
+        const size_t copy_n = std::min(rem, tail_len);
+        memcpy(dst + out_len, tail_out, copy_n);
+        out_len += copy_n;
+      }
     }
+    return out_len;
   }
-  return true;
+  return 0;
 }
 
 // Encodes a UTF-8 string as UTF-16LE (ucs2 / utf16le).
@@ -353,9 +342,7 @@ size_t EncodedLength(const std::string& utf8, const std::string& encoding) {
   if (encoding == "ucs2" || encoding == "utf16le")
     return Utf8ToUtf16Le(utf8).size();
   if (encoding == "base64" || encoding == "base64url") {
-    std::vector<uint8_t> decoded;
-    if (!Base64Decode(utf8, &decoded)) return 0;
-    return decoded.size();
+    return simdutf::maximal_binary_length_from_base64(utf8.data(), utf8.size());
   }
   if (encoding == "hex") return utf8.size() / 2;
   return utf8.size();
@@ -406,12 +393,8 @@ size_t EncodedWrite(const std::string& s, uint8_t* dst, size_t dst_len,
     }
     return n;
   }
-  // base64 / base64url: decode then clamp.
-  std::vector<uint8_t> decoded;
-  if (!Base64Decode(s, &decoded)) return 0;
-  size_t n = std::min(decoded.size(), dst_len);
-  memcpy(dst, decoded.data(), n);
-  return n;
+  // base64 / base64url: SIMD-accelerated direct decode into dst.
+  return Base64DecodeInto(s, dst, dst_len);
 }
 
 // Decodes a buffer in `encoding` to UTF-8 (for binding.toString).
