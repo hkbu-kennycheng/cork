@@ -1,3 +1,4 @@
+#include "napi/napi_jsc.hpp"
 // CorkGlobalObject implementation. Compiled only when CORK_ENABLE_JSC=ON.
 //
 // The JSC headers are pulled in here, not in the public header, so host-only
@@ -919,9 +920,11 @@ void CorkGlobalObject::installGc() {
       vm(), this, 0, "gc"_s,
       [](JSC::JSGlobalObject* g, JSC::CallFrame*) -> JSC::EncodedJSValue {
         JSC::VM& vm = g->vm();
+        JSC::sanitizeStackForVM(vm);
         vm.finalizeSynchronousJSExecution();
-        vm.heap.collect(JSC::Synchronousness::Sync,
-                        JSC::GCRequest(JSC::CollectionScope::Full));
+        vm.heap.collectNow(JSC::Synchronousness::Sync,
+                           JSC::GCRequest(JSC::CollectionScope::Full));
+        cork::napi_impl::DrainPendingFinalizers(g);
         return JSC::encodedJSUndefined();
       });
   putDirect(vm(), JSC::Identifier::fromString(vm(), "gc"_s), fn);
@@ -1161,7 +1164,11 @@ bool CorkGlobalObject::handleFatalException(JSC::JSValue exception) {
           this, JSC::Identifier::fromString(vm, "_abortOnUncaughtException"_s));
       if (guard.exception()) guard.tryClearException();
       const bool abort_on_uncaught = abort_v.toBoolean(this);
-      if (has_uncaught || has_monitor || has_capture || abort_on_uncaught) {
+      JSC::JSValue dom_v = proc->get(
+          this, JSC::Identifier::fromString(vm, "domain"_s));
+      if (guard.exception()) guard.tryClearException();
+      const bool has_domain = !dom_v.isUndefinedOrNull();
+      if (has_domain || has_uncaught || has_monitor || has_capture || abort_on_uncaught) {
         JSC::JSValue fatal_fn = proc->get(
             this, JSC::Identifier::fromString(vm, "_fatalException"_s));
         if (fatal_fn.isCallable()) {

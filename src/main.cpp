@@ -200,6 +200,16 @@ int main(int argc, char** argv) {
       net_flags.emplace_back("--jitless");
       continue;
     }
+    if (arg == "--force-node-api-uncaught-exceptions-policy" ||
+        arg == "--no-force-node-api-uncaught-exceptions-policy" ||
+        arg == "--no-concurrent-array-buffer-sweeping" ||
+        arg.rfind("--gc-interval=", 0) == 0 ||
+        arg.rfind("--gc_interval=", 0) == 0 ||
+        arg == "--gc-global" ||
+        arg == "--napi-modules") {
+      net_flags.emplace_back(arg);
+      continue;
+    }
     if (arg == "--require" || arg == "-r") {
       if (i + 1 >= raw_args.size()) {
         std::fprintf(stderr, "error: %s requires an argument\n", arg.c_str());

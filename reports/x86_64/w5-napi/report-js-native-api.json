@@ -1,0 +1,552 @@
+{
+  "suite": "js-native-api",
+  "wave": "wave5-napi",
+  "archMode": "x86_64",
+  "binary": "/working_dir/c_d32e0446a27d536f/cork/build-jsc/cork",
+  "upstreamVersion": "v24.22.3",
+  "timeoutMs": 120000,
+  "elapsedSeconds": 6.78,
+  "summary": {
+    "total": 56,
+    "executed": 56,
+    "pass": 55,
+    "fail": 1,
+    "skip": 0,
+    "timeout": 0,
+    "error": 0,
+    "passRate": 98.21
+  },
+  "regressions": [],
+  "xpasses": [],
+  "results": [
+    {
+      "test": "test/js-native-api/2_function_arguments/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/3_callbacks/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 79,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/4_object_factory/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 77,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/5_function_factory/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 74,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/6_object_wrap/nested_wrap.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 82,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/6_object_wrap/test-basic-finalizer.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 77,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/6_object_wrap/test-object-wrap-ref.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 81,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/6_object_wrap/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/7_factory_wrap/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 86,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/8_passing_wrapped/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 82,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_array/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 79,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_bigint/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 76,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_cannot_run_js/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_constructor/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 78,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_constructor/test2.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_constructor/test_null.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 77,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_conversions/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 79,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_dataview/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 78,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_date/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 76,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_error/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 77,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_exception/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 79,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_exception/testFinalizerException.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 133,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_finalizer/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 81,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_finalizer/test_fatal_finalize.js",
+      "status": "FAIL",
+      "reason": "exit(1)",
+      "duration_ms": 174,
+      "flags": [],
+      "stdout": "",
+      "stderr": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert(common.nodeProcessAborted(child.status, child.signal))\n\n@/working_dir/c_d32e0446a27d536f/cork/tests/vendor/node/test/js-native-api/test_finalizer/test_fatal_finalize.js:30:7\n__corkRunMain@[native code]\nrunMain@node:module:438:34\n@node:module:452:29\n{\n  code: 'ERR_ASSERTION'\n}\n"
+    },
+    {
+      "test": "test/js-native-api/test_function/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 83,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_general/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 85,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_general/testEnvCleanup.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 133,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_general/testFinalizer.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 86,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_general/testGlobals.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 76,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_general/testInstanceOf.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 74,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_general/testNapiRun.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_general/testNapiStatus.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 76,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_general/testV8Instanceof.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 76,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_general/testV8Instanceof2.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 83,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_handle_scope/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_instance_data/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 276,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_new_target/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_number/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_number/test_null.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 78,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_object/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 78,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_object/test_exceptions.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 80,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_object/test_null.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 80,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_promise/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 79,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_properties/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_reference/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 2069,
+      "flags": [
+        "--expose-gc"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_reference/test_finalizer.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 83,
+      "flags": [
+        "--expose-gc",
+        "--force-node-api-uncaught-exceptions-policy"
+      ],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_reference_double_free/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_reference_double_free/test_wrap.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 77,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_sharedarraybuffer/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 76,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_string/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 78,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_string/test_null.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 77,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_symbol/test1.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 75,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_symbol/test2.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 77,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_symbol/test3.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 74,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_typedarray/test.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 76,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "test": "test/js-native-api/test_typedarray/test_sharedarraybuffer.js",
+      "status": "PASS",
+      "reason": "",
+      "duration_ms": 79,
+      "flags": [],
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

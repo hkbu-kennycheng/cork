@@ -205,6 +205,7 @@ EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
   // process. The main thread falls through to libc exit below.
   if (!cork::bindings::IsMainThread()) return JSValue::encode(jsUndefined());
 
+  cork::napi_impl::CleanupDefaultEnv();
   std::exit(code);
   return JSValue::encode(jsUndefined());  // unreachable
 }

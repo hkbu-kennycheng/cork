@@ -97,7 +97,7 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_create_range_error(napi_env env,
 NAPI_EXTERN napi_status NAPI_CDECL napi_create_string_latin1(
     napi_env env, const char* str, size_t length, napi_value* result);
 NAPI_EXTERN napi_status NAPI_CDECL napi_create_string_utf16(
-    napi_env env, const uint16_t* str, size_t length, napi_value* result);
+    napi_env env, const char16_t* str, size_t length, napi_value* result);
 NAPI_EXTERN napi_status NAPI_CDECL napi_create_string_utf8(
     napi_env env, const char* str, size_t length, napi_value* result);
 NAPI_EXTERN napi_status NAPI_CDECL napi_create_symbol(napi_env env,
@@ -240,7 +240,7 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_get_value_string_utf8(
 NAPI_EXTERN napi_status NAPI_CDECL napi_get_value_string_utf16(
     napi_env env,
     napi_value value,
-    uint16_t* buf,
+    char16_t* buf,
     size_t bufsize,
     size_t* result);
 NAPI_EXTERN napi_status NAPI_CDECL napi_get_array_length(napi_env env,
@@ -573,8 +573,7 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_adjust_external_memory(
 NAPI_EXTERN napi_status NAPI_CDECL napi_type_tag_object(
     napi_env env,
     napi_value value,
-    const napi_type_tag* type_tag,
-    bool* result);
+    const napi_type_tag* type_tag);
 NAPI_EXTERN napi_status NAPI_CDECL napi_check_object_type_tag(
     napi_env env,
     napi_value value,
@@ -588,6 +587,101 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_get_version(napi_env env,
                                                     uint32_t* result);
 NAPI_EXTERN napi_status NAPI_CDECL napi_get_last_error_info(
     napi_env env, const napi_extended_error_info** result);
+
+// Instance data & v9/v10 extensions --------------------------------------------
+
+NAPI_EXTERN napi_status NAPI_CDECL napi_set_instance_data(
+    napi_env env,
+    void* data,
+    napi_finalize finalize_cb,
+    void* finalize_hint);
+NAPI_EXTERN napi_status NAPI_CDECL napi_get_instance_data(
+    napi_env env,
+    void** data);
+
+NAPI_EXTERN napi_status NAPI_CDECL node_api_create_syntax_error(
+    napi_env env,
+    napi_value code,
+    napi_value msg,
+    napi_value* result);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_throw_syntax_error(
+    napi_env env,
+    const char* code,
+    const char* msg);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_symbol_for(
+    napi_env env,
+    const char* utf8description,
+    size_t length,
+    napi_value* result);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_create_property_key_latin1(
+    napi_env env,
+    const char* str,
+    size_t length,
+    napi_value* result);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_create_property_key_utf8(
+    napi_env env,
+    const char* str,
+    size_t length,
+    napi_value* result);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_create_property_key_utf16(
+    napi_env env,
+    const char16_t* str,
+    size_t length,
+    napi_value* result);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_create_external_string_latin1(
+    napi_env env,
+    char* str,
+    size_t length,
+    node_api_basic_finalize finalize_callback,
+    void* finalize_hint,
+    napi_value* result,
+    bool* copied);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_create_external_string_utf16(
+    napi_env env,
+    char16_t* str,
+    size_t length,
+    node_api_basic_finalize finalize_callback,
+    void* finalize_hint,
+    napi_value* result,
+    bool* copied);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_set_prototype(
+    napi_env env,
+    napi_value object,
+    napi_value value);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_post_finalizer(
+    node_api_basic_env env,
+    napi_finalize finalize_cb,
+    void* finalize_data,
+    void* finalize_hint);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_is_sharedarraybuffer(
+    napi_env env,
+    napi_value value,
+    bool* result);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_create_sharedarraybuffer(
+    napi_env env,
+    size_t byte_length,
+    void** data,
+    napi_value* result);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_create_external_sharedarraybuffer(
+    napi_env env,
+    void* external_data,
+    size_t byte_length,
+    node_api_basic_finalize finalize_cb,
+    void* finalize_hint,
+    napi_value* result);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_create_buffer_from_arraybuffer(
+    napi_env env,
+    napi_value arraybuffer,
+    size_t byte_offset,
+    size_t byte_length,
+    napi_value* result);
+NAPI_EXTERN napi_status NAPI_CDECL node_api_create_object_with_properties(
+    napi_env env,
+    napi_value prototype_or_null,
+    const napi_value* property_names,
+    const napi_value* property_values,
+    size_t property_count,
+    napi_value* result);
 
 NAPI_EXTERN_C_END
 

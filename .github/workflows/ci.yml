@@ -188,7 +188,10 @@ jobs:
             scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
           fi
           JOBS="$(nproc 2>/dev/null || echo 4)"
-          mkdir -p reports/x86_64/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,os}
+          mkdir -p reports/x86_64/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,os}
+          python3 scripts/build-upstream-napi-addons.py --arch-mode x86_64 \
+            --out-root "$PWD/build/napi-addons" --jobs "${JOBS}"
+          export CORK_NAPI_ADDON_ROOT="$PWD/build/napi-addons"
           run_compat() {
             python3 tests/node-compat/run.py --arch-mode x86_64 --binary "$PWD/build/cork" \
               --no-strict --jobs "${JOBS}" "$@"
@@ -201,6 +204,8 @@ jobs:
           run_compat --suite sequential --wave wave3-modules-fs --report-dir reports/x86_64/w3s
           run_compat --suite parallel --wave wave4-net-crypto-wpt --report-dir reports/x86_64/w4p
           run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir reports/x86_64/w4w
+          run_compat --suite js-native-api --wave wave5-napi --report-dir reports/x86_64/w5-napi
+          run_compat --suite node-api --wave wave5-napi --report-dir reports/x86_64/w5-napi
           run_compat --suite parallel --filter test-os --report-dir reports/x86_64/os
 
       - name: Upload reports
@@ -364,18 +369,24 @@ jobs:
           SHARED="${{ steps.x32env.outputs.shared }}"
           HAS_CACHED_TESTS="${{ steps.x32env.outputs.has_cached_node_tests }}"
           JOBS="$(nproc 2>/dev/null || echo 4)"
-          mkdir -p reports/x32/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,os} tests/vendor
+          mkdir -p reports/x32/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,os} build-x32/napi-addons tests/vendor
           PODMAN_RUN=(
             --rm
             -v "$PWD:/cork:ro"
-            -v "$PWD/build-x32:/build-x32:ro"
+            -v "$PWD/build-x32:/build-x32"
             -v "$PWD/reports/x32:/reports"
           )
           if [ "${HAS_CACHED_TESTS}" = "true" ]; then
             PODMAN_RUN+=(-v "${SHARED}/tests/vendor:/cork/tests/vendor:ro")
           fi
+          if [ -n "${SHARED}" ] && [ -r "${SHARED}/build/deps/libuv-x32/libuv.a" ]; then
+            PODMAN_RUN+=(-v "${SHARED}/build/deps/libuv-x32:/cork/build/deps/libuv-x32:ro")
+          fi
           podman run "${PODMAN_RUN[@]}" -w /cork "${IMAGE}" bash -lc "
             set -euo pipefail
+            python3 scripts/build-upstream-napi-addons.py --arch-mode x32 \
+              --out-root /build-x32/napi-addons --jobs ${JOBS}
+            export CORK_NAPI_ADDON_ROOT=/build-x32/napi-addons
             run_compat() {
               python3 tests/node-compat/run.py --arch-mode x32 --binary /build-x32/cork \
                 --no-strict --jobs ${JOBS} \"\$@\"
@@ -388,6 +399,8 @@ jobs:
             run_compat --suite sequential --wave wave3-modules-fs --report-dir /reports/w3s
             run_compat --suite parallel --wave wave4-net-crypto-wpt --report-dir /reports/w4p
             run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir /reports/w4w
+            run_compat --suite js-native-api --wave wave5-napi --report-dir /reports/w5-napi
+            run_compat --suite node-api --wave wave5-napi --report-dir /reports/w5-napi
             run_compat --suite parallel --filter test-os --report-dir /reports/os
           "
 
@@ -538,7 +551,7 @@ jobs:
             const v = process.config.variables;
             console.log("JIT runtime mode:", v.cork_jsc_mode, "jit:", v.cork_jsc_jit);
             assert.strictEqual(v.cork_jsc_jit, 1);
-            assert.strictEqual(v.cork_jsc_mode, "jit-ftl");
+            assert.ok(v.cork_jsc_mode === "jit-dfg" || v.cork_jsc_mode === "jit-ftl");
           '
           ./build-jit/cork --jitless -e '
             const assert = require("assert");
@@ -548,7 +561,7 @@ jobs:
             assert.strictEqual(v.cork_jsc_mode, "jitless");
           '
 
-      - name: Node-compat suites (x86_64 JIT, Waves 1-4 + os)
+      - name: Node-compat suites (x86_64 JIT, Waves 1-5 + os)
         shell: bash
         run: |
           set -euo pipefail
@@ -561,7 +574,10 @@ jobs:
             scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
           fi
           JOBS="$(nproc 2>/dev/null || echo 4)"
-          mkdir -p reports/x86_64-jit/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,os}
+          mkdir -p reports/x86_64-jit/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,os}
+          python3 scripts/build-upstream-napi-addons.py --arch-mode x86_64 \
+            --out-root "$PWD/build-jit/napi-addons" --jobs "${JOBS}"
+          export CORK_NAPI_ADDON_ROOT="$PWD/build-jit/napi-addons"
           run_compat() {
             python3 tests/node-compat/run.py --arch-mode x86_64 --binary "$PWD/build-jit/cork" \
               --no-strict --jobs "${JOBS}" "$@"
@@ -574,6 +590,8 @@ jobs:
           run_compat --suite sequential --wave wave3-modules-fs --report-dir reports/x86_64-jit/w3s
           run_compat --suite parallel --wave wave4-net-crypto-wpt --report-dir reports/x86_64-jit/w4p
           run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir reports/x86_64-jit/w4w
+          run_compat --suite js-native-api --wave wave5-napi --report-dir reports/x86_64-jit/w5-napi
+          run_compat --suite node-api --wave wave5-napi --report-dir reports/x86_64-jit/w5-napi
           run_compat --suite parallel --filter test-os --report-dir reports/x86_64-jit/os
 
       - name: Upload reports

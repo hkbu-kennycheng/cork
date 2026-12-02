@@ -130,11 +130,13 @@ EXTRA_LDFLAGS=""
 
 case "${MODE}" in
   jit)
+    # LLInt + Baseline JIT + DFG Optimizing JIT (FTL/B3 stays OFF when
+    # ENABLE_WEBASSEMBLY=OFF because WebKit 2.54.3 B3 references Wasm-GC types).
     CMAKE_MODE_ARGS+=(
       -DENABLE_C_LOOP=OFF
       -DENABLE_JIT=ON
       -DENABLE_DFG_JIT=ON
-      -DENABLE_FTL_JIT=ON
+      -DENABLE_FTL_JIT=OFF
     )
     ;;
   baseline)

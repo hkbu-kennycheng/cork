@@ -40,6 +40,7 @@
 #include <string>
 
 #include "bindings/binding_common.hpp"
+#include "napi/napi_jsc.hpp"
 #include "engine/cork_global_object.hpp"
 #include "loader/builtin_registry.hpp"
 #include "loader/cjs_loader.hpp"
@@ -381,6 +382,7 @@ void CorkVM::emitExit() {
   JSC::JSValue process =
       impl_->global->get(impl_->global, JSC::Identifier::fromString(vm, "process"_s));
   if (!process.isObject()) return;
+  cork::napi_impl::RunPreExitFinalizers(impl_->global);
   JSC::JSObject* proc = dynamicDowncast<JSC::JSObject>(process);
   proc->putDirect(vm, JSC::Identifier::fromString(vm, "_exiting"_s),
                   JSC::jsBoolean(true));
@@ -415,6 +417,7 @@ void CorkVM::emitExit() {
   if (expl.toBoolean(impl_->global) && new_code.isNumber()) {
     bindings::SetRequestedExitCode(static_cast<int>(new_code.toNumber(impl_->global)));
   }
+  cork::napi_impl::CleanupDefaultEnv();
 }
 
 }  // namespace cork

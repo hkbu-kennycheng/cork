@@ -18,4 +18,8 @@ typedef struct napi_module {
   void* reserved[4];
 } napi_module;
 
+typedef struct napi_async_cleanup_hook_handle__* napi_async_cleanup_hook_handle;
+typedef void (*napi_async_cleanup_hook)(napi_async_cleanup_hook_handle handle,
+                                        void* data);
+
 #endif  // SRC_NAPI_NODE_API_TYPES_H_
