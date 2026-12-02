@@ -781,6 +781,7 @@ void CorkGlobalObject::installGc() {
       vm(), this, 0, "gc"_s,
       [](JSC::JSGlobalObject* g, JSC::CallFrame*) -> JSC::EncodedJSValue {
         JSC::VM& vm = g->vm();
+        vm.finalizeSynchronousJSExecution();
         vm.heap.collect(JSC::Synchronousness::Sync,
                         JSC::GCRequest(JSC::CollectionScope::Full));
         return JSC::encodedJSUndefined();

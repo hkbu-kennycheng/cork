@@ -262,6 +262,7 @@ void CorkVM::DrainMicrotasks() {
       },
       this);
   if (impl_->global) impl_->global->flushPromiseRejections();
+  this->vm().finalizeSynchronousJSExecution();
 }
 
 int CorkVM::RequestedExitCode() {
