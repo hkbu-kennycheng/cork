@@ -415,6 +415,8 @@ if(CORK_ENABLE_JSC)
     COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_wasm.js)
   add_test(NAME jit_mode_js
     COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_jit_mode.js)
+  add_test(NAME stress_large_sparse_file_js
+    COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress/test_stress_large_sparse_file.js)
 endif()
 
 # ---------------------------------------------------------------------------

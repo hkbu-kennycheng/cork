@@ -152,8 +152,8 @@ const JSC::ClassInfo VmRealmGlobal::s_info = {
     "VmRealmGlobal"_s, &JSC::JSGlobalObject::s_info, nullptr, nullptr,
     CREATE_METHOD_TABLE(VmRealmGlobal)};
 
-std::unordered_map<int32_t, JSC::Strong<JSC::JSGlobalObject>> g_contexts;
-int32_t g_next_context_id = 1;
+thread_local std::unordered_map<int32_t, JSC::Strong<JSC::JSGlobalObject>> g_contexts;
+thread_local int32_t g_next_context_id = 1;
 
 JSC::JSGlobalObject* ContextById(JSC::VM& vm, int32_t id) {
   (void)vm;

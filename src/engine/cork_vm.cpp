@@ -84,6 +84,12 @@ bool CorkVM::Initialise() {
       if (no_jit && no_jit[0] != '\0' && std::strcmp(no_jit, "0") != 0) {
         JSC::Options::useJIT() = false;
       }
+#if defined(CORK_JSC_CLOOP) && CORK_JSC_CLOOP
+      // Under WebKit JSCOnly CLoop, concurrent GC marker threads can race with
+      // cross-realm cell initialization ("structureID is zero"). Keep marking
+      // deterministic on CLoop builds.
+      JSC::Options::useConcurrentGC() = false;
+#endif
     });
     JSC::initialize();
   });
