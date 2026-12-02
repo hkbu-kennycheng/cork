@@ -107,7 +107,7 @@
       ]
     },
     "jsc-engine-limits": {
-      "reason": "Requires ES explicit resource management (using / await using), deterministic V8 onGC collection, or WebAssembly not supported in the pinned WebKit JSCOnly CLoop build.",
+      "reason": "Requires ES explicit resource management (using / await using), deterministic V8 onGC collection, WebAssembly not supported in the pinned WebKit JSCOnly CLoop build, or custom import-attribute error codes rejected inside JSC's ScriptFetchParameters/JSModuleLoader before host loader hooks.",
       "patterns": [
         "test/parallel/test-fs-promises-file-handle-dispose.js",
         "test/parallel/test-fs-promises-file-handle-writer.js",
@@ -121,7 +121,8 @@
         "test/parallel/test-http-server-keepalive-req-gc.js",
         "test/parallel/test-http-parser-bad-ref.js",
         "test/parallel/test-net-connect-memleak.js",
-        "test/es-module/test-wasm-*"
+        "test/es-module/test-wasm-*",
+        "test/es-module/test-esm-import-attributes-errors.js"
       ]
     }
   },
