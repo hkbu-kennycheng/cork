@@ -11,6 +11,7 @@ mod cli;
 mod esm_loader;
 mod event_loop;
 mod resolver;
+mod timers;
 mod wasm_runtime;
 mod wasm_validator;
 mod worker;
@@ -2126,4 +2127,176 @@ pub extern "C" fn cork_rust_worker_event_batch_free(batch: *mut CorkRustWorkerEv
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Timers Binding State Machine FFI
+// ---------------------------------------------------------------------------
+
+#[repr(C)]
+pub struct CorkRustTimerRearm {
+    pub handle_ptr: *mut core::ffi::c_void,
+    pub remaining_ms: u64,
+}
+
+#[repr(C)]
+pub struct CorkRustTimerDrainPlan {
+    pub entered: u8,
+    pub ready_ids: *mut i64,
+    pub num_ready: usize,
+    pub rearms: *mut CorkRustTimerRearm,
+    pub num_rearms: usize,
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_alloc_id() -> i64 {
+    timers::alloc_id()
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_register(
+    id: i64,
+    handle_ptr: *mut core::ffi::c_void,
+    repeat: u8,
+) {
+    timers::register_timer(id, handle_ptr, repeat != 0);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_set_deadline(id: i64, deadline_ms: u64) {
+    timers::set_deadline(id, deadline_ms);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_mark_due(id: i64) -> u8 {
+    u8::from(timers::mark_due(id))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_stop(
+    id: i64,
+    out_was_active: *mut u8,
+) -> *mut core::ffi::c_void {
+    let (h, was_active) = timers::stop_timer(id);
+    if !out_was_active.is_null() {
+        unsafe { *out_was_active = u8::from(was_active); }
+    }
+    h
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_lookup(id: i64) -> *mut core::ffi::c_void {
+    timers::lookup_handle(id)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_refresh(
+    id: i64,
+    now_ms: u64,
+    delay_ms: u64,
+    out_timeout_ms: *mut u64,
+    out_repeat_ms: *mut u64,
+) -> *mut core::ffi::c_void {
+    let (h, t, r) = timers::refresh_timer(id, now_ms, delay_ms);
+    if !out_timeout_ms.is_null() {
+        unsafe { *out_timeout_ms = t; }
+    }
+    if !out_repeat_ms.is_null() {
+        unsafe { *out_repeat_ms = r; }
+    }
+    h
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_active_count() -> usize {
+    timers::active_count()
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_register_immediate(id: i64, loop_id: u64) {
+    timers::register_immediate(id, loop_id);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_take_immediate(id: i64, out_loop_id: *mut u64) -> u8 {
+    match timers::take_immediate(id) {
+        Some(lid) => {
+            if !out_loop_id.is_null() {
+                unsafe { *out_loop_id = lid; }
+            }
+            1
+        }
+        None => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_begin_drain(
+    iter_start_ms: u64,
+    now_ms: u64,
+    out_plan: *mut CorkRustTimerDrainPlan,
+) {
+    if out_plan.is_null() {
+        return;
+    }
+    let plan = timers::begin_drain(iter_start_ms, now_ms);
+    let num_ready = plan.ready_ids.len();
+    let ready_ptr = if num_ready == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(plan.ready_ids.into_boxed_slice()) as *mut i64
+    };
+    let rearms_vec: Vec<CorkRustTimerRearm> = plan
+        .rearm_handles
+        .into_iter()
+        .map(|(handle_ptr, remaining_ms)| CorkRustTimerRearm {
+            handle_ptr,
+            remaining_ms,
+        })
+        .collect();
+    let num_rearms = rearms_vec.len();
+    let rearms_ptr = if num_rearms == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(rearms_vec.into_boxed_slice()) as *mut CorkRustTimerRearm
+    };
+    unsafe {
+        (*out_plan).entered = u8::from(plan.entered);
+        (*out_plan).ready_ids = ready_ptr;
+        (*out_plan).num_ready = num_ready;
+        (*out_plan).rearms = rearms_ptr;
+        (*out_plan).num_rearms = num_rearms;
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_drain_plan_free(plan: *mut CorkRustTimerDrainPlan) {
+    if plan.is_null() {
+        return;
+    }
+    unsafe {
+        if !(*plan).ready_ids.is_null() && (*plan).num_ready > 0 {
+            let sp = core::ptr::slice_from_raw_parts_mut((*plan).ready_ids, (*plan).num_ready);
+            let _ = Box::from_raw(sp);
+        }
+        if !(*plan).rearms.is_null() && (*plan).num_rearms > 0 {
+            let sp = core::ptr::slice_from_raw_parts_mut((*plan).rearms, (*plan).num_rearms);
+            let _ = Box::from_raw(sp);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_prepare_fire(id: i64) -> *mut core::ffi::c_void {
+    timers::prepare_fire(id)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_finish_fire(id: i64) -> *mut core::ffi::c_void {
+    timers::finish_fire(id)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_end_drain(advance_turn: u8) {
+    timers::end_drain(advance_turn != 0);
 }

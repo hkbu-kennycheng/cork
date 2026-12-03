@@ -533,6 +533,41 @@ void cork_rust_worker_events_drain(CorkRustWorkerEvents* ev,
                                    CorkRustWorkerEventBatch* out_batch);
 void cork_rust_worker_event_batch_free(CorkRustWorkerEventBatch* batch);
 
+// ---------------------------------------------------------------------------
+// Timers Binding State Machine FFI
+// ---------------------------------------------------------------------------
+
+typedef struct CorkRustTimerRearm {
+  void* handle_ptr;
+  uint64_t remaining_ms;
+} CorkRustTimerRearm;
+
+typedef struct CorkRustTimerDrainPlan {
+  uint8_t entered;
+  int64_t* ready_ids;
+  size_t num_ready;
+  CorkRustTimerRearm* rearms;
+  size_t num_rearms;
+} CorkRustTimerDrainPlan;
+
+int64_t cork_rust_timers_alloc_id(void);
+void cork_rust_timers_register(int64_t id, void* handle_ptr, uint8_t repeat);
+void cork_rust_timers_set_deadline(int64_t id, uint64_t deadline_ms);
+uint8_t cork_rust_timers_mark_due(int64_t id);
+void* cork_rust_timers_stop(int64_t id, uint8_t* out_was_active);
+void* cork_rust_timers_lookup(int64_t id);
+void* cork_rust_timers_refresh(int64_t id, uint64_t now_ms, uint64_t delay_ms,
+                               uint64_t* out_timeout_ms, uint64_t* out_repeat_ms);
+size_t cork_rust_timers_active_count(void);
+void cork_rust_timers_register_immediate(int64_t id, uint64_t loop_id);
+uint8_t cork_rust_timers_take_immediate(int64_t id, uint64_t* out_loop_id);
+void cork_rust_timers_begin_drain(uint64_t iter_start_ms, uint64_t now_ms,
+                                  CorkRustTimerDrainPlan* out_plan);
+void cork_rust_timers_drain_plan_free(CorkRustTimerDrainPlan* plan);
+void* cork_rust_timers_prepare_fire(int64_t id);
+void* cork_rust_timers_finish_fire(int64_t id);
+void cork_rust_timers_end_drain(uint8_t advance_turn);
+
 #ifdef __cplusplus
 }
 #endif
