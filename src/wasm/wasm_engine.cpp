@@ -1,5 +1,8 @@
 // Cork — Portable C++20 WebAssembly 1.0 (+ Post-MVP) decoder, validator & interpreter.
 #include "wasm/wasm_engine.hpp"
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
 
 #include <algorithm>
 #include <bit>
@@ -526,6 +529,15 @@ uint64_t Popcnt64(uint64_t v) { return static_cast<uint64_t>(std::popcount(v)); 
 // ---------------------------------------------------------------------------
 CompileResult CompileModule(const uint8_t* bytes, size_t len, const std::string& source_url) {
   CompileResult res;
+#if defined(CORK_ENABLE_RUST)
+  {
+    char err_buf[256] = {0};
+    if (cork_rust_wasm_validate(bytes, len, err_buf, sizeof(err_buf)) == 0) {
+      res.error = err_buf[0] ? std::string(err_buf) : std::string("invalid wasm binary");
+      return res;
+    }
+  }
+#endif
   if (!bytes || len < 8) {
     res.error = "expected magic word 00 61 73 6d, found truncated buffer";
     return res;
