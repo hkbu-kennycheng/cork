@@ -25,6 +25,10 @@
 #include <string>
 #include <vector>
 
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
+
 namespace cork {
 namespace bindings {
 namespace {
@@ -51,6 +55,37 @@ size_t EncodedLength(const std::string& s, const std::string& encoding);
 // Codec helpers (pure C++; the encoding name is canonical: utf8, ascii,
 // latin1, ucs2/utf16le, base64, base64url, hex).
 // ---------------------------------------------------------------------------
+
+#if defined(CORK_ENABLE_RUST)
+
+size_t EncodedLength(const std::string& utf8, const std::string& encoding) {
+  return cork_rust_buf_encoded_length(
+      reinterpret_cast<const uint8_t*>(utf8.data()), utf8.size(),
+      encoding.data(), encoding.size());
+}
+
+size_t EncodedWrite(const std::string& s, uint8_t* dst, size_t dst_len,
+                    const std::string& encoding) {
+  return cork_rust_buf_encoded_write(
+      reinterpret_cast<const uint8_t*>(s.data()), s.size(),
+      dst, dst_len, encoding.data(), encoding.size());
+}
+
+std::string EncodedToString(const uint8_t* data, size_t len,
+                            const std::string& encoding) {
+  uint8_t* ptr = nullptr;
+  size_t out_len = 0;
+  cork_rust_buf_to_string(data, len, encoding.data(), encoding.size(),
+                          &ptr, &out_len);
+  std::string res;
+  if (ptr && out_len > 0) {
+    res.assign(reinterpret_cast<const char*>(ptr), out_len);
+    cork_rust_bytes_free(ptr, out_len);
+  }
+  return res;
+}
+
+#else
 
 std::string HexEncode(const uint8_t* data, size_t len) {
   static const char* kDigits = "0123456789abcdef";
@@ -433,6 +468,8 @@ std::string EncodedToString(const uint8_t* data, size_t len,
   return Base64Encode(data, len, encoding == "base64url");
 }
 
+#endif  // CORK_ENABLE_RUST
+
 // Encodes a JS string into a freshly allocated Uint8Array (the
 // createFromString fast paths in lib/buffer.js).
 JSValue NewEncodedArray(JSGlobalObject* global, const std::string& s,
@@ -573,9 +610,13 @@ EncodedJSValue js_fillString(JSGlobalObject* global, JSC::CallFrame* frame) {
     encoded.assign(tmp.begin(), tmp.begin() + static_cast<ptrdiff_t>(n));
   }
   if (encoded.empty()) return JSValue::encode(frame->argument(0));
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_buf_fill_pattern(data, len, encoded.data(), encoded.size(), offset, end);
+#else
   for (size_t i = offset; i < end; ++i) {
     data[i] = encoded[(i - offset) % encoded.size()];
   }
+#endif
   return JSValue::encode(frame->argument(0));
 }
 
@@ -596,9 +637,13 @@ EncodedJSValue js_fillBuffer(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (offset > len) offset = len;
   if (end > len) end = len;
   if (src_len == 0) return JSValue::encode(frame->argument(0));
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_buf_fill_pattern(data, len, src, src_len, offset, end);
+#else
   for (size_t i = offset; i < end; ++i) {
     data[i] = src[(i - offset) % src_len];
   }
+#endif
   return JSValue::encode(frame->argument(0));
 }
 
@@ -618,6 +663,9 @@ EncodedJSValue js_copy(JSGlobalObject* global, JSC::CallFrame* frame) {
   size_t t0 = static_cast<size_t>(frame->argument(2).toNumber(global));
   size_t s0 = static_cast<size_t>(frame->argument(3).toNumber(global));
   size_t s1 = static_cast<size_t>(frame->argument(4).toNumber(global));
+#if defined(CORK_ENABLE_RUST)
+  size_t n = cork_rust_buf_copy(src, src_len, dst, dst_len, t0, s0, s1);
+#else
   if (t0 > dst_len || s0 > src_len || s1 > src_len) {
     return JSValue::encode(NewNumber(global->vm(), 0));
   }
@@ -625,6 +673,7 @@ EncodedJSValue js_copy(JSGlobalObject* global, JSC::CallFrame* frame) {
   size_t n = s1 - s0;
   if (t0 + n > dst_len) n = dst_len - t0;
   memmove(dst + t0, src + s0, n);  // overlapping-safe (Node semantics)
+#endif
   return JSValue::encode(NewNumber(global->vm(), static_cast<double>(n)));
 }
 
@@ -640,12 +689,16 @@ EncodedJSValue js_compare(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (!GetBackingStore( frame->argument(1), &b, &blen)) {
     return JSValue::encode(NewNumber(global->vm(), 0));
   }
+#if defined(CORK_ENABLE_RUST)
+  int32_t r = cork_rust_buf_compare(a, alen, b, blen);
+#else
   size_t n = std::min(alen, blen);
   int r = n > 0 ? memcmp(a, b, n) : 0;
   if (r == 0) {
     if (alen < blen) r = -1;
     else if (alen > blen) r = 1;
   }
+#endif
   return JSValue::encode(NewNumber(global->vm(), static_cast<double>(r)));
 }
 
@@ -663,6 +716,9 @@ EncodedJSValue js_compareRanges(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (!GetBackingStore( frame->argument(3), &b, &blen)) {
     return JSValue::encode(NewNumber(global->vm(), 0));
   }
+#if defined(CORK_ENABLE_RUST)
+  int32_t r = cork_rust_buf_compare_ranges(a, alen, s0, s1, b, blen);
+#else
   if (s0 > alen || s1 > alen || s1 < s0) {
     return JSValue::encode(NewNumber(global->vm(), 0));
   }
@@ -673,6 +729,7 @@ EncodedJSValue js_compareRanges(JSGlobalObject* global, JSC::CallFrame* frame) {
     if (m < blen) r = -1;
     else if (m > blen) r = 1;
   }
+#endif
   return JSValue::encode(NewNumber(global->vm(), static_cast<double>(r)));
 }
 
@@ -685,10 +742,15 @@ EncodedJSValue js_indexOfNumber(JSGlobalObject* global, JSC::CallFrame* frame) {
   }
   uint8_t value = static_cast<uint8_t>(frame->argument(1).toNumber(global));
   size_t from = static_cast<size_t>(frame->argument(2).toNumber(global));
+#if defined(CORK_ENABLE_RUST)
+  return JSValue::encode(NewNumber(
+      global->vm(), static_cast<double>(cork_rust_buf_index_of_byte(data, len, value, from))));
+#else
   for (size_t i = from; i < len; ++i) {
     if (data[i] == value) return JSValue::encode(NewNumber(global->vm(), static_cast<double>(i)));
   }
   return JSValue::encode(NewNumber(global->vm(), -1));
+#endif
 }
 
 EncodedJSValue js_indexOfBuffer(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -704,6 +766,10 @@ EncodedJSValue js_indexOfBuffer(JSGlobalObject* global, JSC::CallFrame* frame) {
     return JSValue::encode(NewNumber(global->vm(), -1));
   }
   size_t from = static_cast<size_t>(frame->argument(2).toNumber(global));
+#if defined(CORK_ENABLE_RUST)
+  return JSValue::encode(NewNumber(
+      global->vm(), static_cast<double>(cork_rust_buf_index_of_slice(data, len, needle, nlen, from))));
+#else
   if (nlen == 0) return JSValue::encode(NewNumber(global->vm(), from > len ? -1 : static_cast<double>(from)));
   if (nlen > len || from > len - nlen) return JSValue::encode(NewNumber(global->vm(), -1));
   for (size_t i = from; i + nlen <= len; ++i) {
@@ -712,6 +778,7 @@ EncodedJSValue js_indexOfBuffer(JSGlobalObject* global, JSC::CallFrame* frame) {
     }
   }
   return JSValue::encode(NewNumber(global->vm(), -1));
+#endif
 }
 
 EncodedJSValue js_lastIndexOfNumber(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -723,11 +790,16 @@ EncodedJSValue js_lastIndexOfNumber(JSGlobalObject* global, JSC::CallFrame* fram
   }
   uint8_t value = static_cast<uint8_t>(frame->argument(1).toNumber(global));
   double off = frame->argument(2).toNumber(global);
+#if defined(CORK_ENABLE_RUST)
+  return JSValue::encode(NewNumber(
+      global->vm(), static_cast<double>(cork_rust_buf_last_index_of_byte(data, len, value, off))));
+#else
   if (std::isnan(off) || off < 0 || off >= len) off = len - 1;
   for (size_t i = static_cast<size_t>(off) + 1; i-- > 0;) {
     if (data[i] == value) return JSValue::encode(NewNumber(global->vm(), static_cast<double>(i)));
   }
   return JSValue::encode(NewNumber(global->vm(), -1));
+#endif
 }
 
 EncodedJSValue js_lastIndexOfBuffer(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -743,6 +815,10 @@ EncodedJSValue js_lastIndexOfBuffer(JSGlobalObject* global, JSC::CallFrame* fram
     return JSValue::encode(NewNumber(global->vm(), -1));
   }
   double off = frame->argument(2).toNumber(global);
+#if defined(CORK_ENABLE_RUST)
+  return JSValue::encode(NewNumber(
+      global->vm(), static_cast<double>(cork_rust_buf_last_index_of_slice(data, len, needle, nlen, off))));
+#else
   if (std::isnan(off) || off < 0 || off >= len) off = len - 1;
   if (nlen > len) return JSValue::encode(NewNumber(global->vm(), -1));
   if (nlen == 0) {
@@ -757,6 +833,7 @@ EncodedJSValue js_lastIndexOfBuffer(JSGlobalObject* global, JSC::CallFrame* fram
     }
   }
   return JSValue::encode(NewNumber(global->vm(), -1));
+#endif
 }
 
 // swap16/32/64 — in-place byte swaps.
@@ -766,7 +843,11 @@ EncodedJSValue js_swap16(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (!GetBackingStore(frame->argument(0), &data, &len)) {
     return JSValue::encode(jsUndefined());
   }
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_buf_swap16(data, len);
+#else
   for (size_t i = 0; i + 1 < len; i += 2) std::swap(data[i], data[i + 1]);
+#endif
   return JSValue::encode(frame->argument(0));
 }
 EncodedJSValue js_swap32(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -775,10 +856,14 @@ EncodedJSValue js_swap32(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (!GetBackingStore(frame->argument(0), &data, &len)) {
     return JSValue::encode(jsUndefined());
   }
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_buf_swap32(data, len);
+#else
   for (size_t i = 0; i + 3 < len; i += 4) {
     std::swap(data[i], data[i + 3]);
     std::swap(data[i + 1], data[i + 2]);
   }
+#endif
   return JSValue::encode(frame->argument(0));
 }
 EncodedJSValue js_swap64(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -787,13 +872,68 @@ EncodedJSValue js_swap64(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (!GetBackingStore(frame->argument(0), &data, &len)) {
     return JSValue::encode(jsUndefined());
   }
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_buf_swap64(data, len);
+#else
   for (size_t i = 0; i + 7 < len; i += 8) {
     for (int j = 0; j < 4; ++j) std::swap(data[i + j], data[i + 7 - j]);
   }
+#endif
   return JSValue::encode(frame->argument(0));
 }
 
 // --- typed readers ---------------------------------------------------------
+
+#if defined(CORK_ENABLE_RUST)
+
+uint32_t ReadUInt(JSGlobalObject* /*global*/, JSC::CallFrame* frame, size_t offset, size_t width, bool be) {
+  uint8_t* data = nullptr;
+  size_t len = 0;
+  if (!GetBackingStore(frame->argument(0), &data, &len)) return 0;
+  return cork_rust_buf_read_uint(data, len, offset, width, be ? 1 : 0);
+}
+
+int64_t ReadBigInt(JSGlobalObject* /*global*/, JSC::CallFrame* frame, size_t offset, size_t width,
+                   bool be, bool is_signed) {
+  uint8_t* data = nullptr;
+  size_t len = 0;
+  if (!GetBackingStore(frame->argument(0), &data, &len)) return 0;
+  return cork_rust_buf_read_bigint(data, len, offset, width, be ? 1 : 0, is_signed ? 1 : 0);
+}
+
+double ReadFloat(JSGlobalObject* /*global*/, JSC::CallFrame* frame, size_t offset, bool be,
+                 bool is_double) {
+  uint8_t* data = nullptr;
+  size_t len = 0;
+  if (!GetBackingStore(frame->argument(0), &data, &len)) return 0;
+  return cork_rust_buf_read_float(data, len, offset, be ? 1 : 0, is_double ? 1 : 0);
+}
+
+void WriteUInt(JSGlobalObject* /*global*/, JSC::CallFrame* frame, uint32_t value,
+               size_t offset, size_t width, bool be) {
+  uint8_t* data = nullptr;
+  size_t len = 0;
+  if (!GetBackingStore(frame->argument(0), &data, &len)) return;
+  cork_rust_buf_write_uint(data, len, value, offset, width, be ? 1 : 0);
+}
+
+void WriteBigInt(JSGlobalObject* /*global*/, JSC::CallFrame* frame, int64_t value,
+                 size_t offset, size_t width, bool be) {
+  uint8_t* data = nullptr;
+  size_t len = 0;
+  if (!GetBackingStore(frame->argument(0), &data, &len)) return;
+  cork_rust_buf_write_bigint(data, len, value, offset, width, be ? 1 : 0);
+}
+
+void WriteFloat(JSGlobalObject* /*global*/, JSC::CallFrame* frame, double value,
+                size_t offset, bool be, bool is_double) {
+  uint8_t* data = nullptr;
+  size_t len = 0;
+  if (!GetBackingStore(frame->argument(0), &data, &len)) return;
+  cork_rust_buf_write_float(data, len, value, offset, be ? 1 : 0, is_double ? 1 : 0);
+}
+
+#else
 
 uint32_t ReadUInt(JSGlobalObject* global, JSC::CallFrame* frame, size_t offset, size_t width, bool be) {
   uint8_t* data = nullptr;
@@ -906,6 +1046,7 @@ void WriteFloat(JSGlobalObject* global, JSC::CallFrame* frame, double value,
     for (int i = 0; i < 4; ++i) data[offset + i] = static_cast<uint8_t>(bits >> (8 * i));
   }
 }
+#endif  // CORK_ENABLE_RUST
 
 // The numeric readers/writers are small wrappers over ReadUInt/ReadBigInt/
 // ReadFloat/Write* above. Widths and endianness are fixed per function.
@@ -1017,6 +1158,10 @@ int64_t ToInt64(JSGlobalObject* global, JSValue v) {
   CString utf8 = str.utf8();
   const char* chars = utf8.data();
   size_t length = utf8.length();
+#if defined(CORK_ENABLE_RUST)
+  return cork_rust_buf_parse_i64_decimal(
+      reinterpret_cast<const uint8_t*>(chars), length);
+#else
   // Parse optional sign + decimal digits.
   size_t i = 0;
   bool neg = false;
@@ -1030,6 +1175,7 @@ int64_t ToInt64(JSGlobalObject* global, JSValue v) {
     acc = acc * 10 + (c - '0');
   }
   return neg ? -acc : acc;
+#endif
 }
 
 EncodedJSValue js_writeBigInt64LE(JSGlobalObject* global, JSC::CallFrame* frame) {

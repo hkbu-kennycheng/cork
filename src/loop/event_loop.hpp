@@ -26,6 +26,12 @@
 #include "loop/microtask_checkpoint.hpp"
 #include "loop/timers.hpp"
 
+#if defined(CORK_ENABLE_RUST)
+extern "C" {
+struct CorkRustImmediateQueue;
+}
+#endif
+
 namespace cork {
 
 // Callback invoked once per loop turn, just before uv_run returns. Used by
@@ -74,7 +80,7 @@ class EventLoop {
   // Returns an opaque id for clearImmediate.
   uint64_t SetImmediate(Callback cb);
   void ClearImmediate(uint64_t id);
-  void DeferCheckpointOnce() { defer_checkpoint_once_ = true; }
+  void DeferCheckpointOnce();
 
   // Run the loop. Returns the process exit code (set via SetExitCode).
   int Run();
@@ -111,7 +117,7 @@ class EventLoop {
   void RunCheckpoint();
 
   // Number of setImmediate callbacks still queued (not yet run).
-  size_t ImmediateCount() const { return immediates_.size(); }
+  size_t ImmediateCount() const;
 
   // The loop's nextTick kick (uv_async_t): lib/process.js requestTick
   // signals it via bindings::SetTickKick to wake uv__io_poll.
@@ -150,6 +156,9 @@ class EventLoop {
 
   void DrainImmediateTurn();
 
+#if defined(CORK_ENABLE_RUST)
+  CorkRustImmediateQueue* rust_immediates_ = nullptr;
+#else
   struct ImmediateEntry {
     uint64_t id;
     Callback cb;
@@ -158,6 +167,7 @@ class EventLoop {
   std::vector<ImmediateEntry> current_turn_;
   uint64_t next_immediate_id_ = 1;
   bool defer_checkpoint_once_ = false;
+#endif
 
   MicrotaskDrainHook drain_hook_ = nullptr;
   void* drain_ctx_ = nullptr;

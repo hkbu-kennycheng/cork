@@ -9,6 +9,9 @@
 //
 // x32 ABI: int32_t/int64_t/size_t only; no `long`.
 #include "loader/cjs_loader.hpp"
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -29,6 +32,23 @@ namespace loader {
 namespace {
 
 constexpr size_t npos_ = std::string_view::npos;
+#if defined(CORK_ENABLE_RUST)
+std::string TakeRustString(char* p) {
+  if (!p) return {};
+  std::string s(p);
+  cork_rust_string_free(p);
+  return s;
+}
+std::vector<std::string> TakeRustStringList(char** items, size_t count) {
+  std::vector<std::string> out;
+  out.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    out.emplace_back(items[i] ? items[i] : "");
+  }
+  cork_rust_string_list_free(items, count);
+  return out;
+}
+#endif
 
 // Reads an entire file into `out`. Returns false on any I/O failure.
 bool ReadFileToString(const std::string& path, std::string* out) {
@@ -48,6 +68,7 @@ bool StartsBom(std::string_view s) {
          static_cast<unsigned char>(s[2]) == 0xBF;
 }
 
+#if !defined(CORK_ENABLE_RUST)
 // Identifiers in CJS named-export lexing must be valid JS identifiers.
 bool IsIdentStart(char c) {
   unsigned char u = static_cast<unsigned char>(c);
@@ -294,6 +315,7 @@ std::string EscapeJsString(std::string_view s) {
   return out;
 }
 
+#endif  // !CORK_ENABLE_RUST
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -348,6 +370,9 @@ std::optional<CjsSource> LoadCjsSource(const std::string& url,
 }
 
 std::string WrapCjsSource(std::string_view source) {
+#if defined(CORK_ENABLE_RUST)
+  return TakeRustString(cork_rust_cjs_wrap_source(source.data(), source.size()));
+#else
   static const char kPrefix[] =
       "(function (exports, require, module, __filename, __dirname) { ";
   static const char kSuffix[] = "\n})";
@@ -357,10 +382,14 @@ std::string WrapCjsSource(std::string_view source) {
   out.append(source.data(), source.size());
   out.append(kSuffix, sizeof(kSuffix) - 1);
   return out;
+#endif
 }
 
 
 bool ContainsEsmSyntax(std::string_view src) {
+#if defined(CORK_ENABLE_RUST)
+  return cork_rust_cjs_contains_esm_syntax(src.data(), src.size()) != 0;
+#else
   auto is_ident = [](char c) {
     unsigned char u = static_cast<unsigned char>(c);
     return (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') ||
@@ -500,9 +529,11 @@ bool ContainsEsmSyntax(std::string_view src) {
     ++i;
   }
   return false;
+#endif
 }
 
 
+#if !defined(CORK_ENABLE_RUST)
 static void AppendUtf8(std::string& out, uint32_t cp) {
   if (cp <= 0x7F) {
     out.push_back(static_cast<char>(cp));
@@ -617,7 +648,15 @@ static bool ParseJsStringLiteral(std::string_view s, size_t quote_pos,
   return false;
 }
 
+#endif  // !CORK_ENABLE_RUST
+
 std::vector<std::string> LexCjsNamedExports(std::string_view source) {
+#if defined(CORK_ENABLE_RUST)
+  char** names = nullptr;
+  size_t count = 0;
+  cork_rust_cjs_lex_named_exports(source.data(), source.size(), &names, &count);
+  return TakeRustStringList(names, count);
+#else
   std::vector<std::string> out;
   const size_t n = source.size();
   size_t i = 0;
@@ -845,10 +884,23 @@ std::vector<std::string> LexCjsNamedExports(std::string_view source) {
   std::sort(out.begin(), out.end());
   out.erase(std::unique(out.begin(), out.end()), out.end());
   return out;
+#endif
 }
 
 std::string BuildCjsEsmWrapper(const std::string& cjs_id,
                                 const std::vector<std::string>& named_exports) {
+#if defined(CORK_ENABLE_RUST)
+  std::vector<const char*> ptrs;
+  std::vector<size_t> lens;
+  ptrs.reserve(named_exports.size());
+  lens.reserve(named_exports.size());
+  for (const auto& n : named_exports) {
+    ptrs.push_back(n.data());
+    lens.push_back(n.size());
+  }
+  return TakeRustString(cork_rust_cjs_build_esm_wrapper(
+      cjs_id.data(), cjs_id.size(), ptrs.data(), lens.data(), named_exports.size()));
+#else
   std::string out;
   out.reserve(64 + named_exports.size() * 32);
   std::string req_id = (cjs_id.rfind("file://", 0) == 0) ? file_url_to_path(cjs_id) : cjs_id;
@@ -905,6 +957,7 @@ std::string BuildCjsEsmWrapper(const std::string& cjs_id,
   }
   out += "export default __cork_m;\n";
   return out;
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -1293,6 +1346,15 @@ struct TlaLoc {
 };
 
 void CollectStaticImports(std::string_view src, std::vector<std::string>& specs) {
+#if defined(CORK_ENABLE_RUST)
+  char** items = nullptr;
+  size_t count = 0;
+  cork_rust_cjs_collect_static_imports(src.data(), src.size(), &items, &count);
+  auto vec = TakeRustStringList(items, count);
+  specs.insert(specs.end(), std::make_move_iterator(vec.begin()),
+               std::make_move_iterator(vec.end()));
+  return;
+#else
   auto is_ws = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
   size_t n = src.size();
   size_t i = 0;
@@ -1347,9 +1409,22 @@ void CollectStaticImports(std::string_view src, std::vector<std::string>& specs)
     }
     ++i;
   }
+#endif
 }
 
 void ScanTopLevelAwait(const std::string& url, std::string_view src, std::vector<TlaLoc>& out) {
+#if defined(CORK_ENABLE_RUST)
+  CorkRustTlaLoc* locs = nullptr;
+  size_t count = 0;
+  cork_rust_cjs_scan_tla(src.data(), src.size(), &locs, &count);
+  out.reserve(out.size() + count);
+  for (size_t i = 0; i < count; ++i) {
+    out.push_back({url, locs[i].line, locs[i].column,
+                   locs[i].source_line ? std::string(locs[i].source_line) : std::string()});
+  }
+  cork_rust_tla_list_free(locs, count);
+  return;
+#else
   auto is_ident = [](char c) {
     unsigned char u = static_cast<unsigned char>(c);
     return std::isalnum(u) || u == '_' || u == '$';
@@ -1488,6 +1563,7 @@ void ScanTopLevelAwait(const std::string& url, std::string_view src, std::vector
     can_start_regex = (c != ')' && c != ']');
     ++i;
   }
+#endif
 }
 
 

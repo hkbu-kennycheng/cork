@@ -8,6 +8,9 @@
 
 #include "napi/napi_jsc.hpp"
 #include "bindings/binding_common.hpp"
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
 
 #include <JavaScriptCore/ArrayBuffer.h>
 #include <JavaScriptCore/CallData.h>
@@ -114,12 +117,18 @@ struct napi_threadsafe_function__ {
   napi_threadsafe_function_call_js call_js_cb = nullptr;
   napi_threadsafe_function_finalizer_callback finalizer_cb = nullptr;
   void* thread_finalize_data = nullptr;
+#if defined(CORK_ENABLE_RUST)
+  CorkRustTsfnQueue* rust_queue = nullptr;
+  uv_async_t* async_handle = nullptr;
+  ~napi_threadsafe_function__() { cork_rust_napi_tsfn_free(rust_queue); }
+#else
   size_t max_queue_size = 0;
   std::atomic<size_t> thread_count{0};
   std::atomic<bool> closing{false};
   std::mutex mu;
   std::deque<void*> queue;
   uv_async_t* async_handle = nullptr;
+#endif
 };
 
 struct WrapEntry {
@@ -193,7 +202,11 @@ struct napi_env__ {
   std::unordered_map<const JSC::JSCell*, void*> externals;
   std::unordered_map<int32_t, CallbackEntry> callbacks;
   int32_t next_cb_id = 1;
+#if defined(CORK_ENABLE_RUST)
+  CorkRustCleanupHooks* cleanup_hooks = cork_rust_napi_cleanup_new();
+#else
   std::vector<CleanupHook> cleanup_hooks;
+#endif
   std::vector<napi_async_cleanup_hook_handle> async_cleanup_hooks;
   void* instance_data = nullptr;
   napi_finalize instance_data_finalize_cb = nullptr;
@@ -214,6 +227,9 @@ struct napi_env__ {
   explicit napi_env__(JSC::JSGlobalObject* g, uv_loop_s* l) : global(g), loop(l) {
     scopes.push_back(std::make_unique<napi_handle_scope__>());
   }
+#if defined(CORK_ENABLE_RUST)
+  ~napi_env__() { cork_rust_napi_cleanup_free(cleanup_hooks); }
+#endif
 };
 
 namespace {
@@ -851,11 +867,20 @@ void CleanupDefaultEnv() {
   }
 
   // 2. Run env cleanup hooks in LIFO order (before object wrap finalizers).
+#if defined(CORK_ENABLE_RUST)
+  void* raw_fun = nullptr;
+  void* raw_arg = nullptr;
+  while (cork_rust_napi_cleanup_pop_lifo(env->cleanup_hooks, &raw_fun, &raw_arg) != 0) {
+    auto fn = reinterpret_cast<void (*)(void*)>(raw_fun);
+    if (fn) fn(raw_arg);
+  }
+#else
   while (!env->cleanup_hooks.empty()) {
     CleanupHook ch = env->cleanup_hooks.back();
     env->cleanup_hooks.pop_back();
     if (ch.fun) ch.fun(ch.arg);
   }
+#endif
 
   // 3. Run any remaining finalizers (including still-reachable wrapped objects).
   if (!env->deferred_tick_finalizers.empty()) {
@@ -3328,6 +3353,17 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_make_callback(
 static void DrainTsfnOnMainThread(napi_threadsafe_function tsfn) {
   std::deque<void*> items;
   bool should_finalize = false;
+#if defined(CORK_ENABLE_RUST)
+  {
+    void** raw_items = nullptr;
+    size_t raw_count = 0;
+    uint8_t fin = 0;
+    cork_rust_napi_tsfn_drain(tsfn->rust_queue, &raw_items, &raw_count, &fin);
+    for (size_t i = 0; i < raw_count; ++i) items.push_back(raw_items[i]);
+    cork_rust_ptr_list_free(raw_items, raw_count);
+    should_finalize = (fin != 0);
+  }
+#else
   {
     std::lock_guard<std::mutex> lk(tsfn->mu);
     items.swap(tsfn->queue);
@@ -3335,6 +3371,7 @@ static void DrainTsfnOnMainThread(napi_threadsafe_function tsfn) {
       should_finalize = true;
     }
   }
+#endif
   napi_env env = tsfn->env;
   g_current_env = env;
   JSC::VM& vm = env->global->vm();
@@ -3418,8 +3455,12 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_create_threadsafe_function(
   tsfn->call_js_cb = call_js_cb;
   tsfn->finalizer_cb = thread_finalize_cb;
   tsfn->thread_finalize_data = thread_finalize_data;
+#if defined(CORK_ENABLE_RUST)
+  tsfn->rust_queue = cork_rust_napi_tsfn_new(max_queue_size, initial_thread_count);
+#else
   tsfn->max_queue_size = max_queue_size;
   tsfn->thread_count.store(initial_thread_count);
+#endif
   tsfn->async_handle = new uv_async_t{};
   tsfn->async_handle->data = tsfn;
   uv_async_init(loop, tsfn->async_handle, [](uv_async_t* h) {
@@ -3433,6 +3474,13 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_call_threadsafe_function(
     napi_threadsafe_function func, void* data,
     napi_threadsafe_function_call_mode /*mode*/) {
   if (!func) return napi_invalid_arg;
+#if defined(CORK_ENABLE_RUST)
+  int32_t rc = cork_rust_napi_tsfn_call(func->rust_queue, data);
+  if (rc == CORK_RUST_TSFN_CLOSING) return napi_closing;
+  if (rc == CORK_RUST_TSFN_QUEUE_FULL) return napi_queue_full;
+  if (func->async_handle) uv_async_send(func->async_handle);
+  return napi_ok;
+#else
   std::lock_guard<std::mutex> lk(func->mu);
   if (func->closing.load() || func->thread_count.load() == 0) {
     return napi_closing;
@@ -3443,20 +3491,35 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_call_threadsafe_function(
   func->queue.push_back(data);
   if (func->async_handle) uv_async_send(func->async_handle);
   return napi_ok;
+#endif
 }
 
 NAPI_EXTERN napi_status NAPI_CDECL napi_acquire_threadsafe_function(
     napi_threadsafe_function func) {
   if (!func) return napi_invalid_arg;
+#if defined(CORK_ENABLE_RUST)
+  return cork_rust_napi_tsfn_acquire(func->rust_queue) == CORK_RUST_TSFN_OK
+             ? napi_ok
+             : napi_closing;
+#else
   if (func->closing.load()) return napi_closing;
   func->thread_count.fetch_add(1);
   return napi_ok;
+#endif
 }
 
 NAPI_EXTERN napi_status NAPI_CDECL napi_release_threadsafe_function(
     napi_threadsafe_function func,
     napi_threadsafe_function_release_mode mode) {
   if (!func) return napi_invalid_arg;
+#if defined(CORK_ENABLE_RUST)
+  uint8_t should_signal = 0;
+  int32_t rc = cork_rust_napi_tsfn_release(
+      func->rust_queue, mode == napi_tsfn_abort ? 1 : 0, &should_signal);
+  if (rc != CORK_RUST_TSFN_OK) return napi_closing;
+  if (should_signal && func->async_handle) uv_async_send(func->async_handle);
+  return napi_ok;
+#else
   std::lock_guard<std::mutex> lk(func->mu);
   if (func->thread_count.load() == 0) return napi_closing;
   size_t rem = func->thread_count.fetch_sub(1) - 1;
@@ -3465,6 +3528,7 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_release_threadsafe_function(
     if (func->async_handle) uv_async_send(func->async_handle);
   }
   return napi_ok;
+#endif
 }
 
 NAPI_EXTERN napi_status NAPI_CDECL napi_ref_threadsafe_function(
@@ -3497,16 +3561,29 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_get_threadsafe_function_context(
 NAPI_EXTERN napi_status NAPI_CDECL napi_add_env_cleanup_hook(
     napi_env env, void (*fun)(void* arg), void* arg) {
   if (!env || !fun) return SetStatus(env, napi_invalid_arg);
+#if defined(CORK_ENABLE_RUST)
+  if (cork_rust_napi_cleanup_add(env->cleanup_hooks, reinterpret_cast<void*>(fun), arg) == 0) {
+    return SetStatus(env, napi_invalid_arg);
+  }
+  return SetStatus(env, napi_ok);
+#else
   for (const auto& h : env->cleanup_hooks) {
     if (h.fun == fun && h.arg == arg) return SetStatus(env, napi_invalid_arg);
   }
   env->cleanup_hooks.push_back({fun, arg});
   return SetStatus(env, napi_ok);
+#endif
 }
 
 NAPI_EXTERN napi_status NAPI_CDECL napi_remove_env_cleanup_hook(
     napi_env env, void (*fun)(void* arg), void* arg) {
   if (!env || !fun) return SetStatus(env, napi_invalid_arg);
+#if defined(CORK_ENABLE_RUST)
+  if (cork_rust_napi_cleanup_remove(env->cleanup_hooks, reinterpret_cast<void*>(fun), arg) == 0) {
+    return SetStatus(env, napi_invalid_arg);
+  }
+  return SetStatus(env, napi_ok);
+#else
   for (auto it = env->cleanup_hooks.begin(); it != env->cleanup_hooks.end(); ++it) {
     if (it->fun == fun && it->arg == arg) {
       env->cleanup_hooks.erase(it);
@@ -3514,6 +3591,7 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_remove_env_cleanup_hook(
     }
   }
   return SetStatus(env, napi_invalid_arg);
+#endif
 }
 
 NAPI_EXTERN napi_status NAPI_CDECL napi_add_async_cleanup_hook(

@@ -42,6 +42,10 @@
 #include <unordered_map>
 #include <vector>
 
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
+
 namespace cork {
 namespace bindings {
 namespace {
@@ -85,14 +89,30 @@ struct UdpSocket {
   // ourselves, mirroring Node's udp_wrap SendQueue accounting.
   size_t send_queue_size = 0;
   size_t send_queue_count = 0;
+#if defined(CORK_ENABLE_RUST)
+  CorkRustUdpEventQueue* rust_events = nullptr;
+  static void DropStrongReq(void* p) {
+    delete static_cast<JSC::Strong<JSC::Unknown>*>(p);
+  }
+  UdpSocket() : rust_events(cork_rust_udp_queue_new()) {}
+  ~UdpSocket() {
+    if (rust_events) {
+      cork_rust_udp_queue_free(rust_events, DropStrongReq);
+      rust_events = nullptr;
+    }
+  }
+#else
   std::vector<UdpEvent> events;
+#endif
   JSC::Strong<JSC::Unknown> js;
   int32_t id = 0;
 };
 
 thread_local std::unordered_map<int32_t, std::unique_ptr<UdpSocket>> g_udp;
+#if !defined(CORK_ENABLE_RUST)
 thread_local int32_t g_next_udp_id = 1;
 thread_local int32_t g_next_send_token = 1;
+#endif
 
 struct UdpSendReq {
   uv_udp_send_t req;
@@ -109,8 +129,16 @@ void Enqueue(UdpSocket* s, int16_t type, int32_t code, int32_t extra,
              std::string address = {}, std::vector<uint8_t> data = {},
              int32_t bytes = 0,
              JSC::Strong<JSC::Unknown>&& req = {}) {
+#if defined(CORK_ENABLE_RUST)
+  void* req_ptr = req ? new JSC::Strong<JSC::Unknown>(std::move(req)) : nullptr;
+  cork_rust_udp_queue_push(s->rust_events, type, code, extra, bytes,
+                           address.data(), address.size(),
+                           data.empty() ? nullptr : data.data(), data.size(),
+                           req_ptr);
+#else
   s->events.push_back(UdpEvent{type, code, extra, bytes, std::move(address),
                                std::move(data), std::move(req)});
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -201,7 +229,11 @@ void OnClose(uv_handle_t* handle) {
 EncodedJSValue js_create(JSGlobalObject* global, JSC::CallFrame* frame) {
   int family = static_cast<int32_t>(frame->argument(0).toNumber(global));
   auto s = std::make_unique<UdpSocket>();
+#if defined(CORK_ENABLE_RUST)
+  s->id = cork_rust_udp_next_id();
+#else
   s->id = g_next_udp_id++;
+#endif
   s->family = (family == 6) ? 6 : 4;
   auto* h = new uv_udp_t;
   // Node's udp_wrap initializes with AF_UNSPEC (no socket fd yet); the fd is
@@ -373,7 +405,11 @@ EncodedJSValue js_send(JSGlobalObject* global, JSC::CallFrame* frame) {
 
   auto* w = new UdpSendReq;
   w->socket_id = s->id;
+#if defined(CORK_ENABLE_RUST)
+  w->token = cork_rust_udp_next_send_token();
+#else
   w->token = g_next_send_token++;
+#endif
   w->data = std::move(data);
   w->req.data = w;
   // Keep the JS SendWrap (carrying oncomplete) alive until completion.
@@ -738,9 +774,35 @@ void DrainUdpQueue(JSC::JSGlobalObject* global) {
   std::vector<int32_t> to_erase;
   for (auto& [id, s] : g_udp) {
     if (s->closed) to_erase.push_back(id);
+#if defined(CORK_ENABLE_RUST)
+    if (cork_rust_udp_queue_is_empty(s->rust_events)) continue;
+    CorkRustUdpEvent* raw = nullptr;
+    size_t count = 0;
+    cork_rust_udp_queue_drain(s->rust_events, &raw, &count);
+    std::vector<UdpEvent> evs;
+    evs.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+      std::string addr = raw[i].address ? std::string(raw[i].address) : std::string();
+      std::vector<uint8_t> bytes;
+      if (raw[i].data && raw[i].len > 0) {
+        bytes.assign(raw[i].data, raw[i].data + raw[i].len);
+      }
+      JSC::Strong<JSC::Unknown> req_strong;
+      if (raw[i].req_ptr) {
+        auto* sp = static_cast<JSC::Strong<JSC::Unknown>*>(raw[i].req_ptr);
+        req_strong = std::move(*sp);
+        delete sp;
+      }
+      evs.push_back(UdpEvent{raw[i].type, raw[i].code, raw[i].extra, raw[i].bytes,
+                             std::move(addr), std::move(bytes), std::move(req_strong)});
+    }
+    cork_rust_udp_events_free(raw, count);
+    batch.emplace_back(s.get(), std::move(evs));
+#else
     if (s->events.empty()) continue;
     batch.emplace_back(s.get(), std::move(s->events));
     s->events.clear();
+#endif
   }
   // Exception parity with Node (mirrors binding_net.cpp DrainAll): a throw in
   // a 'message'/'error' handler is an uncaught exception (process._fatalException

@@ -21,6 +21,12 @@
 
 #include "loop/cork_loop_fwd.hpp"
 
+#if defined(CORK_ENABLE_RUST)
+extern "C" {
+struct CorkRustTimerWheel;
+}
+#endif
+
 namespace cork {
 
 struct TimerEntry {
@@ -73,7 +79,7 @@ class TimerWheel {
   void ClearAll();
 
   // Number of armed timers (one-shot + intervals).
-  size_t Size() const { return timers_.size(); }
+  size_t Size() const;
 
   // Exposed for tests.
   uint64_t NextDeadlineMs() const;
@@ -85,12 +91,14 @@ class TimerWheel {
   uv_loop_t* loop_;
   uv_timer_t uv_timer_;
   bool initialised_ = false;
+#if defined(CORK_ENABLE_RUST)
+  CorkRustTimerWheel* rust_wheel_ = nullptr;
+#else
   TimerId next_id_ = 1;
   uint64_t next_order_ = 0;
-  // id -> entry, so Clear() is O(1). Entries with armed=false are tombstoned;
-  // FireDueTimers skips them.
   std::unordered_map<TimerId, TimerEntry> timers_;
   std::priority_queue<TimerEntry, std::vector<TimerEntry>, TimerLater> heap_;
+#endif
   bool started_ = false;
 };
 

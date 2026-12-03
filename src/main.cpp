@@ -30,6 +30,9 @@
 #include <uv.h>
 
 #include "loop/event_loop.hpp"
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
 
 #if CORK_ENABLE_JSC
 #include "engine/cork_vm.hpp"
@@ -105,6 +108,69 @@ int main(int argc, char** argv) {
   // Runtime flags forwarded verbatim to process.execArgv.
   std::vector<std::string> net_flags;
 
+#if defined(CORK_ENABLE_RUST)
+  {
+    std::vector<const char*> a_ptrs;
+    std::vector<size_t> a_lens;
+    a_ptrs.reserve(argc > 1 ? static_cast<size_t>(argc - 1) : 0);
+    a_lens.reserve(argc > 1 ? static_cast<size_t>(argc - 1) : 0);
+    for (int k = 1; k < argc; ++k) {
+      a_ptrs.push_back(argv[k]);
+      a_lens.push_back(std::strlen(argv[k]));
+    }
+    const char* env_opts = std::getenv("NODE_OPTIONS");
+    CorkRustCliConfig rc{};
+    cork_rust_cli_parse(argv[0], std::strlen(argv[0]),
+                        a_ptrs.data(), a_lens.data(), a_ptrs.size(),
+                        env_opts, env_opts ? std::strlen(env_opts) : 0, &rc);
+    struct CliGuard {
+      CorkRustCliConfig* p;
+      ~CliGuard() { cork_rust_cli_config_free(p); }
+    } cli_guard{&rc};
+
+    if (rc.action == 1) {
+      PrintUsage(argv[0], stdout);
+      return 0;
+    }
+    if (rc.action == 2) {
+      std::printf("v22.11.0\n");
+      return 0;
+    }
+    if (rc.action == 3) {
+      if (rc.error_message && rc.error_message[0]) {
+        std::fprintf(stderr, "%s", rc.error_message);
+      }
+      return rc.exit_code;
+    }
+
+    expose_gc = rc.expose_gc != 0;
+    allow_require_esm = rc.allow_require_esm != 0;
+    if (rc.jitless) ::setenv("CORK_NO_JIT", "1", 1);
+    eval_mode = rc.eval_mode != 0;
+    interactive_mode = rc.interactive_mode != 0;
+    print_eval = rc.print_eval != 0;
+    check_syntax = rc.check_syntax != 0;
+    if (rc.package_map_path) package_map_path = rc.package_map_path;
+    if (rc.input_type) input_type = rc.input_type;
+    if (rc.eval_code) eval_code = rc.eval_code;
+    if (rc.process_title && rc.process_title[0]) {
+      uv_set_process_title(rc.process_title);
+    }
+    if (rc.script) script = rc.script;
+    for (size_t k = 0; k < rc.num_preload_modules; ++k) {
+      preload_modules.emplace_back(rc.preload_modules[k]);
+    }
+    for (size_t k = 0; k < rc.num_preload_esm; ++k) {
+      preload_esm.emplace_back(rc.preload_esm[k]);
+    }
+    for (size_t k = 0; k < rc.num_script_args; ++k) {
+      script_args.emplace_back(rc.script_args[k]);
+    }
+    for (size_t k = 0; k < rc.num_net_flags; ++k) {
+      net_flags.emplace_back(rc.net_flags[k]);
+    }
+  }
+#else
   std::vector<std::string> raw_args;
   if (const char* env_opts = std::getenv("NODE_OPTIONS")) {
     std::string cur;
@@ -364,6 +430,7 @@ int main(int argc, char** argv) {
     script = raw_args[i++];
   }
   for (; i < raw_args.size(); ++i) script_args.emplace_back(raw_args[i]);
+#endif
 
   if (!eval_mode && script.empty()) {
     if (interactive_mode) {
@@ -446,6 +513,12 @@ int main(int argc, char** argv) {
       ok = vm.EvalModule(eval_code, eval_fname);
     }
   } else if (check_syntax) {
+#if defined(CORK_ENABLE_RUST)
+    char* raw_chk = cork_rust_cli_build_check_code(script.data(), script.size());
+    std::string check_code = raw_chk ? std::string(raw_chk) : std::string();
+    cork_rust_string_free(raw_chk);
+    ok = vm.EvalModule(check_code, "[check]");
+#else
     std::string escaped;
     escaped.reserve(script.size() + 8);
     for (char ch : script) {
@@ -459,6 +532,7 @@ int main(int argc, char** argv) {
         "if (src.startsWith('#!')) src = '//' + src.slice(2);"
         "new Function('exports', 'require', 'module', '__filename', '__dirname', src);";
     ok = vm.EvalModule(check_code, "[check]");
+#endif
   } else {
     ok = vm.RunMain(script);
   }

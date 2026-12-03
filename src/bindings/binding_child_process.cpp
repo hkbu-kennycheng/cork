@@ -32,6 +32,9 @@
 //
 // x32 ABI: int32_t/int64_t/size_t only; no `long`.
 #include "bindings/binding_common.hpp"
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
 
 #if defined(CORK_HAS_JSC)
 
@@ -124,11 +127,17 @@ StdioSlot ParseStdioSlot(JSGlobalObject* global, JSValue v) {
     s.fd = static_cast<int>(v.toNumber(global));
   } else if (v.isString()) {
     std::string m = ToUtf8(global, v);
+#if defined(CORK_ENABLE_RUST)
+    CorkRustStdioSlot rs = cork_rust_cp_parse_stdio_str(m.data(), m.size());
+    s.kind = rs.kind;
+    s.fd = rs.fd;
+#else
     if (m == "inherit") s.kind = 1;
     else if (m == "ignore") s.kind = 2;
     else if (m == "ipc") s.kind = 4;
     else if (m.rfind("fd:", 0) == 0) { s.kind = 3; s.fd = std::atoi(m.c_str() + 3); }
     else s.kind = 0;
+#endif
   }
   return s;
 }
@@ -175,6 +184,9 @@ inline bool DeadlinePassed(int64_t deadline_ns) {
 }
 
 int SignalNumber(const std::string& name) {
+#if defined(CORK_ENABLE_RUST)
+  return cork_rust_cp_signal_number(name.data(), name.size());
+#else
   if (name.empty()) return SIGTERM;
   static const struct { const char* n; int s; } table[] = {
       {"SIGHUP", SIGHUP},   {"SIGINT", SIGINT},     {"SIGQUIT", SIGQUIT},
@@ -190,9 +202,13 @@ int SignalNumber(const std::string& name) {
   for (const auto& e : table)
     if (name == e.n) return e.s;
   return SIGTERM;
+#endif
 }
 
 const char* SignalName(int sig) {
+#if defined(CORK_ENABLE_RUST)
+  return cork_rust_cp_signal_name(sig);
+#else
   switch (sig) {
     case SIGHUP: return "SIGHUP";
     case SIGINT: return "SIGINT";
@@ -221,6 +237,7 @@ const char* SignalName(int sig) {
     case SIGSYS: return "SYS";
     default: return nullptr;
   }
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -654,7 +671,12 @@ struct AsyncChild {
   std::vector<JSC::Strong<JSC::Unknown>> cb_data;
   std::vector<JSC::Strong<JSC::Unknown>> cb_ipc;
   std::string out[3];
+#if defined(CORK_ENABLE_RUST)
+  CorkRustLineBuffer* ipc_in_buf = cork_rust_cp_linebuf_new();
+  ~AsyncChild() { cork_rust_cp_linebuf_free(ipc_in_buf); }
+#else
   std::string ipc_in_buf;
+#endif
   std::vector<std::string> argv_storage;
   std::vector<std::string> env_storage;
   std::vector<char*> argv;
@@ -686,15 +708,59 @@ struct ProcessIpcChannel {
   bool eof = false;
   bool eof_emitted = false;
   bool in_drain = false;
+#if defined(CORK_ENABLE_RUST)
+  CorkRustLineBuffer* in_buf = cork_rust_cp_linebuf_new();
+  ~ProcessIpcChannel() { cork_rust_cp_linebuf_free(in_buf); }
+#else
   std::string in_buf;
+#endif
   JSC::Strong<JSC::Unknown> on_msg;
   JSC::Strong<JSC::Unknown> on_close;
 };
 
+#if defined(CORK_ENABLE_RUST)
+AsyncChild* FindChild(int32_t pid) {
+  return static_cast<AsyncChild*>(cork_rust_cp_child_get(pid));
+}
+void RegisterChild(int32_t pid, AsyncChild* c) { cork_rust_cp_child_register(pid, c); }
+void EraseChild(int32_t pid) { cork_rust_cp_child_remove(pid); }
+ProcessIpcChannel* FindProcIpc(int32_t fd) {
+  return static_cast<ProcessIpcChannel*>(cork_rust_cp_proc_ipc_get(fd));
+}
+void RegisterProcIpc(int32_t fd, ProcessIpcChannel* ch) { cork_rust_cp_proc_ipc_register(fd, ch); }
+void EraseProcIpc(int32_t fd) { cork_rust_cp_proc_ipc_remove(fd); }
+
+void ScheduleDrain(AsyncChild* c) {
+  if (!c->in_drain_list) {
+    c->in_drain_list = true;
+    cork_rust_cp_child_schedule_drain(c);
+  }
+}
+
+void ScheduleProcIpcDrain(ProcessIpcChannel* ch) {
+  if (!ch->in_drain) {
+    ch->in_drain = true;
+    cork_rust_cp_proc_ipc_schedule_drain(ch);
+  }
+}
+#else
 thread_local std::unordered_map<int, AsyncChild*> g_children;
 thread_local std::vector<AsyncChild*> g_drain_list;
 thread_local std::unordered_map<int, ProcessIpcChannel*> g_proc_ipcs;
 thread_local std::vector<ProcessIpcChannel*> g_proc_ipc_drain;
+
+AsyncChild* FindChild(int32_t pid) {
+  auto it = g_children.find(pid);
+  return it == g_children.end() ? nullptr : it->second;
+}
+void RegisterChild(int32_t pid, AsyncChild* c) { g_children[pid] = c; }
+void EraseChild(int32_t pid) { g_children.erase(pid); }
+ProcessIpcChannel* FindProcIpc(int32_t fd) {
+  auto it = g_proc_ipcs.find(fd);
+  return it == g_proc_ipcs.end() ? nullptr : it->second;
+}
+void RegisterProcIpc(int32_t fd, ProcessIpcChannel* ch) { g_proc_ipcs[fd] = ch; }
+void EraseProcIpc(int32_t fd) { g_proc_ipcs.erase(fd); }
 
 void ScheduleDrain(AsyncChild* c) {
   if (!c->in_drain_list) {
@@ -709,6 +775,7 @@ void ScheduleProcIpcDrain(ProcessIpcChannel* ch) {
     g_proc_ipc_drain.push_back(ch);
   }
 }
+#endif
 
 void CheckDue(AsyncChild* c) {
   if (c->exited && c->eof[0] && c->eof[1] && c->eof[2] && c->ipc_eof) {
@@ -720,13 +787,13 @@ void MaybeDeleteChild(AsyncChild* c) {
   if (c->proc_open || c->ipc_open) return;
   for (int i = 0; i < 3; ++i)
     if (c->io[i]) return;
-  if (c->pid > 0) g_children.erase(c->pid);
+  if (c->pid > 0) EraseChild(c->pid);
   delete c;
 }
 
 void MaybeDeleteProcIpc(ProcessIpcChannel* ch) {
   if (ch->open || ch->in_drain || !ch->eof_emitted) return;
-  g_proc_ipcs.erase(ch->fd);
+  EraseProcIpc(ch->fd);
   delete ch;
 }
 
@@ -759,7 +826,11 @@ void OnIpcClose(uv_handle_t* handle) {
 void OnIpcRead(uv_stream_t* stream, ssize_t nread, const uv_buf_t* buf) {
   auto* c = static_cast<AsyncChild*>(stream->data);
   if (nread > 0) {
+#if defined(CORK_ENABLE_RUST)
+    cork_rust_cp_linebuf_append(c->ipc_in_buf, reinterpret_cast<const uint8_t*>(buf->base), static_cast<size_t>(nread));
+#else
     c->ipc_in_buf.append(buf->base, static_cast<size_t>(nread));
+#endif
     ScheduleDrain(c);
   } else if (nread < 0) {
     uv_read_stop(stream);
@@ -782,7 +853,11 @@ void OnProcIpcClose(uv_handle_t* handle) {
 void OnProcIpcRead(uv_stream_t* stream, ssize_t nread, const uv_buf_t* buf) {
   auto* ch = static_cast<ProcessIpcChannel*>(stream->data);
   if (nread > 0) {
+#if defined(CORK_ENABLE_RUST)
+    cork_rust_cp_linebuf_append(ch->in_buf, reinterpret_cast<const uint8_t*>(buf->base), static_cast<size_t>(nread));
+#else
     ch->in_buf.append(buf->base, static_cast<size_t>(nread));
+#endif
     ScheduleProcIpcDrain(ch);
   } else if (nread < 0) {
     uv_read_stop(stream);
@@ -821,7 +896,7 @@ void CleanupAsyncChild(AsyncChild* c) {
   if (c->cleaned_up) return;
   c->cleaned_up = true;
   if (c->pid > 0) {
-    g_children.erase(c->pid);
+    EraseChild(c->pid);
     c->pid = -1;
   }
   for (int i = 0; i < 3; ++i) {
@@ -845,7 +920,17 @@ void CleanupAsyncChild(AsyncChild* c) {
 void DrainProcessesImpl(JSGlobalObject* global) {
   VM& vm = global->vm();
   std::vector<AsyncChild*> due;
+#if defined(CORK_ENABLE_RUST)
+  void** raw_due = nullptr;
+  size_t raw_due_count = 0;
+  cork_rust_cp_child_drain(&raw_due, &raw_due_count);
+  due.reserve(raw_due_count);
+  for (size_t i = 0; i < raw_due_count; ++i)
+    due.push_back(static_cast<AsyncChild*>(raw_due[i]));
+  cork_rust_ptr_list_free(raw_due, raw_due_count);
+#else
   due.swap(g_drain_list);
+#endif
   for (AsyncChild* c : due) {
     c->in_drain_list = false;
     // Deliver buffered stdout/stderr chunks incrementally so streaming
@@ -871,6 +956,19 @@ void DrainProcessesImpl(JSGlobalObject* global) {
       JSValue fn = c->cb_ipc[0].get();
       JSC::CallData cd = JSC::getCallData(fn);
       if (cd.type != JSC::CallData::Type::None) {
+#if defined(CORK_ENABLE_RUST)
+        uint8_t* line_ptr = nullptr;
+        size_t line_len = 0;
+        while (cork_rust_cp_linebuf_pop_line(c->ipc_in_buf, &line_ptr, &line_len) != 0) {
+          std::string line(reinterpret_cast<const char*>(line_ptr), line_len);
+          cork_rust_bytes_free(line_ptr, line_len);
+          JSC::MarkedArgumentBuffer argv;
+          argv.append(NewString(vm, line));
+          JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
+          JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
+          if (scope.exception()) scope.tryClearException();
+        }
+#else
         size_t pos;
         while ((pos = c->ipc_in_buf.find('\n')) != std::string::npos) {
           std::string line = c->ipc_in_buf.substr(0, pos);
@@ -881,6 +979,7 @@ void DrainProcessesImpl(JSGlobalObject* global) {
           JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
           if (scope.exception()) scope.tryClearException();
         }
+#endif
         if (c->ipc_eof && !c->ipc_eof_emitted) {
           c->ipc_eof_emitted = true;
           JSC::MarkedArgumentBuffer argv;
@@ -910,13 +1009,36 @@ void DrainProcessesImpl(JSGlobalObject* global) {
   }
 
   std::vector<ProcessIpcChannel*> ipc_due;
+#if defined(CORK_ENABLE_RUST)
+  void** raw_ipc = nullptr;
+  size_t raw_ipc_count = 0;
+  cork_rust_cp_proc_ipc_drain(&raw_ipc, &raw_ipc_count);
+  ipc_due.reserve(raw_ipc_count);
+  for (size_t i = 0; i < raw_ipc_count; ++i)
+    ipc_due.push_back(static_cast<ProcessIpcChannel*>(raw_ipc[i]));
+  cork_rust_ptr_list_free(raw_ipc, raw_ipc_count);
+#else
   ipc_due.swap(g_proc_ipc_drain);
+#endif
   for (ProcessIpcChannel* ch : ipc_due) {
     ch->in_drain = false;
     if (ch->on_msg) {
       JSValue fn = ch->on_msg.get();
       JSC::CallData cd = JSC::getCallData(fn);
       if (cd.type != JSC::CallData::Type::None) {
+#if defined(CORK_ENABLE_RUST)
+        uint8_t* line_ptr = nullptr;
+        size_t line_len = 0;
+        while (cork_rust_cp_linebuf_pop_line(ch->in_buf, &line_ptr, &line_len) != 0) {
+          std::string line(reinterpret_cast<const char*>(line_ptr), line_len);
+          cork_rust_bytes_free(line_ptr, line_len);
+          JSC::MarkedArgumentBuffer argv;
+          argv.append(NewString(vm, line));
+          JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
+          JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
+          if (scope.exception()) scope.tryClearException();
+        }
+#else
         size_t pos;
         while ((pos = ch->in_buf.find('\n')) != std::string::npos) {
           std::string line = ch->in_buf.substr(0, pos);
@@ -927,6 +1049,7 @@ void DrainProcessesImpl(JSGlobalObject* global) {
           JSC::call(global, fn, cd, jsUndefined(), JSC::ArgList(argv));
           if (scope.exception()) scope.tryClearException();
         }
+#endif
       }
     }
     if (ch->eof && !ch->eof_emitted) {
@@ -1085,7 +1208,7 @@ EncodedJSValue js_spawn(JSGlobalObject* global, JSC::CallFrame* frame) {
     return JSValue::encode(NewNumber(vm, rc));
   }
   c->pid = c->proc.pid;
-  g_children[c->pid] = c;
+  RegisterChild(c->pid, c);
   for (int i = 1; i < 3; ++i) {
     if (c->io[i]) {
       c->eof[i] = false;
@@ -1102,11 +1225,10 @@ EncodedJSValue js_spawn(JSGlobalObject* global, JSC::CallFrame* frame) {
 
 EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
-  auto it = g_children.find(pid);
-  if (it == g_children.end() || !it->second->io[0] ||
-      uv_is_closing(reinterpret_cast<uv_handle_t*>(it->second->io[0])))
+  AsyncChild* c = FindChild(pid);
+  if (!c || !c->io[0] ||
+      uv_is_closing(reinterpret_cast<uv_handle_t*>(c->io[0])))
     return JSValue::encode(NewNumber(global->vm(), -1));
-  AsyncChild* c = it->second;
   std::string data = ToUtf8(global, frame->argument(1));
   char* buf = new char[data.size()];
   if (!data.empty()) memcpy(buf, data.data(), data.size());
@@ -1128,9 +1250,8 @@ EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
 
 EncodedJSValue js_endStdin(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
-  auto it = g_children.find(pid);
-  if (it == g_children.end()) return JSValue::encode(jsUndefined());
-  AsyncChild* c = it->second;
+  AsyncChild* c = FindChild(pid);
+  if (!c) return JSValue::encode(jsUndefined());
   if (c->stdin_ended || !c->io[0] ||
       uv_is_closing(reinterpret_cast<uv_handle_t*>(c->io[0])))
     return JSValue::encode(jsUndefined());
@@ -1164,27 +1285,24 @@ EncodedJSValue js_killSync(JSGlobalObject* global, JSC::CallFrame* frame) {
 EncodedJSValue js_ref(JSGlobalObject* global, JSC::CallFrame* frame) {
   (void)global;
   int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
-  auto it = g_children.find(pid);
-  if (it != g_children.end()) uv_ref(reinterpret_cast<uv_handle_t*>(&it->second->proc));
+  if (AsyncChild* c = FindChild(pid)) uv_ref(reinterpret_cast<uv_handle_t*>(&c->proc));
   return JSValue::encode(jsUndefined());
 }
 
 EncodedJSValue js_unref(JSGlobalObject* global, JSC::CallFrame* frame) {
   (void)global;
   int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
-  auto it = g_children.find(pid);
-  if (it != g_children.end()) uv_unref(reinterpret_cast<uv_handle_t*>(&it->second->proc));
+  if (AsyncChild* c = FindChild(pid)) uv_unref(reinterpret_cast<uv_handle_t*>(&c->proc));
   return JSValue::encode(jsUndefined());
 }
 
 EncodedJSValue js_closeStdio(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
   int fd = static_cast<int>(frame->argument(1).toNumber(global));
-  auto it = g_children.find(pid);
-  if (it == g_children.end() || fd < 0 || fd >= 3) {
+  AsyncChild* c = FindChild(pid);
+  if (!c || fd < 0 || fd >= 3) {
     return JSValue::encode(jsUndefined());
   }
-  AsyncChild* c = it->second;
   if (c->io[fd]) {
     if (!uv_is_closing(reinterpret_cast<uv_handle_t*>(c->io[fd]))) {
       uv_read_stop(c->io[fd]);
@@ -1221,19 +1339,18 @@ int WritePipeLine(uv_stream_t* stream, const std::string& data) {
 EncodedJSValue js_ipcSend(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
   std::string data = ToUtf8(global, frame->argument(1));
-  auto it = g_children.find(pid);
-  if (it == g_children.end() || !it->second->ipc_open) {
+  AsyncChild* c = FindChild(pid);
+  if (!c || !c->ipc_open) {
     return JSValue::encode(NewNumber(global->vm(), -EPIPE));
   }
-  int rc = WritePipeLine(reinterpret_cast<uv_stream_t*>(&it->second->ipc_pipe), data);
+  int rc = WritePipeLine(reinterpret_cast<uv_stream_t*>(&c->ipc_pipe), data);
   return JSValue::encode(NewNumber(global->vm(), rc < 0 ? rc : 1));
 }
 
 EncodedJSValue js_ipcClose(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
-  auto it = g_children.find(pid);
-  if (it == g_children.end()) return JSValue::encode(jsUndefined());
-  AsyncChild* c = it->second;
+  AsyncChild* c = FindChild(pid);
+  if (!c) return JSValue::encode(jsUndefined());
   if (c->ipc_open && !uv_is_closing(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe))) {
     uv_read_stop(reinterpret_cast<uv_stream_t*>(&c->ipc_pipe));
     uv_close(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe), OnIpcClose);
@@ -1246,9 +1363,9 @@ EncodedJSValue js_ipcClose(JSGlobalObject* global, JSC::CallFrame* frame) {
 EncodedJSValue js_ipcRef(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t pid = static_cast<int32_t>(frame->argument(0).toNumber(global));
   bool refed = frame->argument(1).toBoolean(global);
-  auto it = g_children.find(pid);
-  if (it != g_children.end() && it->second->ipc_open) {
-    auto* h = reinterpret_cast<uv_handle_t*>(&it->second->ipc_pipe);
+  AsyncChild* c = FindChild(pid);
+  if (c && c->ipc_open) {
+    auto* h = reinterpret_cast<uv_handle_t*>(&c->ipc_pipe);
     if (refed) uv_ref(h);
     else uv_unref(h);
   }
@@ -1260,7 +1377,7 @@ EncodedJSValue js_openProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame) 
   int fd = static_cast<int>(frame->argument(0).toNumber(global));
   JSValue on_msg = frame->argument(1);
   JSValue on_close = frame->argument(2);
-  if (!IsMainThread() || fd < 0 || g_proc_ipcs.count(fd)) {
+  if (!IsMainThread() || fd < 0 || FindProcIpc(fd) != nullptr) {
     return JSValue::encode(JSC::jsBoolean(false));
   }
   auto* ch = new ProcessIpcChannel;
@@ -1275,7 +1392,7 @@ EncodedJSValue js_openProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame) 
   ch->open = true;
   if (on_msg.isCallable()) ch->on_msg.set(vm, on_msg);
   if (on_close.isCallable()) ch->on_close.set(vm, on_close);
-  g_proc_ipcs[fd] = ch;
+  RegisterProcIpc(fd, ch);
   uv_read_start(reinterpret_cast<uv_stream_t*>(&ch->pipe), AllocCb, OnProcIpcRead);
   return JSValue::encode(JSC::jsBoolean(true));
 }
@@ -1283,19 +1400,18 @@ EncodedJSValue js_openProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame) 
 EncodedJSValue js_sendProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame) {
   int fd = static_cast<int>(frame->argument(0).toNumber(global));
   std::string data = ToUtf8(global, frame->argument(1));
-  auto it = g_proc_ipcs.find(fd);
-  if (it == g_proc_ipcs.end() || !it->second->open) {
+  ProcessIpcChannel* ch = FindProcIpc(fd);
+  if (!ch || !ch->open) {
     return JSValue::encode(NewNumber(global->vm(), -EPIPE));
   }
-  int rc = WritePipeLine(reinterpret_cast<uv_stream_t*>(&it->second->pipe), data);
+  int rc = WritePipeLine(reinterpret_cast<uv_stream_t*>(&ch->pipe), data);
   return JSValue::encode(NewNumber(global->vm(), rc < 0 ? rc : 1));
 }
 
 EncodedJSValue js_closeProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame) {
   int fd = static_cast<int>(frame->argument(0).toNumber(global));
-  auto it = g_proc_ipcs.find(fd);
-  if (it == g_proc_ipcs.end()) return JSValue::encode(jsUndefined());
-  ProcessIpcChannel* ch = it->second;
+  ProcessIpcChannel* ch = FindProcIpc(fd);
+  if (!ch) return JSValue::encode(jsUndefined());
   ch->eof = true;
   ch->eof_emitted = true;
   if (ch->open && !uv_is_closing(reinterpret_cast<uv_handle_t*>(&ch->pipe))) {
@@ -1308,9 +1424,9 @@ EncodedJSValue js_closeProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame)
 EncodedJSValue js_refProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame) {
   int fd = static_cast<int>(frame->argument(0).toNumber(global));
   bool refed = frame->argument(1).toBoolean(global);
-  auto it = g_proc_ipcs.find(fd);
-  if (it != g_proc_ipcs.end() && it->second->open) {
-    auto* h = reinterpret_cast<uv_handle_t*>(&it->second->pipe);
+  ProcessIpcChannel* ch = FindProcIpc(fd);
+  if (ch && ch->open) {
+    auto* h = reinterpret_cast<uv_handle_t*>(&ch->pipe);
     if (refed) uv_ref(h);
     else uv_unref(h);
   }

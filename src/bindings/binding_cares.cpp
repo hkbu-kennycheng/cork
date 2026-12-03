@@ -35,6 +35,10 @@
 #include <string>
 #include <vector>
 
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
+
 namespace cork {
 namespace bindings {
 namespace {
@@ -67,7 +71,27 @@ struct Completion {
   std::string hostname;                // getnameinfo
   std::string service;
 };
+#if defined(CORK_ENABLE_RUST)
+void PushCaresCompletion(Completion&& c) {
+  std::vector<const char*> ptrs;
+  std::vector<size_t> lens;
+  ptrs.reserve(c.addresses.size());
+  lens.reserve(c.addresses.size());
+  for (const auto& a : c.addresses) {
+    ptrs.push_back(a.data());
+    lens.push_back(a.size());
+  }
+  const int32_t order = c.req ? c.req->order : 0;
+  cork_rust_cares_push(c.req, c.status, order,
+                       ptrs.empty() ? nullptr : ptrs.data(),
+                       lens.empty() ? nullptr : lens.data(),
+                       ptrs.size(),
+                       c.hostname.data(), c.hostname.size(),
+                       c.service.data(), c.service.size());
+}
+#else
 std::vector<Completion> g_cares_completions;
+#endif
 
 // ---------------------------------------------------------------------------
 // Constructors (JS-visible classes; `new X()` returns a plain object).
@@ -128,7 +152,11 @@ EncodedJSValue js_getaddrinfo(JSGlobalObject* global, JSC::CallFrame* frame) {
           }
         }
         if (res) uv_freeaddrinfo(res);
+#if defined(CORK_ENABLE_RUST)
+        PushCaresCompletion(std::move(c));
+#else
         g_cares_completions.push_back(std::move(c));
+#endif
       },
       hostname.c_str(), nullptr, &ai_hints);
 
@@ -179,7 +207,11 @@ EncodedJSValue js_getnameinfo(JSGlobalObject* global, JSC::CallFrame* frame) {
           if (h) c.hostname = h;
           if (service) c.service = service;
         }
+#if defined(CORK_ENABLE_RUST)
+        PushCaresCompletion(std::move(c));
+#else
         g_cares_completions.push_back(std::move(c));
+#endif
       },
       reinterpret_cast<const sockaddr*>(&addr), 0);
   if (rc != 0) {
@@ -225,7 +257,11 @@ EncodedJSValue js_getnameinfo_ex(JSGlobalObject* global, JSC::CallFrame* frame) 
           if (h) c.hostname = h;
           if (service) c.service = service;
         }
+#if defined(CORK_ENABLE_RUST)
+        PushCaresCompletion(std::move(c));
+#else
         g_cares_completions.push_back(std::move(c));
+#endif
       },
       reinterpret_cast<const sockaddr*>(&addr), flags);
   if (rc != 0) {
@@ -242,7 +278,27 @@ EncodedJSValue js_getnameinfo_ex(JSGlobalObject* global, JSC::CallFrame* frame) 
 void DrainCaresQueue(JSC::JSGlobalObject* global) {
   VM& vm = global->vm();
   std::vector<Completion> batch;
+#if defined(CORK_ENABLE_RUST)
+  CorkRustCaresCompletion* raw = nullptr;
+  size_t count = 0;
+  cork_rust_cares_drain(&raw, &count);
+  batch.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    Completion c;
+    c.req = static_cast<CaresReq*>(raw[i].req_ptr);
+    c.status = raw[i].status;
+    c.addresses.reserve(raw[i].num_addresses);
+    for (size_t j = 0; j < raw[i].num_addresses; ++j) {
+      if (raw[i].addresses[j]) c.addresses.emplace_back(raw[i].addresses[j]);
+    }
+    if (raw[i].hostname) c.hostname = raw[i].hostname;
+    if (raw[i].service) c.service = raw[i].service;
+    batch.push_back(std::move(c));
+  }
+  cork_rust_cares_list_free(raw, count);
+#else
   batch.swap(g_cares_completions);
+#endif
   for (Completion& c : batch) {
     JSValue req_v = c.req->js.get();
     JSObject* req_obj = req_v.isObject() ? dynamicDowncast<JSObject>(req_v) : nullptr;
@@ -257,8 +313,9 @@ void DrainCaresQueue(JSC::JSGlobalObject* global) {
           argv.append(NewString(vm, c.service));
         } else {
           argv.append(JSC::jsNumber(c.status));
-          // Apply DNS_ORDER_* (c-ares parity: ipv4first / ipv6first reorder).
+          // Apply DNS_ORDER_* (already sorted in Rust when CORK_ENABLE_RUST=ON).
           std::vector<std::string> addrs = std::move(c.addresses);
+#if !defined(CORK_ENABLE_RUST)
           if (c.req->order == 1) {  // ipv4first
             std::stable_sort(addrs.begin(), addrs.end(),
               [](const std::string& a, const std::string& b) {
@@ -270,6 +327,7 @@ void DrainCaresQueue(JSC::JSGlobalObject* global) {
                 return a.find(':') != std::string::npos && b.find(':') == std::string::npos;
               });
           }
+#endif
           JSObject* arr_obj = JSC::constructEmptyArray(global, nullptr, addrs.size());
           for (size_t i = 0; i < addrs.size(); i++) {
             arr_obj->putDirectIndex(global, i, NewString(vm, addrs[i]));

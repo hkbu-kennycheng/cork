@@ -15,6 +15,7 @@ Cork is a C++20 Node.js-compatible JavaScript runtime built on **WebKit JavaScri
 - `src/bindings/` — Native C++20 bindings exposed via `internalBinding()` (`fs`, `net`, `tls`, `http`, `dns`, `dgram`, `crypto`, `zlib`/brotli/zstd, `buffer` with WebKit `simdutf` Base64/Base64url, `process`, `vm`, `worker_threads`, `child_process`, `os`, `wasm`)
 - `src/wasm/` — Portable C++20 WebAssembly 1.0 (+ Post-MVP) decoder, validator & interpreter (zero-JIT, x32-safe)
 - `src/napi/` — N-API v8–v10 C compatibility shim (`js_native_api.h`, `node_api.h`, `napi_jsc.cpp`)
+- `rust/cork_rust/` — Opt-in zero-external-crate (`std`-only) Rust `staticlib` and C FFI header (`include/cork_rust.h`) backing runtime subsystems when built with `-DCORK_ENABLE_RUST=ON`
 - `lib/` — 119 embedded JavaScript implementations of `node:*` standard library modules (bundled into C++ by `scripts/bundle_stdlib.py`)
 - `scripts/` — Build, stdlib bundling, ABI linting (`check-no-long.py`), upstream N-API addon builder (`build-upstream-napi-addons.py`), memory profiling, and upstream test sync helpers
 - `tests/` — x32 ABI tests, C++ unit tests, C/C++20 N-API addon tests, 17-package real-world npm matrix (`tests/npm-smoke/packages/`), stress tests (`tests/stress/`), benchmarks (`tests/bench/`), and the upstream `nodejs/node` compatibility runner (`tests/node-compat/`)
@@ -48,6 +49,17 @@ Cork is a C++20 Node.js-compatible JavaScript runtime built on **WebKit JavaScri
 ### 6. Static Standalone Packaging (`CMakeLists.txt`, `.github/workflows/release.yml`)
 - `-DCORK_STATIC_DEPS=ON` statically links all third-party libraries (JSC, WTF, bmalloc, libuv, ICU, OpenSSL, zlib, brotli, zstd, `libstdc++`, `libgcc`) while keeping `libc` dynamic so `.node` N-API addons and glibc NSS work across Linux distributions.
 - `-DCORK_FULLY_STATIC=ON` adds `-static` (and disables `ENABLE_EXPORTS`) to produce a 100% statically linked, single-file ELF executable (~61 MiB stripped) with zero dynamic library dependencies.
+
+### 7. Opt-In Rust Core (`rust/cork_rust/`, `-DCORK_ENABLE_RUST=ON`)
+- Compiled as a `std`-only `staticlib` (`lto = true`, `panic = "abort"`, zero third-party crates) targeting both `x86_64-unknown-linux-gnu` and `x86_64-unknown-linux-gnux32`.
+- Exposed to C++ via fixed-width C ABI declarations in `rust/cork_rust/include/cork_rust.h` (zero raw `long` types, preserving `x32` ABI safety).
+- Default is `-DCORK_ENABLE_RUST=OFF`, keeping pure-C++20 fallbacks intact across every integrated file.
+- Migrated Rust modules under `rust/cork_rust/src/`:
+  - **WebAssembly**: `wasm_validator.rs` (binary structural validator) and `wasm_runtime.rs` (Wasm 1.0 + Post-MVP decoder, instantiator, and stack-machine interpreter)
+  - **Module Loader & CLI**: `resolver.rs` (unified CJS/ESM resolver & path/URL helpers), `esm_loader.rs` (data URL & `import.meta` helpers), `cjs_lexer.rs` (CJS named-export lexer, ESM detector, TLA scanner, wrapper builder), and `cli.rs` (CLI argument & `NODE_OPTIONS` parser)
+  - **Event Loop & Timers**: `event_loop.rs` (nextTick/microtask turn checkpoint & timer wheel) and `timers.rs` (JS timers binding state machine)
+  - **Core Bindings**: `buffer.rs` (all 7 Buffer codecs, bulk ops, typed numeric I/O), `worker.rs` (`worker_threads` & `MessagePort` cross-thread queues), `net.rs` (TCP/IPC, UDP, `dns`, and `c-ares` queues + `DNS_ORDER_*` sorting), `child_process.rs` (stdio parsing, signal mapping, IPC line framing, async child/IPC queues), `fs.rs` (open flags, thread-safe async completion queue, stat/timespec/watch helpers, `Dir` cursor registry), `process_os.rs` (`hrtime`, `cpuUsage`, credential parsing, MAC/CIDR formatting), and `crypto_tls_zlib.rs` (UUID v4, `randomInt` bounds, constant-time `timingSafeEqual`, ALPN wire matching, RAII thread-local handle registry)
+  - **N-API**: `napi.rs` (thread-safe bounded `napi_threadsafe_function` queue & lifecycle state machine, deduplicating LIFO env cleanup-hook registry)
 
 ## Historical Phase & Track Reports
 
