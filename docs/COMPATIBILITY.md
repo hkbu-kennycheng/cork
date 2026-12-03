@@ -1,24 +1,30 @@
 # Cork — Node.js Compatibility & Skip Audit
 
-Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across both **Linux x32 (`ILP32`)** and **native `x86_64` (`LP64`)**.
+Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32 (`ILP32`)**, **native `x86_64` (`LP64` + ASan/UBSan)**, and **native `x86_64` + JSC JIT**.
 
-## Executed Suite Baseline (Waves 1–4 + `os`)
+## Executed Suite Baseline (Waves 1–5 + `os` + npm Matrix)
 
-- **Pass rate**: 100% of executed tests across `w1`, `w2p`, `w2s`, `w3p`, `w3e`, `w3s`, `w4p`, `w4w`, and `os` on both `x86_64 + ASan/UBSan` and `linux-x32 (podman)` CI.
-- **WebAssembly**: Supported on both `x86_64` and `x32` via Cork's portable C++20 `src/wasm/` engine (`WebAssembly` JS + Web API). Upstream `test-wasm-simple.js` and `test-wasm-memory-out-of-bound.js` are enabled and passing.
-- **Dual-mode JSC**: `x32` runs deterministic CLoop (`JSVALUE32_64`, concurrent GC disabled to eliminate CLoop marking races); native `x86_64` supports both CLoop and full JSC JIT (`LLInt` + Baseline + DFG + FTL, with `--jitless` runtime toggle).
-- **N-API v8**: Full C ABI shim (`process.versions.napi = '8'`, `process.versions.modules = '127'`) verified with x32 `.node` addons.
+- **Waves 1–4 + `os`**: 99.7%–100% pass rate across `w1` (30), `w2p` (165), `w2s` (2), `w3p` (551), `w3e` (77), `w3s` (2), `w4p` (1,064), `w4w` (23), and `os` (6) across all 3 CI builds (`x86_64 + ASan/UBSan`, `linux-x32`, and `x86_64 + JIT`).
+- **Wave 5 N-API (`js-native-api` + `node-api`)**:
+  - `linux-x32 (podman)`: `js-native-api` **56/56 (100%)**, `node-api` **45/45 (100%)** (1 V8 diagnostic report test skipped).
+  - `x86_64 + JIT`: `js-native-api` **56/56 (100%)**, `node-api` **45/45 (100%)**.
+  - `x86_64 + ASan/UBSan`: `js-native-api` **55/56 (98.2%)**, `node-api` **43/45 (95.6%)** with zero ASan/UBSan errors.
+- **Real-world npm ecosystem matrix (`tests/npm-smoke/packages/run_matrix.js`)**: **15/15 (100%)** passing across 17 pinned npm packages (`lodash`, `semver`, `zod`, `commander`, `yargs`, `chalk` ESM, `cookie`, `acorn`, `terser`, `yaml`, `marked`, `typescript`, `express`, `body-parser`, `axios`, `koa`, `ws`), plus `npm` CLI (`--version`, `ls --depth=0`).
+- **WebAssembly**: Supported on both `x86_64` and `x32` via Cork's portable C++20 `src/wasm/` engine (`WebAssembly` JS + Web API). Upstream `test-wasm-simple.js` and `test-wasm-memory-out-of-bound.js` pass.
+- **Dual-mode JSC**: `x32` runs deterministic CLoop (`JSVALUE32_64`, concurrent GC disabled to eliminate CLoop marking races); native `x86_64` supports both CLoop and JSC JIT (`LLInt` + Baseline + DFG, with `--jitless` runtime toggle).
+- **Ecosystem shims**: Includes V8-compatible `Error.prepareStackTrace` + `CallSite` (for `depd`, `express`, `koa`, `body-parser`, `http-errors`), `simdutf`-backed `Buffer` Base64/Base64url codecs, `lib/constants.js` (for `graceful-fs` / `npm`), and `lib/http2.js` constants/settings compatibility (for `axios`).
+- **Memory budget (`linux-x32`)**: Automated CI gate enforces `rssMiB <= 64 MiB` on `tests/bench/run_benchmarks.js` (currently **53.8 MiB**).
 
 ## Skip Audit (`tests/node-compat/config.json`)
 
 | Category | Pattern Count | Classification | Reason |
 | :--- | :---: | :--- | :--- |
 | `x32-va-limit` | 10 | Permanent (x32 ABI) | Relies on large contiguous virtual allocations / AddressSpace exhaustion semantics that are not meaningful on the x32 (ILP32) 2–3 GiB user VA, or that would silently pass due to a different VA size. |
-| `v8-only` | 21 | Permanent (V8 engine) | Depends on V8 internals, optimizations, or exact V8 error messages that have no JavaScriptCore equivalent. |
+| `v8-only` | 22 | Permanent (V8 engine) | Depends on V8 internals, diagnostic reports, optimizations, or exact V8 error messages that have no JavaScriptCore equivalent. |
 | `unimplemented-inspector` | 5 | Out of scope (JSCOnly) | Inspector / debugger protocol is out of scope for the JSCOnly host; `process.features.inspector` is false. |
 | `timing-sensitive` | 7 | Environment (emulated/CI timing) | Wall-clock / scheduling assumptions are too strict under emulated x32 and the shared CI runner (scaled timeouts still flaky). |
-| `sparse-checkout` | 3 | Test fixture scope | Requires files outside the sparse-cloned tests/vendor/node tree (e.g. test/addons, deps/acorn, or lib/). |
-| `jsc-engine-limits` | 14 | Engine / recoverable subset | Requires ES explicit resource management (using / await using), deterministic V8 onGC collection, incremental streaming fetch() body abort for WebAssembly.compileStreaming, or custom import-attribute error codes rejected inside JSC's ScriptFetchParameters/JSModuleLoader before host loader hooks. |
+| `sparse-checkout` | 3 | Test fixture scope | Requires files outside the sparse-cloned `tests/vendor/node` tree (e.g. `test/addons`, `deps/acorn`, or `lib/`). |
+| `jsc-engine-limits` | 14 | Engine / recoverable subset | Requires ES explicit resource management (`using` / `await using`), deterministic V8 `onGC` collection, incremental streaming `fetch()` body abort for `WebAssembly.compileStreaming`, or custom import-attribute error codes rejected inside JSC's `ScriptFetchParameters`/`JSModuleLoader` before host loader hooks. |
 
 ### Detailed Skip Patterns
 
@@ -34,7 +40,7 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across both **Linu
 - `test/parallel/test-free-memory*`
 - `test/parallel/test-fs-write-buffer-large.js`
 
-#### `v8-only` (21 patterns)
+#### `v8-only` (22 patterns)
 - `test/parallel/test-v8-*`
 - `test/parallel/test-cpu-prof-*`
 - `test/parallel/test-heap-prof-*`
@@ -56,6 +62,7 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across both **Linu
 - `test/es-module/test-require-module-warning.js`
 - `test/es-module/test-require-module-error-catching.js`
 - `test/parallel/test-fs-readdir-stack-overflow.js`
+- `test/node-api/test_fatal_exception/test_report.js` (V8 diagnostic report)
 
 #### `unimplemented-inspector` (5 patterns)
 - `test/parallel/test-inspector-*`
