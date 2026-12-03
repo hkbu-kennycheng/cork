@@ -43,6 +43,29 @@ sudo apt-get update && sudo apt-get install -y \
    cmake --build build-jsc -j1
    ```
 
+### Building with Opt-In Rust (`-DCORK_ENABLE_RUST=ON`)
+
+Cork's Rust core (`rust/cork_rust/`) requires only the Rust standard toolchain (no external crates). To build and test with Rust enabled on `x86_64` (and cross-check `linux-x32`):
+
+```bash
+# Run Rust unit tests (36 tests)
+cargo test --manifest-path rust/cork_rust/Cargo.toml
+
+# Optional: verify Linux x32 staticlib cross-compilation
+rustup target add x86_64-unknown-linux-gnux32
+cargo build --manifest-path rust/cork_rust/Cargo.toml --release --target x86_64-unknown-linux-gnux32
+
+# Configure and build Cork with Rust enabled
+cmake -S . -B build-jsc -G Ninja \
+  -DCORK_ABI=native \
+  -DCORK_ENABLE_JSC=ON \
+  -DCORK_ENABLE_RUST=ON \
+  -DCORK_LIBUV_BUILD_DIR="$PWD/build/deps/libuv-host" \
+  -DCORK_JSC_BUILD_DIR="$PWD/build/jsc-host-jit"
+cmake --build build-jsc -j1
+ctest --test-dir build-jsc --timeout 15 --output-on-failure  # 12/12 including rust_ffi
+```
+
 ### Building Static Standalone Release Binaries
 
 Cork provides two CMake static-linking modes:
@@ -122,11 +145,12 @@ Cork uses a pinned Gentoo x32 container (`docker/Dockerfile.x32` / `docker.io/ke
 
 ### CI (`.github/workflows/ci.yml`)
 
-Every push and pull request runs four jobs:
+Every push and pull request runs five jobs:
 1. **`Runner self-tests`** — Validates `tests/node-compat/run.py` against upstream Node test fixtures.
 2. **`Build A · x86_64 + ASan/UBSan`** — Builds Cork with AddressSanitizer + UndefinedBehaviorSanitizer, runs CTest (11/11), C/C++20 N-API addons, npm smoke + 17-package real-world matrix, stress tests, and Waves 1–5 + `os`.
 3. **`Build B · linux-x32 (podman)`** — Runs `check-no-long.py`, builds Cork for Linux x32 inside Podman, verifies CTest (11/11), x32 C/C++20 N-API addons, npm smoke + 17-package matrix, stress tests, enforces the `<= 64 MiB` RSS budget gate, and runs Waves 1–5 + `os` on x32.
 4. **`Build C · x86_64 + JIT`** — Builds Cork against cached x86_64 JIT JSC (`LLInt` + Baseline + DFG), verifies JIT and `--jitless` runtime modes, and runs CTest (11/11), Waves 1–5 + `os`, npm smoke + 17-package matrix, and benchmarks.
+5. **`Build D · Rust (x86_64 + linux-x32)`** — Runs `cargo test` (36/36), builds and tests Cork with `-DCORK_ENABLE_RUST=ON` on both native `x86_64` and `linux-x32` (Podman), and verifies CTest (12/12 including `rust_ffi`), npm smoke, and the 17-package real-world matrix.
 
 ### Cutting a GitHub Release (`.github/workflows/release.yml`)
 
