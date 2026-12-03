@@ -279,6 +279,20 @@ void cork_rust_esm_decode_data_url(const char* url, size_t len,
 void cork_rust_esm_extract_cjs_reexports(const char* src, size_t len,
                                          char*** out_specs, size_t* out_count);
 
+
+// ---------------------------------------------------------------------------
+// CJS Lexer & Wrapper Builder FFI
+// ---------------------------------------------------------------------------
+
+char* cork_rust_cjs_wrap_source(const char* src, size_t len);
+uint32_t cork_rust_cjs_contains_esm_syntax(const char* src, size_t len);
+void cork_rust_cjs_lex_named_exports(const char* src, size_t len,
+                                     char*** out_names, size_t* out_count);
+char* cork_rust_cjs_build_esm_wrapper(const char* cjs_id, size_t id_len,
+                                      const char* const* names,
+                                      const size_t* name_lens,
+                                      size_t num_names);
+
 #ifdef __cplusplus
 }
 #endif

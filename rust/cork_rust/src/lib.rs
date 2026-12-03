@@ -5,6 +5,7 @@ use std::ffi::CString;
 use std::os::raw::c_char;
 use std::sync::Arc;
 
+mod cjs_lexer;
 mod esm_loader;
 mod resolver;
 mod wasm_runtime;
@@ -1026,4 +1027,44 @@ pub extern "C" fn cork_rust_esm_extract_cjs_reexports(
 ) {
     let specs = esm_loader::extract_cjs_reexport_specifiers(str_from_raw(src, len));
     write_string_list(specs, out_specs, out_count);
+}
+
+// ---------------------------------------------------------------------------
+// CJS Lexer & Wrapper Builder FFI
+// ---------------------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cjs_wrap_source(src: *const c_char, len: usize) -> *mut c_char {
+    to_c_string(cjs_lexer::wrap_cjs_source(str_from_raw(src, len)))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cjs_contains_esm_syntax(src: *const c_char, len: usize) -> u32 {
+    if cjs_lexer::contains_esm_syntax(str_from_raw(src, len)) { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cjs_lex_named_exports(
+    src: *const c_char,
+    len: usize,
+    out_names: *mut *mut *mut c_char,
+    out_count: *mut usize,
+) {
+    let names = cjs_lexer::lex_cjs_named_exports(str_from_raw(src, len));
+    write_string_list(names, out_names, out_count);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cjs_build_esm_wrapper(
+    cjs_id: *const c_char,
+    id_len: usize,
+    names: *const *const c_char,
+    name_lens: *const usize,
+    num_names: usize,
+) -> *mut c_char {
+    let name_list = read_string_list(names, name_lens, num_names);
+    to_c_string(cjs_lexer::build_cjs_esm_wrapper(
+        str_from_raw(cjs_id, id_len),
+        &name_list,
+    ))
 }
