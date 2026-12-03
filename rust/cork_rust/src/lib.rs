@@ -13,6 +13,7 @@ mod event_loop;
 mod resolver;
 mod wasm_runtime;
 mod wasm_validator;
+mod worker;
 
 fn str_from_raw<'a>(data: *const c_char, len: usize) -> &'a str {
     if data.is_null() || len == 0 {
@@ -1791,4 +1792,338 @@ pub extern "C" fn cork_rust_buf_write_float(
 pub extern "C" fn cork_rust_buf_parse_i64_decimal(s: *const u8, len: usize) -> i64 {
     let bytes = if s.is_null() || len == 0 { &[] } else { unsafe { slice::from_raw_parts(s, len) } };
     buffer::parse_i64_decimal(bytes)
+}
+
+// ---------------------------------------------------------------------------
+// Worker Threads & MessagePort FFI
+// ---------------------------------------------------------------------------
+
+pub struct CorkRustWorkerEvents(worker::WorkerEvents);
+
+#[repr(C)]
+pub struct CorkRustWorkerStdioChunk {
+    pub fd: i32,
+    pub data: *mut u8,
+    pub len: usize,
+}
+
+#[repr(C)]
+pub struct CorkRustWorkerEventBatch {
+    pub online: u8,
+    pub exited: u8,
+    pub exit_code: i32,
+    pub error_message: *mut c_char,
+    pub chunks: *mut CorkRustWorkerStdioChunk,
+    pub num_chunks: usize,
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_ptr_list_free(items: *mut *mut core::ffi::c_void, count: usize) {
+    if !items.is_null() && count > 0 {
+        unsafe {
+            let slice_ptr = core::ptr::slice_from_raw_parts_mut(items, count);
+            let _ = Box::from_raw(slice_ptr);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_create_channel(out_id1: *mut i32, out_id2: *mut i32) {
+    let (id1, id2) = worker::create_channel();
+    if !out_id1.is_null() {
+        unsafe { *out_id1 = id1; }
+    }
+    if !out_id2.is_null() {
+        unsafe { *out_id2 = id2; }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_get_wake(id: i32) -> *mut core::ffi::c_void {
+    worker::port_get_wake(id)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_attach(
+    id: i32,
+    new_wake: *mut core::ffi::c_void,
+    out_installed: *mut u8,
+    out_should_unref: *mut u8,
+    out_should_wake: *mut u8,
+) -> u8 {
+    let (res, installed) = worker::attach_port(id, new_wake);
+    if !out_installed.is_null() {
+        unsafe { *out_installed = u8::from(installed); }
+    }
+    if !out_should_unref.is_null() {
+        unsafe { *out_should_unref = u8::from(res.should_unref); }
+    }
+    if !out_should_wake.is_null() {
+        unsafe { *out_should_wake = u8::from(res.should_wake); }
+    }
+    u8::from(res.ok)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_start(
+    id: i32,
+    out_should_ref: *mut u8,
+    out_should_wake: *mut u8,
+) -> *mut core::ffi::c_void {
+    let res = worker::start_port(id);
+    if !out_should_ref.is_null() {
+        unsafe { *out_should_ref = u8::from(res.should_ref); }
+    }
+    if !out_should_wake.is_null() {
+        unsafe { *out_should_wake = u8::from(res.should_wake); }
+    }
+    res.wake
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_ref(
+    id: i32,
+    refed: u8,
+    out_should_ref: *mut u8,
+) -> *mut core::ffi::c_void {
+    let res = worker::ref_port(id, refed != 0);
+    if !out_should_ref.is_null() {
+        unsafe { *out_should_ref = u8::from(res.should_ref); }
+    }
+    res.wake
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_detach(id: i32) -> *mut core::ffi::c_void {
+    worker::detach_port(id)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_close(
+    id: i32,
+    out_self_wake: *mut *mut core::ffi::c_void,
+    out_peer_wake: *mut *mut core::ffi::c_void,
+) {
+    let (sw, pw) = worker::close_port(id);
+    if !out_self_wake.is_null() {
+        unsafe { *out_self_wake = sw; }
+    }
+    if !out_peer_wake.is_null() {
+        unsafe { *out_peer_wake = pw; }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_force_close(id: i32, take_wake: u8) -> *mut core::ffi::c_void {
+    worker::force_close_port(id, take_wake != 0)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_post_check(id: i32) -> i32 {
+    worker::post_check_peer(id)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_enqueue(
+    peer_id: i32,
+    msg_ptr: *mut core::ffi::c_void,
+    out_peer_wake: *mut *mut core::ffi::c_void,
+) -> u8 {
+    let (ok, wake) = worker::enqueue_on_port(peer_id, msg_ptr);
+    if !out_peer_wake.is_null() {
+        unsafe { *out_peer_wake = wake; }
+    }
+    u8::from(ok)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_receive(id: i32) -> *mut core::ffi::c_void {
+    worker::receive_message(id)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_drain(
+    id: i32,
+    out_msgs: *mut *mut *mut core::ffi::c_void,
+    out_count: *mut usize,
+    out_closed: *mut u8,
+) {
+    let (msgs, closed) = worker::drain_port(id);
+    if !out_closed.is_null() {
+        unsafe { *out_closed = u8::from(closed); }
+    }
+    let count = msgs.len();
+    if count == 0 {
+        if !out_msgs.is_null() {
+            unsafe { *out_msgs = ptr::null_mut(); }
+        }
+        if !out_count.is_null() {
+            unsafe { *out_count = 0; }
+        }
+        return;
+    }
+    let boxed = msgs.into_boxed_slice();
+    let raw = Box::into_raw(boxed) as *mut *mut core::ffi::c_void;
+    if !out_msgs.is_null() {
+        unsafe { *out_msgs = raw; }
+    }
+    if !out_count.is_null() {
+        unsafe { *out_count = count; }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_port_take_wake(id: i32) -> *mut core::ffi::c_void {
+    worker::take_port_wake(id)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_events_new() -> *mut CorkRustWorkerEvents {
+    Box::into_raw(Box::new(CorkRustWorkerEvents(worker::WorkerEvents::new())))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_events_free(ev: *mut CorkRustWorkerEvents) {
+    if !ev.is_null() {
+        unsafe { let _ = Box::from_raw(ev); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_events_set_wake(
+    ev: *mut CorkRustWorkerEvents,
+    wake: *mut core::ffi::c_void,
+) {
+    if !ev.is_null() {
+        unsafe { (*ev).0.set_parent_wake(wake); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_events_get_wake(
+    ev: *const CorkRustWorkerEvents,
+) -> *mut core::ffi::c_void {
+    if ev.is_null() {
+        return ptr::null_mut();
+    }
+    unsafe { (*ev).0.get_parent_wake() }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_events_take_wake(
+    ev: *mut CorkRustWorkerEvents,
+) -> *mut core::ffi::c_void {
+    if ev.is_null() {
+        return ptr::null_mut();
+    }
+    unsafe { (*ev).0.take_parent_wake() }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_events_push_stdio(
+    ev: *mut CorkRustWorkerEvents,
+    fd: i32,
+    data: *const u8,
+    len: usize,
+) -> *mut core::ffi::c_void {
+    if ev.is_null() {
+        return ptr::null_mut();
+    }
+    let slice = if data.is_null() || len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(data, len) }
+    };
+    unsafe { (*ev).0.push_stdio(fd, slice) }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_events_mark_online(
+    ev: *mut CorkRustWorkerEvents,
+) -> *mut core::ffi::c_void {
+    if ev.is_null() {
+        return ptr::null_mut();
+    }
+    unsafe { (*ev).0.mark_online() }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_events_set_error_if_empty(
+    ev: *mut CorkRustWorkerEvents,
+    msg: *const c_char,
+    len: usize,
+) {
+    if !ev.is_null() {
+        unsafe { (*ev).0.set_error_if_empty(str_from_raw(msg, len)); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_events_mark_exit(
+    ev: *mut CorkRustWorkerEvents,
+    code: i32,
+    err_msg: *const c_char,
+    err_len: usize,
+) -> *mut core::ffi::c_void {
+    if ev.is_null() {
+        return ptr::null_mut();
+    }
+    let err = if err_msg.is_null() || err_len == 0 {
+        None
+    } else {
+        Some(str_from_raw(err_msg, err_len))
+    };
+    unsafe { (*ev).0.mark_exit(code, err) }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_events_drain(
+    ev: *mut CorkRustWorkerEvents,
+    out_batch: *mut CorkRustWorkerEventBatch,
+) {
+    if ev.is_null() || out_batch.is_null() {
+        return;
+    }
+    let batch = unsafe { (*ev).0.drain() };
+    let mut chunks_vec = Vec::with_capacity(batch.stdio_chunks.len());
+    for (fd, bytes) in batch.stdio_chunks {
+        let len = bytes.len();
+        let data = if len == 0 {
+            ptr::null_mut()
+        } else {
+            Box::into_raw(bytes.into_boxed_slice()) as *mut u8
+        };
+        chunks_vec.push(CorkRustWorkerStdioChunk { fd, data, len });
+    }
+    let num_chunks = chunks_vec.len();
+    let chunks_ptr = if num_chunks == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(chunks_vec.into_boxed_slice()) as *mut CorkRustWorkerStdioChunk
+    };
+    unsafe {
+        (*out_batch).online = u8::from(batch.online);
+        (*out_batch).exited = u8::from(batch.exited);
+        (*out_batch).exit_code = batch.exit_code;
+        (*out_batch).error_message = to_c_string(batch.error_message);
+        (*out_batch).chunks = chunks_ptr;
+        (*out_batch).num_chunks = num_chunks;
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_worker_event_batch_free(batch: *mut CorkRustWorkerEventBatch) {
+    if batch.is_null() {
+        return;
+    }
+    unsafe {
+        cork_rust_string_free((*batch).error_message);
+        if !(*batch).chunks.is_null() && (*batch).num_chunks > 0 {
+            let slice_ptr = core::ptr::slice_from_raw_parts_mut((*batch).chunks, (*batch).num_chunks);
+            let boxed = Box::from_raw(slice_ptr);
+            for c in boxed.iter() {
+                cork_rust_bytes_free(c.data, c.len);
+            }
+        }
+    }
 }

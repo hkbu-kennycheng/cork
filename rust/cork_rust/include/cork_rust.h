@@ -462,6 +462,77 @@ void cork_rust_buf_write_float(uint8_t* data, size_t len, double value,
                                size_t offset, uint8_t be, uint8_t is_double);
 int64_t cork_rust_buf_parse_i64_decimal(const uint8_t* s, size_t len);
 
+// ---------------------------------------------------------------------------
+// Worker Threads & MessagePort FFI
+// ---------------------------------------------------------------------------
+
+typedef struct CorkRustWorkerEvents CorkRustWorkerEvents;
+
+typedef struct CorkRustWorkerStdioChunk {
+  int32_t fd;
+  uint8_t* data;
+  size_t len;
+} CorkRustWorkerStdioChunk;
+
+typedef struct CorkRustWorkerEventBatch {
+  uint8_t online;
+  uint8_t exited;
+  int32_t exit_code;
+  char* error_message;
+  CorkRustWorkerStdioChunk* chunks;
+  size_t num_chunks;
+} CorkRustWorkerEventBatch;
+
+void cork_rust_ptr_list_free(void** items, size_t count);
+
+void cork_rust_port_create_channel(int32_t* out_id1, int32_t* out_id2);
+void* cork_rust_port_get_wake(int32_t id);
+uint8_t cork_rust_port_attach(int32_t id,
+                              void* new_wake,
+                              uint8_t* out_installed,
+                              uint8_t* out_should_unref,
+                              uint8_t* out_should_wake);
+void* cork_rust_port_start(int32_t id,
+                           uint8_t* out_should_ref,
+                           uint8_t* out_should_wake);
+void* cork_rust_port_ref(int32_t id, uint8_t refed, uint8_t* out_should_ref);
+void* cork_rust_port_detach(int32_t id);
+void cork_rust_port_close(int32_t id,
+                          void** out_self_wake,
+                          void** out_peer_wake);
+void* cork_rust_port_force_close(int32_t id, uint8_t take_wake);
+int32_t cork_rust_port_post_check(int32_t id);
+uint8_t cork_rust_port_enqueue(int32_t peer_id,
+                               void* msg_ptr,
+                               void** out_peer_wake);
+void* cork_rust_port_receive(int32_t id);
+void cork_rust_port_drain(int32_t id,
+                          void*** out_msgs,
+                          size_t* out_count,
+                          uint8_t* out_closed);
+void* cork_rust_port_take_wake(int32_t id);
+
+CorkRustWorkerEvents* cork_rust_worker_events_new(void);
+void cork_rust_worker_events_free(CorkRustWorkerEvents* ev);
+void cork_rust_worker_events_set_wake(CorkRustWorkerEvents* ev, void* wake);
+void* cork_rust_worker_events_get_wake(const CorkRustWorkerEvents* ev);
+void* cork_rust_worker_events_take_wake(CorkRustWorkerEvents* ev);
+void* cork_rust_worker_events_push_stdio(CorkRustWorkerEvents* ev,
+                                         int32_t fd,
+                                         const uint8_t* data,
+                                         size_t len);
+void* cork_rust_worker_events_mark_online(CorkRustWorkerEvents* ev);
+void cork_rust_worker_events_set_error_if_empty(CorkRustWorkerEvents* ev,
+                                                const char* msg,
+                                                size_t len);
+void* cork_rust_worker_events_mark_exit(CorkRustWorkerEvents* ev,
+                                        int32_t code,
+                                        const char* err_msg,
+                                        size_t err_len);
+void cork_rust_worker_events_drain(CorkRustWorkerEvents* ev,
+                                   CorkRustWorkerEventBatch* out_batch);
+void cork_rust_worker_event_batch_free(CorkRustWorkerEventBatch* batch);
+
 #ifdef __cplusplus
 }
 #endif
