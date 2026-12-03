@@ -23,6 +23,7 @@ option(CORK_ENABLE_JSC "Build the JSC engine layer" OFF)
 option(CORK_ENABLE_ASAN "Build with ASan/UBSan (host only)" OFF)
 option(CORK_STATIC_DEPS "Statically link third-party deps (ICU, OpenSSL, zlib, brotli, zstd, libstdc++, libgcc) while keeping libc dynamic for N-API dlopen" OFF)
 option(CORK_FULLY_STATIC "Produce a 100% statically linked ELF binary (-static; disables dynamic .node addon dlopen)" OFF)
+option(CORK_ENABLE_RUST "Build and link the Rust cork_rust staticlib" OFF)
 
 if(CORK_FULLY_STATIC)
   set(CORK_STATIC_DEPS ON CACHE BOOL "Forced ON by CORK_FULLY_STATIC" FORCE)
@@ -410,6 +411,47 @@ endif()
 if(CORK_ENABLE_JSC)
   set_target_properties(cork PROPERTIES CXX_STANDARD 23)
   target_compile_options(cork PRIVATE -fno-rtti)
+endif()
+
+
+# ---------------------------------------------------------------------------
+# Optional Rust staticlib (rust/cork_rust)
+# ---------------------------------------------------------------------------
+if(CORK_ENABLE_RUST)
+  find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin" "/usr/local/cargo/bin" REQUIRED)
+  if(CORK_ABI STREQUAL "x32")
+    set(CORK_RUST_TARGET "x86_64-unknown-linux-gnux32")
+  else()
+    set(CORK_RUST_TARGET "x86_64-unknown-linux-gnu")
+  endif()
+  set(CORK_RUST_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/Cargo.toml")
+  set(CORK_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
+  set(CORK_RUST_LIB "${CORK_RUST_TARGET_DIR}/${CORK_RUST_TARGET}/release/libcork_rust.a")
+  add_custom_command(
+    OUTPUT "${CORK_RUST_LIB}"
+    COMMAND "${CARGO_EXECUTABLE}" build
+      --manifest-path "${CORK_RUST_MANIFEST}"
+      --target-dir "${CORK_RUST_TARGET_DIR}"
+      --release
+      --target "${CORK_RUST_TARGET}"
+    DEPENDS "${CORK_RUST_MANIFEST}" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/lib.rs"
+    COMMENT "Building Rust cork_rust staticlib (${CORK_RUST_TARGET})"
+    VERBATIM
+  )
+  add_custom_target(cork_rust_build DEPENDS "${CORK_RUST_LIB}")
+  add_library(cork_rust STATIC IMPORTED GLOBAL)
+  add_dependencies(cork_rust cork_rust_build)
+  set_target_properties(cork_rust PROPERTIES
+    IMPORTED_LOCATION "${CORK_RUST_LIB}"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/include"
+  )
+  target_link_libraries(cork PRIVATE cork_rust)
+  target_compile_definitions(cork PRIVATE CORK_ENABLE_RUST=1)
+
+  add_executable(test_rust_ffi tests/unit/test_rust_ffi.cpp)
+  target_link_libraries(test_rust_ffi PRIVATE cork_abi cork_rust pthread dl m)
+  add_test(NAME rust_ffi COMMAND test_rust_ffi)
+  message(STATUS "Cork: Rust integration enabled (target=${CORK_RUST_TARGET})")
 endif()
 
 # ---------------------------------------------------------------------------
