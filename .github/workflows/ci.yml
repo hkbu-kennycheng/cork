@@ -766,6 +766,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ -L deps/webkit ]; then rm -f deps/webkit; fi
           mkdir -p build-rust-x32 deps/webkit build/jsc-x32 build/deps/libuv-x32
           cargo build             --manifest-path rust/cork_rust/Cargo.toml             --target-dir "$PWD/build-rust-x32/rust-target"             --release             --target x86_64-unknown-linux-gnux32
           RUST_X32_LIB="/build-rust-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
