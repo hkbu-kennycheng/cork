@@ -5,7 +5,8 @@ const path = require('path');
 async function main() {
   assert.strictEqual(process.versions.napi, '8');
 
-  const addonPath = path.resolve(__dirname, '../../build-x32/addon_x32_test.node');
+  const addonDir = process.env.CORK_NAPI_ADDON_DIR || path.resolve(__dirname, '../../build-x32');
+  const addonPath = path.join(addonDir, 'addon_x32_test.node');
   const addon = require(addonPath);
 
   // 1. x32 ABI sizes inside compiled .node addon
