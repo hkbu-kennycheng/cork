@@ -5,6 +5,7 @@ use std::ffi::CString;
 use std::os::raw::c_char;
 use std::sync::Arc;
 
+mod esm_loader;
 mod resolver;
 mod wasm_runtime;
 mod wasm_validator;
@@ -938,4 +939,91 @@ pub extern "C" fn cork_rust_resolver_require_resolve(
             0
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// ESM Loader Core Helpers FFI
+// ---------------------------------------------------------------------------
+
+fn write_string_list(items: Vec<String>, out_items: *mut *mut *mut c_char, out_count: *mut usize) {
+    let ptrs: Vec<*mut c_char> = items.into_iter().map(to_c_string).collect();
+    let count = ptrs.len();
+    let boxed = ptrs.into_boxed_slice();
+    let raw = Box::into_raw(boxed) as *mut *mut c_char;
+    if !out_items.is_null() {
+        unsafe { *out_items = raw; }
+    }
+    if !out_count.is_null() {
+        unsafe { *out_count = count; }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_string_list_free(items: *mut *mut c_char, count: usize) {
+    if items.is_null() {
+        return;
+    }
+    unsafe {
+        let slice_ptr = core::ptr::slice_from_raw_parts_mut(items, count);
+        let boxed = Box::from_raw(slice_ptr);
+        for &p in boxed.iter() {
+            cork_rust_string_free(p);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_esm_lex_json_top_level_keys(
+    json: *const c_char,
+    len: usize,
+    out_keys: *mut *mut *mut c_char,
+    out_count: *mut usize,
+) {
+    let keys = esm_loader::lex_json_top_level_keys(str_from_raw(json, len));
+    write_string_list(keys, out_keys, out_count);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_esm_build_json_source(
+    json: *const c_char,
+    len: usize,
+) -> *mut c_char {
+    to_c_string(esm_loader::build_json_esm_source(str_from_raw(json, len)))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_esm_compute_import_meta(
+    url: *const c_char,
+    len: usize,
+    out_url: *mut *mut c_char,
+    out_filename: *mut *mut c_char,
+    out_dirname: *mut *mut c_char,
+) {
+    let (u, f, d) = esm_loader::compute_import_meta(str_from_raw(url, len));
+    if !out_url.is_null() { unsafe { *out_url = to_c_string(u); } }
+    if !out_filename.is_null() { unsafe { *out_filename = to_c_string(f); } }
+    if !out_dirname.is_null() { unsafe { *out_dirname = to_c_string(d); } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_esm_decode_data_url(
+    url: *const c_char,
+    len: usize,
+    out_mime: *mut *mut c_char,
+    out_payload: *mut *mut c_char,
+) {
+    let (mime, payload) = esm_loader::decode_data_url(str_from_raw(url, len));
+    if !out_mime.is_null() { unsafe { *out_mime = to_c_string(mime); } }
+    if !out_payload.is_null() { unsafe { *out_payload = to_c_string(payload); } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_esm_extract_cjs_reexports(
+    src: *const c_char,
+    len: usize,
+    out_specs: *mut *mut *mut c_char,
+    out_count: *mut usize,
+) {
+    let specs = esm_loader::extract_cjs_reexport_specifiers(str_from_raw(src, len));
+    write_string_list(specs, out_specs, out_count);
 }

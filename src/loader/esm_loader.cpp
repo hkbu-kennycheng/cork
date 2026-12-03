@@ -7,6 +7,9 @@
 //
 // x32 ABI: int32_t/int64_t/size_t only; no `long`.
 #include "loader/esm_loader.hpp"
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
 
 #include <cctype>
 #include <string>
@@ -22,7 +25,25 @@ namespace loader {
 namespace {
 
 constexpr size_t kNpos = std::string_view::npos;
+#if defined(CORK_ENABLE_RUST)
+std::string TakeRustString(char* p) {
+  if (!p) return {};
+  std::string s(p);
+  cork_rust_string_free(p);
+  return s;
+}
+std::vector<std::string> TakeRustStringList(char** items, size_t count) {
+  std::vector<std::string> out;
+  out.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    out.emplace_back(items[i] ? items[i] : "");
+  }
+  cork_rust_string_list_free(items, count);
+  return out;
+}
+#endif
 
+#if !defined(CORK_ENABLE_RUST)
 bool JsonIsIdentStart(char c) {
   return std::isalpha(static_cast<unsigned char>(c)) || c == '_' || c == '$';
 }
@@ -44,6 +65,7 @@ size_t JsonSkipString(std::string_view s, size_t i) {
   return kNpos;
 }
 
+#endif
 void JsonStripBom(std::string_view* s) {
   if (s->size() >= 3 && static_cast<unsigned char>((*s)[0]) == 0xEF &&
       static_cast<unsigned char>((*s)[1]) == 0xBB &&
@@ -54,6 +76,7 @@ void JsonStripBom(std::string_view* s) {
 
 // True if `name` is a valid JS identifier and not a reserved word
 // (for `export const <name> = ...`).
+#if !defined(CORK_ENABLE_RUST)
 bool IsJsIdentifier(std::string_view name) {
   if (name.empty() || !JsonIsIdentStart(name[0])) return false;
   static const char* kReserved[] = {
@@ -131,9 +154,16 @@ std::string UnescapeJsonKey(std::string_view raw) {
   return out;
 }
 
+#endif
 }  // namespace
 
 std::vector<std::string> LexJsonTopLevelKeys(std::string_view json) {
+#if defined(CORK_ENABLE_RUST)
+  char** keys = nullptr;
+  size_t count = 0;
+  cork_rust_esm_lex_json_top_level_keys(json.data(), json.size(), &keys, &count);
+  return TakeRustStringList(keys, count);
+#else
   std::vector<std::string> out;
   JsonStripBom(&json);
 
@@ -187,9 +217,14 @@ std::vector<std::string> LexJsonTopLevelKeys(std::string_view json) {
     ++j;
   }
   return out;
+#endif
 }
 
 std::string BuildJsonEsmSource(std::string_view json_source) {
+#if defined(CORK_ENABLE_RUST)
+  return TakeRustString(
+      cork_rust_esm_build_json_source(json_source.data(), json_source.size()));
+#else
   std::string_view body = json_source;
   JsonStripBom(&body);
 
@@ -226,6 +261,7 @@ std::string BuildJsonEsmSource(std::string_view json_source) {
     out += "export const " + key + " = __json[\"" + key + "\"];\n";
   }
   return out;
+#endif
 }
 
 std::string BuildBuiltinEsmSource(const std::string& builtin_id,
@@ -235,6 +271,17 @@ std::string BuildBuiltinEsmSource(const std::string& builtin_id,
 }
 
 ImportMetaInfo ComputeImportMeta(const std::string& url) {
+#if defined(CORK_ENABLE_RUST)
+  char* u = nullptr;
+  char* fn = nullptr;
+  char* dn = nullptr;
+  cork_rust_esm_compute_import_meta(url.data(), url.size(), &u, &fn, &dn);
+  ImportMetaInfo info;
+  info.url = TakeRustString(u);
+  info.filename = TakeRustString(fn);
+  info.dirname = TakeRustString(dn);
+  return info;
+#else
   ImportMetaInfo info;
   info.url = url;
   if (url.compare(0, 5, "file:") == 0) {
@@ -247,6 +294,7 @@ ImportMetaInfo ComputeImportMeta(const std::string& url) {
     }
   }
   return info;
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -277,6 +325,14 @@ ResolveResult EsmLoaderCore::Resolve(std::string_view specifier,
 }
 
 static std::string DecodeDataUrl(std::string_view url, std::string* mime_out) {
+#if defined(CORK_ENABLE_RUST)
+  char* mime = nullptr;
+  char* payload = nullptr;
+  cork_rust_esm_decode_data_url(url.data(), url.size(), &mime, &payload);
+  std::string m = TakeRustString(mime);
+  if (mime_out) *mime_out = std::move(m);
+  return TakeRustString(payload);
+#else
   size_t comma = url.find(',');
   if (comma == kNpos) return {};
   std::string_view meta = url.substr(5, comma - 5);
@@ -330,6 +386,7 @@ static std::string DecodeDataUrl(std::string_view url, std::string* mime_out) {
     }
   }
   return decoded;
+#endif
 }
 
 EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
@@ -428,8 +485,17 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
       // Also follow simple CJS re-exports: `module.exports = require('...')`
       // and Babel/TS `__exportStar` (`Object.keys(x).forEach(...)` over `require('...')`).
       {
-        std::string_view src_sv = loaded->source;
         std::vector<std::string> reexport_specs;
+#if defined(CORK_ENABLE_RUST)
+        {
+          char** specs_ptr = nullptr;
+          size_t specs_cnt = 0;
+          cork_rust_esm_extract_cjs_reexports(loaded->source.data(), loaded->source.size(),
+                                              &specs_ptr, &specs_cnt);
+          reexport_specs = TakeRustStringList(specs_ptr, specs_cnt);
+        }
+#else
+        std::string_view src_sv = loaded->source;
         // Find `module.exports = require('...')`
         for (size_t pos = 0; (pos = src_sv.find("module.exports", pos)) != std::string_view::npos; pos += 14) {
           size_t q = pos + 14;
@@ -469,6 +535,7 @@ EsmSource EsmLoaderCore::Fetch(const ResolveResult& result) {
             }
           }
         }
+#endif
         if (!reexport_specs.empty()) {
           std::string parent_dir;
           try {

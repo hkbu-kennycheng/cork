@@ -443,7 +443,7 @@ if(CORK_ENABLE_RUST)
         --target-dir "${CORK_RUST_TARGET_DIR}"
         --release
         --target "${CORK_RUST_TARGET}"
-      DEPENDS "${CORK_RUST_MANIFEST}" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/lib.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_validator.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/resolver.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_runtime.rs"
+      DEPENDS "${CORK_RUST_MANIFEST}" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/lib.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_validator.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/resolver.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_runtime.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/esm_loader.rs"
       COMMENT "Building Rust cork_rust staticlib (${CORK_RUST_TARGET})"
       VERBATIM
     )

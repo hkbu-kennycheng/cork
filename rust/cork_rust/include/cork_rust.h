@@ -259,6 +259,26 @@ int32_t cork_rust_resolver_require_resolve(CorkRustResolver* r,
                                            char** out_dep0128,
                                            CorkRustResolverError* out_err);
 
+
+// ---------------------------------------------------------------------------
+// ESM Loader Core Helpers FFI
+// ---------------------------------------------------------------------------
+
+void cork_rust_string_list_free(char** items, size_t count);
+
+void cork_rust_esm_lex_json_top_level_keys(const char* json, size_t len,
+                                           char*** out_keys, size_t* out_count);
+char* cork_rust_esm_build_json_source(const char* json, size_t len);
+void cork_rust_esm_compute_import_meta(const char* url, size_t len,
+                                       char** out_url,
+                                       char** out_filename,
+                                       char** out_dirname);
+void cork_rust_esm_decode_data_url(const char* url, size_t len,
+                                   char** out_mime,
+                                   char** out_payload);
+void cork_rust_esm_extract_cjs_reexports(const char* src, size_t len,
+                                         char*** out_specs, size_t* out_count);
+
 #ifdef __cplusplus
 }
 #endif
