@@ -917,8 +917,8 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
 }
 
 [[gnu::noinline]] static void ScrubNativeStack() {
-  volatile uint64_t scrub[512];
-  for (size_t i = 0; i < 512; ++i) scrub[i] = 0;
+  volatile uint64_t scrub[2048];
+  for (size_t i = 0; i < 2048; ++i) scrub[i] = 0;
 }
 
 static void ScrubDeadCLoopRegisters(JSC::VM& vm) {
@@ -944,6 +944,11 @@ void CorkGlobalObject::installGc() {
         ScrubDeadCLoopRegisters(vm);
         JSC::sanitizeStackForVM(vm);
         vm.finalizeSynchronousJSExecution();
+        vm.heap.collectNow(JSC::Synchronousness::Sync,
+                           JSC::GCRequest(JSC::CollectionScope::Full));
+        ScrubNativeStack();
+        ScrubDeadCLoopRegisters(vm);
+        JSC::sanitizeStackForVM(vm);
         vm.heap.collectNow(JSC::Synchronousness::Sync,
                            JSC::GCRequest(JSC::CollectionScope::Full));
         cork::napi_impl::DrainPendingFinalizers(g);

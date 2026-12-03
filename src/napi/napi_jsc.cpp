@@ -599,6 +599,10 @@ JSC::EncodedJSValue NapiClassConstructorTrampoline(JSC::JSGlobalObject* global,
   JSC::JSValue js_ret = ret ? ToJS(ret) : JSC::JSValue(instance);
   if (env->scopes.size() > 1) env->scopes.pop_back();
   if (!js_ret.isObject()) js_ret = instance;
+  for (size_t ai = 0; ai < frame->argumentCount(); ++ai) {
+    frame->registers()[JSC::CallFrame::argumentOffset(static_cast<int>(ai))] =
+        JSC::JSValue();
+  }
   return JSC::JSValue::encode(js_ret);
 }
 
@@ -3287,6 +3291,15 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_make_callback(
     if (cs.exception()) (void)cs.tryClearException();
   }
 
+  if (context && context->weak_resource &&
+      HasExecArgvFlag(env, "--gc-global")) {
+    JSC::VM& gvm = env->global->vm();
+    JSC::sanitizeStackForVM(gvm);
+    gvm.finalizeSynchronousJSExecution();
+    gvm.heap.collectNow(JSC::Synchronousness::Sync,
+                        JSC::GCRequest(JSC::CollectionScope::Full));
+    cork::napi_impl::DrainPendingFinalizers(env->global);
+  }
   CallAsyncHooksBefore(env, context);
   napi_status st = napi_call_function(env, recv, func, argc, argv, result);
   CallAsyncHooksAfter(env, context);

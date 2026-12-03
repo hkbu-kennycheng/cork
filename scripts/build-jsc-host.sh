@@ -187,9 +187,16 @@ cmake -S "${WEBKIT}" -B "${BUILD_DIR}" -G Ninja \
   -DCMAKE_INSTALL_PREFIX="${BUILD_DIR}/install"
 
 # --- 6. Build ---------------------------------------------------------------
+# Ensure no non-symlink duplicate headers remain in PrivateHeaders/JavaScriptCore
+# (GCC #pragma once compares canonical paths and errors if a copied file shadows
+# the source header).
 if [[ -d "${BUILD_DIR}/JavaScriptCore/PrivateHeaders/JavaScriptCore" ]]; then
-  cp -f "${WEBKIT}/Source/JavaScriptCore/bytecode/InlineCacheCompiler.h" "${BUILD_DIR}/JavaScriptCore/PrivateHeaders/JavaScriptCore/" 2>/dev/null || true
-  cp -f "${WEBKIT}/Source/JavaScriptCore/jit/JIT.h" "${BUILD_DIR}/JavaScriptCore/PrivateHeaders/JavaScriptCore/" 2>/dev/null || true
+  for h in InlineCacheCompiler.h JIT.h; do
+    target="${BUILD_DIR}/JavaScriptCore/PrivateHeaders/JavaScriptCore/${h}"
+    if [[ -f "${target}" && ! -L "${target}" ]]; then
+      rm -f "${target}"
+    fi
+  done
 fi
 echo "==> Building target 'jsc' (-j${JOBS})" 
 ninja -C "${BUILD_DIR}" -j "${JOBS}" jsc

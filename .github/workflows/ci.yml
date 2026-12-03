@@ -369,14 +369,17 @@ jobs:
               /build-x32/cork /cork/tests/stress/test_stress_large_sparse_file.js
               /build-x32/cork /cork/tests/stress/test_stress_worker_churn.js
               /build-x32/cork /cork/tests/bench/run_benchmarks.js --json /reports/bench.json
-              /build-x32/cork -e '
-                const assert = require("assert");
-                const b = require("/reports/bench.json");
-                console.log("x32 RSS budget check:", b.rssMiB, "MiB (limit <= 64 MiB)");
-                assert.ok(b.rssMiB <= 64, "x32 RSS exceeded 64 MiB budget: " + b.rssMiB);
-              '
             fi
           "
+          if [ "${HAS_JSC}" = "true" ] && [ -f reports/x32/bench.json ]; then
+            python3 -c '
+import json, sys
+b = json.load(open("reports/x32/bench.json"))
+rss = b["rssMiB"]
+print(f"x32 RSS budget check: {rss} MiB (limit <= 64 MiB)")
+assert rss <= 64, f"x32 RSS exceeded 64 MiB budget: {rss}"
+'
+          fi
 
       - name: Prepare upstream node tests
         if: ${{ steps.x32env.outputs.has_jsc == 'true' && steps.x32env.outputs.has_cached_node_tests != 'true' }}
@@ -479,11 +482,7 @@ jobs:
           elif [ -r "${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}/lib/libJavaScriptCore.a" ]; then
             HOST_JIT_JSC="${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}"
             HIT="true"
-          elif [ -d "${CACHE_ROOT}/jsc-host-jit-dd334a903bb4a413" ]; then
-            HOST_JIT_JSC="${CACHE_ROOT}/jsc-host-jit-dd334a903bb4a413"
-            if [ -r "${HOST_JIT_JSC}/lib/libJavaScriptCore.a" ]; then
-              HIT="true"
-            fi
+
           else
             HOST_JIT_JSC="${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}"
           fi
