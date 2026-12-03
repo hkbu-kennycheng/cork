@@ -4,9 +4,36 @@
 #include <cstdint>
 #include <cstdio>
 
+#if defined(CORK_ENABLE_RUST)
+#include <memory>
+#include "cork_rust.h"
+#endif
+
 namespace cork {
 
+#if defined(CORK_ENABLE_RUST)
+namespace {
+
+void InvokeAndDeleteImmediateCb(void* p) {
+  std::unique_ptr<Callback> cb(static_cast<Callback*>(p));
+  if (*cb) (*cb)();
+}
+
+void DeleteImmediateCb(void* p) {
+  delete static_cast<Callback*>(p);
+}
+
+void RunCheckpointTrampoline(void* p) {
+  static_cast<EventLoop*>(p)->RunCheckpoint();
+}
+
+}  // namespace
+#endif
+
 EventLoop::EventLoop() : timers_(&loop_) {
+#if defined(CORK_ENABLE_RUST)
+  rust_immediates_ = cork_rust_immediate_new();
+#endif
   uv_loop_init(&loop_);
   uv_loop_set_data(&loop_, this);
   // Now that the loop is initialised, bring up the timer wheel's uv_timer_t.
@@ -58,6 +85,12 @@ EventLoop::~EventLoop() {
       if (uv_loop_close(&loop_) != UV_EBUSY) break;
     }
   }
+#if defined(CORK_ENABLE_RUST)
+  if (rust_immediates_) {
+    cork_rust_immediate_free(rust_immediates_, DeleteImmediateCb);
+    rust_immediates_ = nullptr;
+  }
+#endif
 }
 
 void EventLoop::OnTickKick(uv_async_t* /*handle*/) {
@@ -67,15 +100,13 @@ void EventLoop::OnTickKick(uv_async_t* /*handle*/) {
 }
 
 uint64_t EventLoop::SetImmediate(Callback cb) {
+#if defined(CORK_ENABLE_RUST)
+  const uint64_t id = cork_rust_immediate_enqueue(
+      rust_immediates_, new Callback(std::move(cb)));
+#else
   const uint64_t id = next_immediate_id_++;
   immediates_.push_back(ImmediateEntry{id, std::move(cb)});
-  // Arm the check handle so OnCheck drains the immediate queue during the
-  // next check phase. The check handle is ref'd (keeps the loop alive) until
-  // OnCheck runs; we also need an active handle so libuv's uv__io_poll doesn't
-  // block forever waiting for I/O when only a check is pending. libuv's check
-  // phase is only entered if there is at least one active handle that fires
-  // (timer/idle/poll); we start a 0ms "kick" timer to guarantee the check
-  // phase runs on the next iteration.
+#endif
   if (!check_armed_) {
     uv_check_start(&check_handle_, OnCheck);
     uv_timer_start(&kick_timer_, OnKickTimer, 0, 0);
@@ -85,6 +116,9 @@ uint64_t EventLoop::SetImmediate(Callback cb) {
 }
 
 void EventLoop::ClearImmediate(uint64_t id) {
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_immediate_clear(rust_immediates_, id, DeleteImmediateCb);
+#else
   immediates_.erase(
       std::remove_if(immediates_.begin(), immediates_.end(),
                      [id](const ImmediateEntry& e) { return e.id == id; }),
@@ -94,6 +128,23 @@ void EventLoop::ClearImmediate(uint64_t id) {
       entry.cb = nullptr;
     }
   }
+#endif
+}
+
+void EventLoop::DeferCheckpointOnce() {
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_immediate_defer_checkpoint_once(rust_immediates_);
+#else
+  defer_checkpoint_once_ = true;
+#endif
+}
+
+size_t EventLoop::ImmediateCount() const {
+#if defined(CORK_ENABLE_RUST)
+  return cork_rust_immediate_size(rust_immediates_);
+#else
+  return immediates_.size();
+#endif
 }
 
 void EventLoop::RunCheckpoint() {
@@ -116,7 +167,7 @@ void EventLoop::OnKickTimer(uv_timer_t* handle) {
   // the loop itself owns, like process.stdout writes) may have armed new
   // immediates after OnCheck already ran; re-arm the check handle so the
   // next loop iteration drains them instead of letting the loop die.
-  if (!self->immediates_.empty() && !self->check_armed_) {
+  if (self->ImmediateCount() > 0 && !self->check_armed_) {
     uv_check_start(&self->check_handle_, OnCheck);
     uv_timer_start(&self->kick_timer_, OnKickTimer, 0, 0);
     self->check_armed_ = true;
@@ -124,7 +175,11 @@ void EventLoop::OnKickTimer(uv_timer_t* handle) {
 }
 
 void EventLoop::DrainImmediateTurn() {
-  if (immediates_.empty()) return;
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_immediate_drain_turn(rust_immediates_, InvokeAndDeleteImmediateCb,
+                                 RunCheckpointTrampoline, this);
+#else
+  if (ImmediateCount() == 0) return;
   current_turn_.clear();
   current_turn_.swap(immediates_);
   defer_checkpoint_once_ = false;
@@ -143,6 +198,7 @@ void EventLoop::DrainImmediateTurn() {
   }
   current_turn_.clear();
   if (deferred) RunCheckpoint();
+#endif
 }
 
 void EventLoop::OnCheck(uv_check_t* handle) {
@@ -287,7 +343,7 @@ int EventLoop::Run() {
     // checkpoint enqueued a new immediate; re-arm so the next iteration's
     // while-loop picks it up (or OnCheck runs it if uv_run gets there
     // first — both paths drain).
-    if (!immediates_.empty() && !check_armed_) {
+    if (ImmediateCount() > 0 && !check_armed_) {
       uv_check_start(&check_handle_, OnCheck);
       uv_timer_start(&kick_timer_, OnKickTimer, 0, 0);
       check_armed_ = true;
@@ -301,7 +357,7 @@ int EventLoop::Run() {
       break;
     }
 
-    const bool alive = uv_loop_alive(&loop_) || !immediates_.empty();
+    const bool alive = uv_loop_alive(&loop_) || ImmediateCount() > 0;
     if (!alive) {
       // The timer wheel holds JS-level timers whose deadlines are checked in
       // DrainTimers against the iteration-start timestamp. A timer whose
@@ -327,14 +383,14 @@ int EventLoop::Run() {
         callbacks_.pending();
         RunCheckpoint();
       }
-      if (uv_loop_alive(&loop_) || !immediates_.empty()) continue;
+      if (uv_loop_alive(&loop_) || ImmediateCount() > 0) continue;
     }
-    if (!uv_loop_alive(&loop_) && immediates_.empty()) {
+    if (!uv_loop_alive(&loop_) && ImmediateCount() == 0) {
       // beforeExit: give JS one last chance to schedule work.
       if (!exit_emitted_ && callbacks_.before_exit) {
         const bool keep_going = callbacks_.before_exit();
         RunCheckpoint();
-        if (keep_going && (uv_loop_alive(&loop_) || !immediates_.empty())) {
+        if (keep_going && (uv_loop_alive(&loop_) || ImmediateCount() > 0)) {
           continue;  // new work was scheduled; keep looping
         }
       }

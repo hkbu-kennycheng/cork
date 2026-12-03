@@ -344,6 +344,69 @@ void cork_rust_cli_parse(const char* argv0, size_t argv0_len,
 void cork_rust_cli_config_free(CorkRustCliConfig* cfg);
 char* cork_rust_cli_build_check_code(const char* script, size_t script_len);
 
+// ---------------------------------------------------------------------------
+// Event Loop Core FFI (MicrotaskQueue, TimerWheel, ImmediateQueue)
+// ---------------------------------------------------------------------------
+
+typedef struct CorkRustMicrotaskQueue CorkRustMicrotaskQueue;
+typedef struct CorkRustTimerWheel CorkRustTimerWheel;
+typedef struct CorkRustImmediateQueue CorkRustImmediateQueue;
+
+typedef void (*CorkRustCbInvokeFn)(void* cb);
+typedef void (*CorkRustCbDropFn)(void* cb);
+typedef void* (*CorkRustCbCloneFn)(void* cb);
+typedef uint8_t (*CorkRustTickCheckFn)(void* ctx);
+typedef void (*CorkRustDrainHookFn)(void* ctx);
+
+CorkRustMicrotaskQueue* cork_rust_microtask_new(void);
+void cork_rust_microtask_free(CorkRustMicrotaskQueue* q, CorkRustCbDropFn drop_cb);
+void cork_rust_microtask_enqueue_next_tick(CorkRustMicrotaskQueue* q, void* cb);
+void cork_rust_microtask_enqueue_microtask(CorkRustMicrotaskQueue* q, void* cb);
+size_t cork_rust_microtask_next_tick_size(const CorkRustMicrotaskQueue* q);
+size_t cork_rust_microtask_microtask_size(const CorkRustMicrotaskQueue* q);
+uint8_t cork_rust_microtask_drain(CorkRustMicrotaskQueue* q,
+                                  CorkRustTickCheckFn tick_cb,
+                                  void* tick_ctx,
+                                  CorkRustDrainHookFn drain_hook,
+                                  void* drain_ctx,
+                                  CorkRustCbInvokeFn invoke_cb);
+void cork_rust_microtask_drain_host_only(CorkRustMicrotaskQueue* q,
+                                         CorkRustCbInvokeFn invoke_cb);
+
+CorkRustTimerWheel* cork_rust_timer_wheel_new(void);
+void cork_rust_timer_wheel_free(CorkRustTimerWheel* tw, CorkRustCbDropFn drop_cb);
+uint64_t cork_rust_timer_wheel_schedule(CorkRustTimerWheel* tw,
+                                        uint64_t now_ms,
+                                        uint64_t delay_ms,
+                                        uint8_t interval,
+                                        void* cb,
+                                        uint64_t* out_clamped_delay);
+uint8_t cork_rust_timer_wheel_clear(CorkRustTimerWheel* tw,
+                                    uint64_t id,
+                                    CorkRustCbDropFn drop_cb);
+void cork_rust_timer_wheel_clear_all(CorkRustTimerWheel* tw,
+                                     CorkRustCbDropFn drop_cb);
+size_t cork_rust_timer_wheel_size(const CorkRustTimerWheel* tw);
+uint64_t cork_rust_timer_wheel_next_deadline_ms(const CorkRustTimerWheel* tw);
+uint8_t cork_rust_timer_wheel_fire_due(CorkRustTimerWheel* tw,
+                                       uint64_t now_ms,
+                                       CorkRustCbInvokeFn invoke_cb,
+                                       CorkRustCbCloneFn clone_cb,
+                                       uint64_t* out_next_delay_ms);
+
+CorkRustImmediateQueue* cork_rust_immediate_new(void);
+void cork_rust_immediate_free(CorkRustImmediateQueue* iq, CorkRustCbDropFn drop_cb);
+uint64_t cork_rust_immediate_enqueue(CorkRustImmediateQueue* iq, void* cb);
+void cork_rust_immediate_clear(CorkRustImmediateQueue* iq,
+                               uint64_t id,
+                               CorkRustCbDropFn drop_cb);
+size_t cork_rust_immediate_size(const CorkRustImmediateQueue* iq);
+void cork_rust_immediate_defer_checkpoint_once(CorkRustImmediateQueue* iq);
+void cork_rust_immediate_drain_turn(CorkRustImmediateQueue* iq,
+                                    CorkRustCbInvokeFn invoke_cb,
+                                    CorkRustDrainHookFn checkpoint_cb,
+                                    void* checkpoint_ctx);
+
 #ifdef __cplusplus
 }
 #endif

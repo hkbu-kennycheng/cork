@@ -19,17 +19,29 @@
 
 #include "loop/cork_loop_fwd.hpp"
 
+#if defined(CORK_ENABLE_RUST)
+extern "C" {
+struct CorkRustMicrotaskQueue;
+}
+#endif
+
 namespace cork {
 
 class MicrotaskCheckpoint {
  public:
+  MicrotaskCheckpoint();
+  ~MicrotaskCheckpoint();
+
+  MicrotaskCheckpoint(const MicrotaskCheckpoint&) = delete;
+  MicrotaskCheckpoint& operator=(const MicrotaskCheckpoint&) = delete;
+
   // Enqueue a process.nextTick callback. Callbacks run in FIFO order.
-  void EnqueueNextTick(Callback cb) { next_tick_.push_back(std::move(cb)); }
+  void EnqueueNextTick(Callback cb);
 
   // Enqueue a promise microtask. In production this is replaced by
   // vm.drainMicrotasks() draining JSC's internal queue; for the host-only
   // tests we keep an explicit FIFO so ordering is observable.
-  void EnqueueMicrotask(Callback cb) { microtasks_.push_back(std::move(cb)); }
+  void EnqueueMicrotask(Callback cb);
 
   // Drain both queues in Node's interleaved order. The microtask drain hook
   // is supplied by the engine layer (it forwards to vm.drainMicrotasks()).
@@ -39,8 +51,8 @@ class MicrotaskCheckpoint {
   // Returns true if at least one callback ran.
   bool Drain(MicrotaskDrainHook drain_hook = nullptr, void* ctx = nullptr);
 
-  size_t NextTickSize() const { return next_tick_.size(); }
-  size_t MicrotaskSize() const { return microtasks_.size(); }
+  size_t NextTickSize() const;
+  size_t MicrotaskSize() const;
 
   // Drain only the nextTick queue (Steps A + C), then microtasks once (Step B).
   // Used by the host-only unit tests that want to assert the A/B/C ordering
@@ -60,8 +72,12 @@ class MicrotaskCheckpoint {
   }
 
  private:
+#if defined(CORK_ENABLE_RUST)
+  CorkRustMicrotaskQueue* rust_queue_ = nullptr;
+#else
   std::deque<Callback> next_tick_;
   std::deque<Callback> microtasks_;
+#endif
   TickCallback tick_callback_ = nullptr;
   void* tick_ctx_ = nullptr;
 };

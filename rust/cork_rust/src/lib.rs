@@ -8,6 +8,7 @@ use std::sync::Arc;
 mod cjs_lexer;
 mod cli;
 mod esm_loader;
+mod event_loop;
 mod resolver;
 mod wasm_runtime;
 mod wasm_validator;
@@ -1229,4 +1230,256 @@ pub extern "C" fn cork_rust_cli_build_check_code(
     script_len: usize,
 ) -> *mut c_char {
     to_c_string(cli::build_check_syntax_code(str_from_raw(script, script_len)))
+}
+
+// ---------------------------------------------------------------------------
+// Event Loop Core FFI (MicrotaskQueue, TimerWheel, ImmediateQueue)
+// ---------------------------------------------------------------------------
+
+pub struct CorkRustMicrotaskQueue(event_loop::MicrotaskQueue);
+pub struct CorkRustTimerWheel(event_loop::TimerWheel);
+pub struct CorkRustImmediateQueue(event_loop::ImmediateQueue);
+
+#[no_mangle]
+pub extern "C" fn cork_rust_microtask_new() -> *mut CorkRustMicrotaskQueue {
+    Box::into_raw(Box::new(CorkRustMicrotaskQueue(event_loop::MicrotaskQueue::new())))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_microtask_free(
+    q: *mut CorkRustMicrotaskQueue,
+    drop_cb: event_loop::CbDropFn,
+) {
+    if !q.is_null() {
+        unsafe {
+            let boxed = Box::from_raw(q);
+            boxed.0.drop_all(drop_cb);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_microtask_enqueue_next_tick(
+    q: *mut CorkRustMicrotaskQueue,
+    cb: *mut core::ffi::c_void,
+) {
+    if !q.is_null() {
+        unsafe { (*q).0.enqueue_next_tick(cb); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_microtask_enqueue_microtask(
+    q: *mut CorkRustMicrotaskQueue,
+    cb: *mut core::ffi::c_void,
+) {
+    if !q.is_null() {
+        unsafe { (*q).0.enqueue_microtask(cb); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_microtask_next_tick_size(q: *const CorkRustMicrotaskQueue) -> usize {
+    if q.is_null() {
+        return 0;
+    }
+    unsafe { (*q).0.next_tick_size() }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_microtask_microtask_size(q: *const CorkRustMicrotaskQueue) -> usize {
+    if q.is_null() {
+        return 0;
+    }
+    unsafe { (*q).0.microtask_size() }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_microtask_drain(
+    q: *mut CorkRustMicrotaskQueue,
+    tick_cb: Option<event_loop::TickCheckFn>,
+    tick_ctx: *mut core::ffi::c_void,
+    drain_hook: Option<event_loop::DrainHookFn>,
+    drain_ctx: *mut core::ffi::c_void,
+    invoke_cb: event_loop::CbInvokeFn,
+) -> u8 {
+    if q.is_null() {
+        return 0;
+    }
+    let ran = unsafe { (*q).0.drain(tick_cb, tick_ctx, drain_hook, drain_ctx, invoke_cb) };
+    u8::from(ran)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_microtask_drain_host_only(
+    q: *mut CorkRustMicrotaskQueue,
+    invoke_cb: event_loop::CbInvokeFn,
+) {
+    if !q.is_null() {
+        unsafe { (*q).0.drain_host_only(invoke_cb); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timer_wheel_new() -> *mut CorkRustTimerWheel {
+    Box::into_raw(Box::new(CorkRustTimerWheel(event_loop::TimerWheel::new())))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timer_wheel_free(
+    tw: *mut CorkRustTimerWheel,
+    drop_cb: event_loop::CbDropFn,
+) {
+    if !tw.is_null() {
+        unsafe {
+            let boxed = Box::from_raw(tw);
+            boxed.0.clear_all(drop_cb);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timer_wheel_schedule(
+    tw: *mut CorkRustTimerWheel,
+    now_ms: u64,
+    delay_ms: u64,
+    interval: u8,
+    cb: *mut core::ffi::c_void,
+    out_clamped_delay: *mut u64,
+) -> u64 {
+    if tw.is_null() {
+        return 0;
+    }
+    let (id, clamped) = unsafe { (*tw).0.schedule(now_ms, delay_ms, interval != 0, cb) };
+    if !out_clamped_delay.is_null() {
+        unsafe { *out_clamped_delay = clamped; }
+    }
+    id
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timer_wheel_clear(
+    tw: *mut CorkRustTimerWheel,
+    id: u64,
+    drop_cb: event_loop::CbDropFn,
+) -> u8 {
+    if tw.is_null() {
+        return 0;
+    }
+    u8::from(unsafe { (*tw).0.clear(id, drop_cb) })
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timer_wheel_clear_all(
+    tw: *mut CorkRustTimerWheel,
+    drop_cb: event_loop::CbDropFn,
+) {
+    if !tw.is_null() {
+        unsafe { (*tw).0.clear_all(drop_cb); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timer_wheel_size(tw: *const CorkRustTimerWheel) -> usize {
+    if tw.is_null() {
+        return 0;
+    }
+    unsafe { (*tw).0.size() }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timer_wheel_next_deadline_ms(tw: *const CorkRustTimerWheel) -> u64 {
+    if tw.is_null() {
+        return 0;
+    }
+    unsafe { (*tw).0.next_deadline_ms() }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timer_wheel_fire_due(
+    tw: *mut CorkRustTimerWheel,
+    now_ms: u64,
+    invoke_cb: event_loop::CbInvokeFn,
+    clone_cb: event_loop::CbCloneFn,
+    out_next_delay_ms: *mut u64,
+) -> u8 {
+    if tw.is_null() {
+        return 0;
+    }
+    match unsafe { (*tw).0.fire_due(now_ms, invoke_cb, clone_cb) } {
+        Some(delay) => {
+            if !out_next_delay_ms.is_null() {
+                unsafe { *out_next_delay_ms = delay; }
+            }
+            1
+        }
+        None => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_immediate_new() -> *mut CorkRustImmediateQueue {
+    Box::into_raw(Box::new(CorkRustImmediateQueue(event_loop::ImmediateQueue::new())))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_immediate_free(
+    iq: *mut CorkRustImmediateQueue,
+    drop_cb: event_loop::CbDropFn,
+) {
+    if !iq.is_null() {
+        unsafe {
+            let boxed = Box::from_raw(iq);
+            boxed.0.drop_all(drop_cb);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_immediate_enqueue(
+    iq: *mut CorkRustImmediateQueue,
+    cb: *mut core::ffi::c_void,
+) -> u64 {
+    if iq.is_null() {
+        return 0;
+    }
+    unsafe { (*iq).0.enqueue(cb) }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_immediate_clear(
+    iq: *mut CorkRustImmediateQueue,
+    id: u64,
+    drop_cb: event_loop::CbDropFn,
+) {
+    if !iq.is_null() {
+        unsafe { (*iq).0.clear(id, drop_cb); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_immediate_size(iq: *const CorkRustImmediateQueue) -> usize {
+    if iq.is_null() {
+        return 0;
+    }
+    unsafe { (*iq).0.size() }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_immediate_defer_checkpoint_once(iq: *mut CorkRustImmediateQueue) {
+    if !iq.is_null() {
+        unsafe { (*iq).0.defer_checkpoint_once(); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_immediate_drain_turn(
+    iq: *mut CorkRustImmediateQueue,
+    invoke_cb: event_loop::CbInvokeFn,
+    checkpoint_cb: event_loop::DrainHookFn,
+    checkpoint_ctx: *mut core::ffi::c_void,
+) {
+    if !iq.is_null() {
+        unsafe { (*iq).0.drain_turn(invoke_cb, checkpoint_cb, checkpoint_ctx); }
+    }
 }

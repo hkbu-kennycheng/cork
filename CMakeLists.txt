@@ -443,7 +443,7 @@ if(CORK_ENABLE_RUST)
         --target-dir "${CORK_RUST_TARGET_DIR}"
         --release
         --target "${CORK_RUST_TARGET}"
-      DEPENDS "${CORK_RUST_MANIFEST}" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/lib.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_validator.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/resolver.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_runtime.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/esm_loader.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/cjs_lexer.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/cli.rs"
+      DEPENDS "${CORK_RUST_MANIFEST}" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/lib.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_validator.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/resolver.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_runtime.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/esm_loader.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/cjs_lexer.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/cli.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/event_loop.rs"
       COMMENT "Building Rust cork_rust staticlib (${CORK_RUST_TARGET})"
       VERBATIM
     )
@@ -458,6 +458,8 @@ if(CORK_ENABLE_RUST)
     target_link_libraries(cork_engine PUBLIC cork_rust)
     target_compile_definitions(cork_engine PUBLIC CORK_ENABLE_RUST=1)
   endif()
+  target_link_libraries(cork_loop PUBLIC cork_rust pthread dl m)
+  target_compile_definitions(cork_loop PUBLIC CORK_ENABLE_RUST=1)
   target_link_libraries(cork PRIVATE cork_rust)
   target_compile_definitions(cork PRIVATE CORK_ENABLE_RUST=1)
 
