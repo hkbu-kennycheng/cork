@@ -417,30 +417,39 @@ endif()
 # ---------------------------------------------------------------------------
 # Optional Rust staticlib (rust/cork_rust)
 # ---------------------------------------------------------------------------
+set(CORK_RUST_PREBUILT_LIB "" CACHE FILEPATH "Optional prebuilt libcork_rust.a (used for cross-compiled x32 container builds)")
 if(CORK_ENABLE_RUST)
-  find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin" "/usr/local/cargo/bin" REQUIRED)
   if(CORK_ABI STREQUAL "x32")
     set(CORK_RUST_TARGET "x86_64-unknown-linux-gnux32")
   else()
     set(CORK_RUST_TARGET "x86_64-unknown-linux-gnu")
   endif()
-  set(CORK_RUST_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/Cargo.toml")
-  set(CORK_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
-  set(CORK_RUST_LIB "${CORK_RUST_TARGET_DIR}/${CORK_RUST_TARGET}/release/libcork_rust.a")
-  add_custom_command(
-    OUTPUT "${CORK_RUST_LIB}"
-    COMMAND "${CARGO_EXECUTABLE}" build
-      --manifest-path "${CORK_RUST_MANIFEST}"
-      --target-dir "${CORK_RUST_TARGET_DIR}"
-      --release
-      --target "${CORK_RUST_TARGET}"
-    DEPENDS "${CORK_RUST_MANIFEST}" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/lib.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_validator.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/resolver.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_runtime.rs"
-    COMMENT "Building Rust cork_rust staticlib (${CORK_RUST_TARGET})"
-    VERBATIM
-  )
-  add_custom_target(cork_rust_build DEPENDS "${CORK_RUST_LIB}")
   add_library(cork_rust STATIC IMPORTED GLOBAL)
-  add_dependencies(cork_rust cork_rust_build)
+  if(CORK_RUST_PREBUILT_LIB)
+    if(NOT EXISTS "${CORK_RUST_PREBUILT_LIB}")
+      message(FATAL_ERROR "CORK_RUST_PREBUILT_LIB does not exist: ${CORK_RUST_PREBUILT_LIB}")
+    endif()
+    set(CORK_RUST_LIB "${CORK_RUST_PREBUILT_LIB}")
+    message(STATUS "Cork: using prebuilt Rust staticlib (${CORK_RUST_LIB})")
+  else()
+    find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin" "/usr/local/cargo/bin" REQUIRED)
+    set(CORK_RUST_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/Cargo.toml")
+    set(CORK_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
+    set(CORK_RUST_LIB "${CORK_RUST_TARGET_DIR}/${CORK_RUST_TARGET}/release/libcork_rust.a")
+    add_custom_command(
+      OUTPUT "${CORK_RUST_LIB}"
+      COMMAND "${CARGO_EXECUTABLE}" build
+        --manifest-path "${CORK_RUST_MANIFEST}"
+        --target-dir "${CORK_RUST_TARGET_DIR}"
+        --release
+        --target "${CORK_RUST_TARGET}"
+      DEPENDS "${CORK_RUST_MANIFEST}" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/lib.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_validator.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/resolver.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_runtime.rs"
+      COMMENT "Building Rust cork_rust staticlib (${CORK_RUST_TARGET})"
+      VERBATIM
+    )
+    add_custom_target(cork_rust_build DEPENDS "${CORK_RUST_LIB}")
+    add_dependencies(cork_rust cork_rust_build)
+  endif()
   set_target_properties(cork_rust PROPERTIES
     IMPORTED_LOCATION "${CORK_RUST_LIB}"
     INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/include"
