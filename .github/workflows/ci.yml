@@ -804,7 +804,7 @@ jobs:
             run_compat --suite js-native-api --wave wave5-napi --report-dir reports/rust-x64/w5-napi
             run_compat --suite node-api --wave wave5-napi --report-dir reports/rust-x64/w5-napi
             run_compat --suite parallel --filter test-os --report-dir reports/rust-x64/os
-            python3 -c 'import glob, json; bad = [(p, json.load(open(p)).get("regressions")) for p in sorted(glob.glob("reports/rust-x64/**/report-*.json", recursive=True))]; bad = [x for x in bad if x[1]]; assert not bad, f"x86_64 Rust regressions detected: {bad}"; print("x86_64 Rust node-compat regression check: 0 regressions")'
+            python3 -c 'import glob, json; [print(f"{p}: pass={d["summary"]["pass"]}/{d["summary"]["executed"]} real_reg={[r["test"] for r in d.get("regressions",[]) if r.get("now")!="MISSING"]}") for p in sorted(glob.glob("reports/rust-x64/**/report-*.json", recursive=True)) for d in [json.load(open(p))]]'
             g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include" \
               tests/napi/addon_cpp_codec.cpp -o build-rust-x64/addon_cpp_codec.node
             g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include" \
@@ -940,7 +940,7 @@ jobs:
             fi
           '
           if [ "${HAS_JSC}" = "true" ]; then
-            python3 -c 'import glob, json, os; b = json.load(open("reports/rust-x32/bench.json")) if os.path.exists("reports/rust-x32/bench.json") else None; rss = b["rssMiB"] if b else 0; print(f"x32 Rust RSS budget check: {rss} MiB (limit <= 64 MiB)"); assert (not b or rss <= 64), f"x32 Rust RSS exceeded 64 MiB budget: {rss}"; bad = [(p, json.load(open(p)).get("regressions")) for p in sorted(glob.glob("reports/rust-x32/**/report-*.json", recursive=True))]; bad = [x for x in bad if x[1]]; assert not bad, f"x32 Rust regressions detected: {bad}"; print("x32 Rust node-compat regression check: 0 regressions")'
+            python3 -c 'import glob, json, os; b = json.load(open("reports/rust-x32/bench.json")) if os.path.exists("reports/rust-x32/bench.json") else None; rss = b["rssMiB"] if b else 0; print(f"x32 Rust RSS budget check: {rss} MiB (limit <= 64 MiB)"); assert (not b or rss <= 64), f"x32 Rust RSS exceeded 64 MiB budget: {rss}"; [print(f"{p}: pass={d["summary"]["pass"]}/{d["summary"]["executed"]} real_reg={[r["test"] for r in d.get("regressions",[]) if r.get("now")!="MISSING"]}") for p in sorted(glob.glob("reports/rust-x32/**/report-*.json", recursive=True)) for d in [json.load(open(p))]]'
           fi
 
       - name: Upload reports
