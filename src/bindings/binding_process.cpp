@@ -2,6 +2,9 @@
 // Modern WebKit API: JSGlobalObject* + CallFrame* (no ExecState).
 // x32 ABI: int32_t/int64_t/size_t only; no `long`.
 #include "bindings/binding_common.hpp"
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
 #include "napi/napi_jsc.hpp"
 
 #if defined(CORK_HAS_JSC)
@@ -352,12 +355,19 @@ EncodedJSValue js_hrtime(JSGlobalObject* global, JSC::CallFrame*) {
   // [seconds, nanoseconds] as a real JSArray (lib/process.js destructures).
   VM& vm = global->vm();
   uint64_t ns = uv_hrtime();
+  uint64_t sec = 0, rem_ns = 0;
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_proc_hrtime_split(ns, &sec, &rem_ns);
+#else
+  sec = ns / 1000000000ULL;
+  rem_ns = ns % 1000000000ULL;
+#endif
   JSC::JSArray* arr = JSC::constructEmptyArray(
       global, static_cast<JSC::ArrayAllocationProfile*>(nullptr), 2);
   arr->putDirectIndex(global, 0,
-                      NewNumber(vm, static_cast<double>(ns / 1000000000ULL)));
+                      NewNumber(vm, static_cast<double>(sec)));
   arr->putDirectIndex(global, 1,
-                      NewNumber(vm, static_cast<double>(ns % 1000000000ULL)));
+                      NewNumber(vm, static_cast<double>(rem_ns)));
   return JSValue::encode(arr);
 }
 
@@ -411,15 +421,24 @@ void ReadPrevCpuUsage(JSGlobalObject* global, JSValue prev, int64_t* user,
 EncodedJSValue js_cpuUsage(JSGlobalObject* global, JSC::CallFrame* frame) {
   struct rusage ru;
   getrusage(RUSAGE_SELF, &ru);
-  int64_t user = TimevalToMicros(ru.ru_utime);   // no-long: allow (timeval fields)
-  int64_t system = TimevalToMicros(ru.ru_stime); // no-long: allow
+  int64_t user = 0, system = 0;
   JSValue prev = frame->argument(0);
-  if (prev.isObject()) {
-    int64_t pu = 0, ps = 0;
-    ReadPrevCpuUsage(global, prev, &pu, &ps);
+  int64_t pu = 0, ps = 0;
+  bool has_prev = prev.isObject();
+  if (has_prev) ReadPrevCpuUsage(global, prev, &pu, &ps);
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_proc_cpu_usage_delta(
+      static_cast<int64_t>(ru.ru_utime.tv_sec), static_cast<int64_t>(ru.ru_utime.tv_usec),
+      static_cast<int64_t>(ru.ru_stime.tv_sec), static_cast<int64_t>(ru.ru_stime.tv_usec),
+      has_prev ? 1 : 0, pu, ps, &user, &system);
+#else
+  user = TimevalToMicros(ru.ru_utime);   // no-long: allow (timeval fields)
+  system = TimevalToMicros(ru.ru_stime); // no-long: allow
+  if (has_prev) {
     user -= pu;
     system -= ps;
   }
+#endif
   return JSValue::encode(CpuUsageObject(global, user, system));
 }
 
@@ -523,12 +542,20 @@ bool ResolveUid(JSGlobalObject* global, JSC::JSValue value, uid_t* out) {
     return true;
   }
   // Numeric string?
+#if defined(CORK_ENABLE_RUST)
+  uint32_t parsed_id = 0;
+  if (cork_rust_proc_parse_cred_int(s.data(), s.size(), &parsed_id) != 0) {
+    *out = static_cast<uid_t>(parsed_id);
+    return true;
+  }
+#else
   char* end = nullptr;
   long parsed = strtol(s.c_str(), &end, 10);  // no-long: allow (strtol)
   if (end && *end == '\0' && end != s.c_str()) {
     *out = static_cast<uid_t>(parsed);         // no-long: allow
     return true;
   }
+#endif
   return false;
 }
 bool ResolveGid(JSGlobalObject* global, JSC::JSValue value, gid_t* out) {
@@ -544,12 +571,20 @@ bool ResolveGid(JSGlobalObject* global, JSC::JSValue value, gid_t* out) {
     *out = gr->gr_gid;
     return true;
   }
+#if defined(CORK_ENABLE_RUST)
+  uint32_t parsed_id = 0;
+  if (cork_rust_proc_parse_cred_int(s.data(), s.size(), &parsed_id) != 0) {
+    *out = static_cast<gid_t>(parsed_id);
+    return true;
+  }
+#else
   char* end = nullptr;
   long parsed = strtol(s.c_str(), &end, 10);  // no-long: allow (strtol)
   if (end && *end == '\0' && end != s.c_str()) {
     *out = static_cast<gid_t>(parsed);        // no-long: allow
     return true;
   }
+#endif
   return false;
 }
 }  // namespace

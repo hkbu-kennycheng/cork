@@ -9,10 +9,13 @@ mod buffer;
 mod child_process;
 mod cjs_lexer;
 mod cli;
+mod crypto_tls_zlib;
 mod esm_loader;
 mod event_loop;
 mod fs;
+mod napi;
 mod net;
+mod process_os;
 mod resolver;
 mod timers;
 mod wasm_runtime;
@@ -3017,4 +3020,307 @@ pub extern "C" fn cork_rust_fs_dir_entry_free(entry: *mut CorkRustDirEntry) {
 #[no_mangle]
 pub extern "C" fn cork_rust_fs_dir_close(id: i32) -> i32 {
     if fs::dir_close(id) { 0 } else { -1 }
+}
+
+// ---------------------------------------------------------------------------
+// Process & OS FFI
+// ---------------------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn cork_rust_proc_hrtime_split(ns: u64, out_sec: *mut u64, out_nsec: *mut u64) {
+    let (s, rem) = process_os::hrtime_split(ns);
+    if !out_sec.is_null() { unsafe { *out_sec = s; } }
+    if !out_nsec.is_null() { unsafe { *out_nsec = rem; } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_proc_cpu_usage_delta(
+    user_sec: i64,
+    user_usec: i64,
+    sys_sec: i64,
+    sys_usec: i64,
+    has_prev: u8,
+    prev_user: i64,
+    prev_sys: i64,
+    out_user: *mut i64,
+    out_sys: *mut i64,
+) {
+    let (u, s) = process_os::cpu_usage_delta(
+        user_sec, user_usec, sys_sec, sys_usec,
+        has_prev != 0, prev_user, prev_sys,
+    );
+    if !out_user.is_null() { unsafe { *out_user = u; } }
+    if !out_sys.is_null() { unsafe { *out_sys = s; } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_proc_parse_cred_int(
+    s: *const c_char,
+    len: usize,
+    out_id: *mut u32,
+) -> u8 {
+    match process_os::parse_cred_int(str_from_raw(s, len)) {
+        Some(id) => {
+            if !out_id.is_null() { unsafe { *out_id = id; } }
+            1
+        }
+        None => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_os_format_mac(mac: *const u8, out: *mut c_char) {
+    if mac.is_null() || out.is_null() {
+        return;
+    }
+    let slice = unsafe { slice::from_raw_parts(mac, 6) };
+    let arr: [u8; 6] = [slice[0], slice[1], slice[2], slice[3], slice[4], slice[5]];
+    let formatted = process_os::format_mac(&arr);
+    unsafe {
+        ptr::copy_nonoverlapping(formatted.as_ptr(), out as *mut u8, 18);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_os_netmask_prefix(bytes: *const u8, len: usize) -> i32 {
+    if bytes.is_null() || len == 0 {
+        return 0;
+    }
+    let slice = unsafe { slice::from_raw_parts(bytes, len) };
+    process_os::netmask_prefix(slice)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_os_format_cidr(
+    addr: *const c_char,
+    addr_len: usize,
+    mask_bytes: *const u8,
+    mask_len: usize,
+) -> *mut c_char {
+    let mask = if mask_bytes.is_null() || mask_len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(mask_bytes, mask_len) }
+    };
+    to_c_string(process_os::format_cidr(str_from_raw(addr, addr_len), mask))
+}
+
+// ---------------------------------------------------------------------------
+// Crypto, TLS, & Zlib FFI
+// ---------------------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn cork_rust_crypto_format_uuid_v4(raw: *const u8, out: *mut c_char) {
+    if raw.is_null() || out.is_null() {
+        return;
+    }
+    let slice = unsafe { slice::from_raw_parts(raw, 16) };
+    let mut arr = [0u8; 16];
+    arr.copy_from_slice(slice);
+    let formatted = crypto_tls_zlib::format_uuid_v4(&arr);
+    unsafe {
+        ptr::copy_nonoverlapping(formatted.as_ptr(), out as *mut u8, 37);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_crypto_random_int_limit(span: u32) -> u32 {
+    crypto_tls_zlib::random_int_limit(span)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_crypto_timing_safe_equal(
+    a: *const u8,
+    b: *const u8,
+    len: usize,
+) -> u8 {
+    if len == 0 {
+        return 1;
+    }
+    if a.is_null() || b.is_null() {
+        return 0;
+    }
+    let sa = unsafe { slice::from_raw_parts(a, len) };
+    let sb = unsafe { slice::from_raw_parts(b, len) };
+    u8::from(crypto_tls_zlib::timing_safe_equal(sa, sb))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_tls_alpn_wire_match(
+    wire: *const u8,
+    wire_len: usize,
+    name: *const u8,
+    name_len: usize,
+) -> u8 {
+    let w = if wire.is_null() || wire_len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(wire, wire_len) }
+    };
+    let n = if name.is_null() || name_len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(name, name_len) }
+    };
+    u8::from(crypto_tls_zlib::alpn_wire_match(w, n))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_handle_reg_insert(
+    domain: u32,
+    ptr_val: *mut core::ffi::c_void,
+    drop_fn: Option<crypto_tls_zlib::HandleDropFn>,
+) -> i32 {
+    crypto_tls_zlib::handle_insert(domain, ptr_val, drop_fn)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_handle_reg_get(domain: u32, id: i32) -> *mut core::ffi::c_void {
+    crypto_tls_zlib::handle_get(domain, id)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_handle_reg_destroy(domain: u32, id: i32) -> u8 {
+    u8::from(crypto_tls_zlib::handle_destroy(domain, id))
+}
+
+// ---------------------------------------------------------------------------
+// N-API FFI
+// ---------------------------------------------------------------------------
+
+pub struct CorkRustTsfnQueue(napi::TsfnQueue);
+pub struct CorkRustCleanupHooks(napi::CleanupHooks);
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_tsfn_new(
+    max_queue_size: usize,
+    initial_thread_count: usize,
+) -> *mut CorkRustTsfnQueue {
+    Box::into_raw(Box::new(CorkRustTsfnQueue(napi::TsfnQueue::new(
+        max_queue_size,
+        initial_thread_count,
+    ))))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_tsfn_free(q: *mut CorkRustTsfnQueue) {
+    if !q.is_null() {
+        unsafe { let _ = Box::from_raw(q); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_tsfn_call(
+    q: *mut CorkRustTsfnQueue,
+    data: *mut core::ffi::c_void,
+) -> i32 {
+    if q.is_null() {
+        return napi::TSFN_CLOSING;
+    }
+    unsafe { (*q).0.call(data) }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_tsfn_acquire(q: *mut CorkRustTsfnQueue) -> i32 {
+    if q.is_null() {
+        return napi::TSFN_CLOSING;
+    }
+    unsafe { (*q).0.acquire() }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_tsfn_release(
+    q: *mut CorkRustTsfnQueue,
+    abort: u8,
+    out_should_signal: *mut u8,
+) -> i32 {
+    if q.is_null() {
+        if !out_should_signal.is_null() { unsafe { *out_should_signal = 0; } }
+        return napi::TSFN_CLOSING;
+    }
+    let (status, should_signal) = unsafe { (*q).0.release(abort != 0) };
+    if !out_should_signal.is_null() {
+        unsafe { *out_should_signal = u8::from(should_signal); }
+    }
+    status
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_tsfn_drain(
+    q: *mut CorkRustTsfnQueue,
+    out_items: *mut *mut *mut core::ffi::c_void,
+    out_count: *mut usize,
+    out_should_finalize: *mut u8,
+) {
+    if q.is_null() {
+        if !out_items.is_null() { unsafe { *out_items = ptr::null_mut(); } }
+        if !out_count.is_null() { unsafe { *out_count = 0; } }
+        if !out_should_finalize.is_null() { unsafe { *out_should_finalize = 0; } }
+        return;
+    }
+    let (items, should_finalize) = unsafe { (*q).0.drain() };
+    let count = items.len();
+    let raw = if count == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(items.into_boxed_slice()) as *mut *mut core::ffi::c_void
+    };
+    if !out_items.is_null() { unsafe { *out_items = raw; } }
+    if !out_count.is_null() { unsafe { *out_count = count; } }
+    if !out_should_finalize.is_null() { unsafe { *out_should_finalize = u8::from(should_finalize); } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_cleanup_new() -> *mut CorkRustCleanupHooks {
+    Box::into_raw(Box::new(CorkRustCleanupHooks(napi::CleanupHooks::new())))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_cleanup_free(h: *mut CorkRustCleanupHooks) {
+    if !h.is_null() {
+        unsafe { let _ = Box::from_raw(h); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_cleanup_add(
+    h: *mut CorkRustCleanupHooks,
+    fun: *mut core::ffi::c_void,
+    arg: *mut core::ffi::c_void,
+) -> u8 {
+    if h.is_null() {
+        return 0;
+    }
+    u8::from(unsafe { (*h).0.add(fun, arg) })
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_cleanup_remove(
+    h: *mut CorkRustCleanupHooks,
+    fun: *mut core::ffi::c_void,
+    arg: *mut core::ffi::c_void,
+) -> u8 {
+    if h.is_null() {
+        return 0;
+    }
+    u8::from(unsafe { (*h).0.remove(fun, arg) })
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_napi_cleanup_pop_lifo(
+    h: *mut CorkRustCleanupHooks,
+    out_fun: *mut *mut core::ffi::c_void,
+    out_arg: *mut *mut core::ffi::c_void,
+) -> u8 {
+    if h.is_null() {
+        return 0;
+    }
+    match unsafe { (*h).0.pop_lifo() } {
+        Some((f, a)) => {
+            if !out_fun.is_null() { unsafe { *out_fun = f; } }
+            if !out_arg.is_null() { unsafe { *out_arg = a; } }
+            1
+        }
+        None => 0,
+    }
 }

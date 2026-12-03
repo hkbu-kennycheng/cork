@@ -742,6 +742,74 @@ int32_t cork_rust_fs_dir_read_next(int32_t id, CorkRustDirEntry* out_entry);
 void cork_rust_fs_dir_entry_free(CorkRustDirEntry* entry);
 int32_t cork_rust_fs_dir_close(int32_t id);
 
+
+// ---------------------------------------------------------------------------
+// Process & OS helpers
+// ---------------------------------------------------------------------------
+
+void cork_rust_proc_hrtime_split(uint64_t ns, uint64_t* out_sec, uint64_t* out_nsec);
+void cork_rust_proc_cpu_usage_delta(int64_t user_sec, int64_t user_usec,
+                                    int64_t sys_sec, int64_t sys_usec,
+                                    uint8_t has_prev, int64_t prev_user, int64_t prev_sys,
+                                    int64_t* out_user, int64_t* out_sys);
+uint8_t cork_rust_proc_parse_cred_int(const char* s, size_t len, uint32_t* out_id);
+
+void cork_rust_os_format_mac(const uint8_t mac[6], char out[18]);
+int32_t cork_rust_os_netmask_prefix(const uint8_t* bytes, size_t len);
+char* cork_rust_os_format_cidr(const char* addr, size_t addr_len,
+                               const uint8_t* mask_bytes, size_t mask_len);
+
+// ---------------------------------------------------------------------------
+// Crypto, TLS, & Zlib helpers and RAII thread-local handle registry
+// ---------------------------------------------------------------------------
+
+enum {
+  CORK_RUST_HANDLE_CRYPTO_HASH   = 0,
+  CORK_RUST_HANDLE_CRYPTO_HMAC   = 1,
+  CORK_RUST_HANDLE_CRYPTO_CIPHER = 2,
+  CORK_RUST_HANDLE_TLS_CALLBACK  = 3,
+  CORK_RUST_HANDLE_ZLIB_CTX      = 4
+};
+
+void cork_rust_crypto_format_uuid_v4(const uint8_t raw[16], char out[37]);
+uint32_t cork_rust_crypto_random_int_limit(uint32_t span);
+uint8_t cork_rust_crypto_timing_safe_equal(const uint8_t* a, const uint8_t* b, size_t len);
+uint8_t cork_rust_tls_alpn_wire_match(const uint8_t* wire, size_t wire_len,
+                                      const uint8_t* name, size_t name_len);
+
+int32_t cork_rust_handle_reg_insert(uint32_t domain, void* ptr, CorkRustCbDropFn drop_fn);
+void* cork_rust_handle_reg_get(uint32_t domain, int32_t id);
+uint8_t cork_rust_handle_reg_destroy(uint32_t domain, int32_t id);
+
+// ---------------------------------------------------------------------------
+// N-API TSFN bounded queue & env cleanup-hook LIFO registry
+// ---------------------------------------------------------------------------
+
+typedef struct CorkRustTsfnQueue CorkRustTsfnQueue;
+typedef struct CorkRustCleanupHooks CorkRustCleanupHooks;
+
+enum {
+  CORK_RUST_TSFN_OK         = 0,
+  CORK_RUST_TSFN_CLOSING    = 1,
+  CORK_RUST_TSFN_QUEUE_FULL = 2
+};
+
+CorkRustTsfnQueue* cork_rust_napi_tsfn_new(size_t max_queue_size, size_t initial_thread_count);
+void cork_rust_napi_tsfn_free(CorkRustTsfnQueue* q);
+int32_t cork_rust_napi_tsfn_call(CorkRustTsfnQueue* q, void* data);
+int32_t cork_rust_napi_tsfn_acquire(CorkRustTsfnQueue* q);
+int32_t cork_rust_napi_tsfn_release(CorkRustTsfnQueue* q, uint8_t abort, uint8_t* out_should_signal);
+void cork_rust_napi_tsfn_drain(CorkRustTsfnQueue* q,
+                               void*** out_items,
+                               size_t* out_count,
+                               uint8_t* out_should_finalize);
+
+CorkRustCleanupHooks* cork_rust_napi_cleanup_new(void);
+void cork_rust_napi_cleanup_free(CorkRustCleanupHooks* h);
+uint8_t cork_rust_napi_cleanup_add(CorkRustCleanupHooks* h, void* fun, void* arg);
+uint8_t cork_rust_napi_cleanup_remove(CorkRustCleanupHooks* h, void* fun, void* arg);
+uint8_t cork_rust_napi_cleanup_pop_lifo(CorkRustCleanupHooks* h, void** out_fun, void** out_arg);
+
 #ifdef __cplusplus
 }
 #endif
