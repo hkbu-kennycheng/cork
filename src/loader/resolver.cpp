@@ -1023,7 +1023,7 @@ class ResolverCore {
       return ModuleFormat::kUnknown;
     }
     return format_for_path(path,
-                           impl_.package_json_for_path(path_dirname(path)),
+                           impl_.package_json_for_path(path),
                            referrer);
   }
 

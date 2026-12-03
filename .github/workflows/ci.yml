@@ -211,6 +211,10 @@ jobs:
           g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include"             tests/napi/addon_cpp_kv.cpp -o build/addon_cpp_kv.node
           CORK_CPP_ADDON_DIR="$PWD/build" ./build/cork ./tests/napi/test_cpp_addons.js
           ./build/cork ./tests/npm-smoke/run_smoke.js
+          if command -v npm >/dev/null 2>&1; then
+            npm --prefix tests/npm-smoke/packages ci --no-audit --no-fund
+            ./build/cork "$PWD/tests/npm-smoke/packages/run_matrix.js"
+          fi
           ./build/cork ./tests/stress/test_stress_http_keepalive.js
           ./build/cork ./tests/stress/test_stress_large_sparse_file.js
           ./build/cork ./tests/stress/test_stress_worker_churn.js
@@ -335,6 +339,9 @@ jobs:
             )
           fi
 
+          if [ "${HAS_JSC}" = "true" ] && command -v npm >/dev/null 2>&1; then
+            npm --prefix tests/npm-smoke/packages ci --no-audit --no-fund
+          fi
           podman run "${PODMAN_ARGS[@]}" -w /cork "${IMAGE}" bash -lc "
             set -euo pipefail
             if command -v ninja >/dev/null 2>&1; then GEN='-G Ninja'; else GEN=''; fi
@@ -365,6 +372,9 @@ jobs:
               g++ -mx32 -std=c++20 -O2 -fPIC -shared -I/cork/include/node -I/cork/build/deps/libuv-x32/include                 /cork/tests/napi/addon_cpp_kv.cpp -o /build-x32/addon_cpp_kv.node
               CORK_CPP_ADDON_DIR=/build-x32 /build-x32/cork /cork/tests/napi/test_cpp_addons.js
               /build-x32/cork /cork/tests/npm-smoke/run_smoke.js
+              if [ -d /cork/tests/npm-smoke/packages/node_modules ]; then
+                /build-x32/cork /cork/tests/npm-smoke/packages/run_matrix.js
+              fi
               /build-x32/cork /cork/tests/stress/test_stress_http_keepalive.js
               /build-x32/cork /cork/tests/stress/test_stress_large_sparse_file.js
               /build-x32/cork /cork/tests/stress/test_stress_worker_churn.js
@@ -614,6 +624,10 @@ jobs:
           run_compat --suite node-api --wave wave5-napi --report-dir reports/x86_64-jit/w5-napi
           run_compat --suite parallel --filter test-os --report-dir reports/x86_64-jit/os
           ./build-jit/cork ./tests/npm-smoke/run_smoke.js
+          if command -v npm >/dev/null 2>&1; then
+            npm --prefix tests/npm-smoke/packages ci --no-audit --no-fund
+            ./build-jit/cork "$PWD/tests/npm-smoke/packages/run_matrix.js"
+          fi
           ./build-jit/cork ./tests/bench/run_benchmarks.js --json reports/x86_64-jit/bench.json
 
       - name: Upload reports
