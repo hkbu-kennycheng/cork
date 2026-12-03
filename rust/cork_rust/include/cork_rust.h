@@ -306,6 +306,44 @@ void cork_rust_cjs_scan_tla(const char* src, size_t len,
                             CorkRustTlaLoc** out_locs, size_t* out_count);
 void cork_rust_tla_list_free(CorkRustTlaLoc* locs, size_t count);
 
+
+// ---------------------------------------------------------------------------
+// CLI Argument Parser FFI
+// ---------------------------------------------------------------------------
+
+typedef struct CorkRustCliConfig {
+  uint8_t action;  // 0=Run, 1=PrintHelp, 2=PrintVersion, 3=ErrorExit
+  int32_t exit_code;
+  char* error_message;
+  uint8_t expose_gc;
+  uint8_t allow_require_esm;
+  uint8_t jitless;
+  uint8_t eval_mode;
+  uint8_t interactive_mode;
+  uint8_t print_eval;
+  uint8_t check_syntax;
+  char* package_map_path;
+  char* input_type;
+  char* eval_code;
+  char* process_title;
+  char* script;
+  char** preload_modules;
+  size_t num_preload_modules;
+  char** preload_esm;
+  size_t num_preload_esm;
+  char** script_args;
+  size_t num_script_args;
+  char** net_flags;
+  size_t num_net_flags;
+} CorkRustCliConfig;
+
+void cork_rust_cli_parse(const char* argv0, size_t argv0_len,
+                         const char* const* argv, const size_t* argv_lens, size_t argc,
+                         const char* node_options, size_t node_options_len,
+                         CorkRustCliConfig* out_cfg);
+void cork_rust_cli_config_free(CorkRustCliConfig* cfg);
+char* cork_rust_cli_build_check_code(const char* script, size_t script_len);
+
 #ifdef __cplusplus
 }
 #endif

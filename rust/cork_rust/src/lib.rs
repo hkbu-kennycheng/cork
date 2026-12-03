@@ -6,6 +6,7 @@ use std::os::raw::c_char;
 use std::sync::Arc;
 
 mod cjs_lexer;
+mod cli;
 mod esm_loader;
 mod resolver;
 mod wasm_runtime;
@@ -1125,4 +1126,107 @@ pub extern "C" fn cork_rust_tla_list_free(locs: *mut CorkRustTlaLoc, count: usiz
             cork_rust_string_free(item.source_line);
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// CLI Argument Parser FFI
+// ---------------------------------------------------------------------------
+
+#[repr(C)]
+pub struct CorkRustCliConfig {
+    pub action: u8,
+    pub exit_code: i32,
+    pub error_message: *mut c_char,
+    pub expose_gc: u8,
+    pub allow_require_esm: u8,
+    pub jitless: u8,
+    pub eval_mode: u8,
+    pub interactive_mode: u8,
+    pub print_eval: u8,
+    pub check_syntax: u8,
+    pub package_map_path: *mut c_char,
+    pub input_type: *mut c_char,
+    pub eval_code: *mut c_char,
+    pub process_title: *mut c_char,
+    pub script: *mut c_char,
+    pub preload_modules: *mut *mut c_char,
+    pub num_preload_modules: usize,
+    pub preload_esm: *mut *mut c_char,
+    pub num_preload_esm: usize,
+    pub script_args: *mut *mut c_char,
+    pub num_script_args: usize,
+    pub net_flags: *mut *mut c_char,
+    pub num_net_flags: usize,
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cli_parse(
+    argv0: *const c_char,
+    argv0_len: usize,
+    argv: *const *const c_char,
+    argv_lens: *const usize,
+    argc: usize,
+    node_options: *const c_char,
+    node_options_len: usize,
+    out_cfg: *mut CorkRustCliConfig,
+) {
+    if out_cfg.is_null() {
+        return;
+    }
+    let a0 = str_from_raw(argv0, argv0_len);
+    let args = read_string_list(argv, argv_lens, argc);
+    let nopts = if node_options.is_null() {
+        None
+    } else {
+        Some(str_from_raw(node_options, node_options_len))
+    };
+    let cfg = cli::parse_cli(a0, &args, nopts);
+    unsafe {
+        (*out_cfg).action = cfg.action as u8;
+        (*out_cfg).exit_code = cfg.exit_code;
+        (*out_cfg).error_message = to_c_string(cfg.error_message);
+        (*out_cfg).expose_gc = u8::from(cfg.expose_gc);
+        (*out_cfg).allow_require_esm = u8::from(cfg.allow_require_esm);
+        (*out_cfg).jitless = u8::from(cfg.jitless);
+        (*out_cfg).eval_mode = u8::from(cfg.eval_mode);
+        (*out_cfg).interactive_mode = u8::from(cfg.interactive_mode);
+        (*out_cfg).print_eval = u8::from(cfg.print_eval);
+        (*out_cfg).check_syntax = u8::from(cfg.check_syntax);
+        (*out_cfg).package_map_path = to_c_string(cfg.package_map_path);
+        (*out_cfg).input_type = to_c_string(cfg.input_type);
+        (*out_cfg).eval_code = to_c_string(cfg.eval_code);
+        (*out_cfg).process_title = to_c_string(cfg.process_title);
+        (*out_cfg).script = to_c_string(cfg.script);
+        write_string_list(cfg.preload_modules, &mut (*out_cfg).preload_modules, &mut (*out_cfg).num_preload_modules);
+        write_string_list(cfg.preload_esm, &mut (*out_cfg).preload_esm, &mut (*out_cfg).num_preload_esm);
+        write_string_list(cfg.script_args, &mut (*out_cfg).script_args, &mut (*out_cfg).num_script_args);
+        write_string_list(cfg.net_flags, &mut (*out_cfg).net_flags, &mut (*out_cfg).num_net_flags);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cli_config_free(cfg: *mut CorkRustCliConfig) {
+    if cfg.is_null() {
+        return;
+    }
+    unsafe {
+        cork_rust_string_free((*cfg).error_message);
+        cork_rust_string_free((*cfg).package_map_path);
+        cork_rust_string_free((*cfg).input_type);
+        cork_rust_string_free((*cfg).eval_code);
+        cork_rust_string_free((*cfg).process_title);
+        cork_rust_string_free((*cfg).script);
+        cork_rust_string_list_free((*cfg).preload_modules, (*cfg).num_preload_modules);
+        cork_rust_string_list_free((*cfg).preload_esm, (*cfg).num_preload_esm);
+        cork_rust_string_list_free((*cfg).script_args, (*cfg).num_script_args);
+        cork_rust_string_list_free((*cfg).net_flags, (*cfg).num_net_flags);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cli_build_check_code(
+    script: *const c_char,
+    script_len: usize,
+) -> *mut c_char {
+    to_c_string(cli::build_check_syntax_code(str_from_raw(script, script_len)))
 }
