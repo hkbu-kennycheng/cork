@@ -568,6 +568,86 @@ void* cork_rust_timers_prepare_fire(int64_t id);
 void* cork_rust_timers_finish_fire(int64_t id);
 void cork_rust_timers_end_drain(uint8_t advance_turn);
 
+// ---------------------------------------------------------------------------
+// Networking & DNS Event Queues FFI (binding_net, binding_udp, binding_cares)
+// ---------------------------------------------------------------------------
+
+typedef struct CorkRustNetEventQueue CorkRustNetEventQueue;
+typedef struct CorkRustUdpEventQueue CorkRustUdpEventQueue;
+
+typedef struct CorkRustNetEvent {
+  int16_t type;
+  int32_t code;
+  int32_t extra;
+  uint8_t* data;
+  size_t len;
+} CorkRustNetEvent;
+
+typedef struct CorkRustUdpEvent {
+  int16_t type;
+  int32_t code;
+  int32_t extra;
+  int32_t bytes;
+  char* address;
+  uint8_t* data;
+  size_t len;
+  void* req_ptr;
+} CorkRustUdpEvent;
+
+typedef struct CorkRustCaresCompletion {
+  void* req_ptr;
+  int32_t status;
+  char** addresses;
+  size_t num_addresses;
+  char* hostname;
+  char* service;
+} CorkRustCaresCompletion;
+
+int32_t cork_rust_net_next_socket_id(void);
+int32_t cork_rust_net_next_write_token(void);
+int32_t cork_rust_udp_next_id(void);
+int32_t cork_rust_udp_next_send_token(void);
+
+CorkRustNetEventQueue* cork_rust_net_queue_new(void);
+void cork_rust_net_queue_free(CorkRustNetEventQueue* q);
+void cork_rust_net_queue_push(CorkRustNetEventQueue* q,
+                              int16_t type, int32_t code, int32_t extra,
+                              const uint8_t* data, size_t len);
+uint8_t cork_rust_net_queue_is_empty(const CorkRustNetEventQueue* q);
+void cork_rust_net_queue_drain(CorkRustNetEventQueue* q,
+                               CorkRustNetEvent** out_events,
+                               size_t* out_count);
+void cork_rust_net_events_free(CorkRustNetEvent* events, size_t count);
+
+void cork_rust_dns_queue_push(void* ev_ptr);
+void cork_rust_dns_queue_drain(void*** out_ptrs, size_t* out_count);
+
+CorkRustUdpEventQueue* cork_rust_udp_queue_new(void);
+void cork_rust_udp_queue_free(CorkRustUdpEventQueue* q, CorkRustCbDropFn drop_req);
+void cork_rust_udp_queue_push(CorkRustUdpEventQueue* q,
+                              int16_t type, int32_t code, int32_t extra, int32_t bytes,
+                              const char* address, size_t address_len,
+                              const uint8_t* data, size_t len,
+                              void* req_ptr);
+uint8_t cork_rust_udp_queue_is_empty(const CorkRustUdpEventQueue* q);
+void cork_rust_udp_queue_drain(CorkRustUdpEventQueue* q,
+                               CorkRustUdpEvent** out_events,
+                               size_t* out_count);
+void cork_rust_udp_events_free(CorkRustUdpEvent* events, size_t count);
+
+void cork_rust_cares_push(void* req_ptr,
+                          int32_t status,
+                          int32_t order,
+                          const char* const* addrs,
+                          const size_t* addr_lens,
+                          size_t num_addrs,
+                          const char* hostname,
+                          size_t hostname_len,
+                          const char* service,
+                          size_t service_len);
+void cork_rust_cares_drain(CorkRustCaresCompletion** out_items, size_t* out_count);
+void cork_rust_cares_list_free(CorkRustCaresCompletion* items, size_t count);
+
 #ifdef __cplusplus
 }
 #endif

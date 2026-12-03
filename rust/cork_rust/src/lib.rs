@@ -10,6 +10,7 @@ mod cjs_lexer;
 mod cli;
 mod esm_loader;
 mod event_loop;
+mod net;
 mod resolver;
 mod timers;
 mod wasm_runtime;
@@ -2299,4 +2300,358 @@ pub extern "C" fn cork_rust_timers_finish_fire(id: i64) -> *mut core::ffi::c_voi
 #[no_mangle]
 pub extern "C" fn cork_rust_timers_end_drain(advance_turn: u8) {
     timers::end_drain(advance_turn != 0);
+}
+
+// ---------------------------------------------------------------------------
+// Networking & DNS Event Queues FFI
+// ---------------------------------------------------------------------------
+
+pub struct CorkRustNetEventQueue(net::NetEventQueue);
+pub struct CorkRustUdpEventQueue(net::UdpEventQueue);
+
+#[repr(C)]
+pub struct CorkRustNetEvent {
+    pub r#type: i16,
+    pub code: i32,
+    pub extra: i32,
+    pub data: *mut u8,
+    pub len: usize,
+}
+
+#[repr(C)]
+pub struct CorkRustUdpEvent {
+    pub r#type: i16,
+    pub code: i32,
+    pub extra: i32,
+    pub bytes: i32,
+    pub address: *mut c_char,
+    pub data: *mut u8,
+    pub len: usize,
+    pub req_ptr: *mut core::ffi::c_void,
+}
+
+#[repr(C)]
+pub struct CorkRustCaresCompletion {
+    pub req_ptr: *mut core::ffi::c_void,
+    pub status: i32,
+    pub addresses: *mut *mut c_char,
+    pub num_addresses: usize,
+    pub hostname: *mut c_char,
+    pub service: *mut c_char,
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_net_next_socket_id() -> i32 {
+    net::next_socket_id()
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_net_next_write_token() -> i32 {
+    net::next_write_token()
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_udp_next_id() -> i32 {
+    net::next_udp_id()
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_udp_next_send_token() -> i32 {
+    net::next_send_token()
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_net_queue_new() -> *mut CorkRustNetEventQueue {
+    Box::into_raw(Box::new(CorkRustNetEventQueue(net::NetEventQueue::new())))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_net_queue_free(q: *mut CorkRustNetEventQueue) {
+    if !q.is_null() {
+        unsafe { let _ = Box::from_raw(q); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_net_queue_push(
+    q: *mut CorkRustNetEventQueue,
+    event_type: i16,
+    code: i32,
+    extra: i32,
+    data: *const u8,
+    len: usize,
+) {
+    if q.is_null() {
+        return;
+    }
+    let slice = if data.is_null() || len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(data, len) }
+    };
+    unsafe { (*q).0.push(event_type, code, extra, slice); }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_net_queue_is_empty(q: *const CorkRustNetEventQueue) -> u8 {
+    if q.is_null() {
+        return 1;
+    }
+    u8::from(unsafe { (*q).0.is_empty() })
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_net_queue_drain(
+    q: *mut CorkRustNetEventQueue,
+    out_events: *mut *mut CorkRustNetEvent,
+    out_count: *mut usize,
+) {
+    if q.is_null() {
+        if !out_events.is_null() { unsafe { *out_events = ptr::null_mut(); } }
+        if !out_count.is_null() { unsafe { *out_count = 0; } }
+        return;
+    }
+    let drained = unsafe { (*q).0.drain() };
+    let mut vec = Vec::with_capacity(drained.len());
+    for ev in drained {
+        let len = ev.data.len();
+        let data = if len == 0 {
+            ptr::null_mut()
+        } else {
+            Box::into_raw(ev.data.into_boxed_slice()) as *mut u8
+        };
+        vec.push(CorkRustNetEvent {
+            r#type: ev.event_type,
+            code: ev.code,
+            extra: ev.extra,
+            data,
+            len,
+        });
+    }
+    let count = vec.len();
+    let raw = if count == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(vec.into_boxed_slice()) as *mut CorkRustNetEvent
+    };
+    if !out_events.is_null() { unsafe { *out_events = raw; } }
+    if !out_count.is_null() { unsafe { *out_count = count; } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_net_events_free(events: *mut CorkRustNetEvent, count: usize) {
+    if !events.is_null() && count > 0 {
+        unsafe {
+            let sp = core::ptr::slice_from_raw_parts_mut(events, count);
+            let boxed = Box::from_raw(sp);
+            for ev in boxed.iter() {
+                cork_rust_bytes_free(ev.data, ev.len);
+            }
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_dns_queue_push(ev_ptr: *mut core::ffi::c_void) {
+    net::dns_queue_push(ev_ptr);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_dns_queue_drain(
+    out_ptrs: *mut *mut *mut core::ffi::c_void,
+    out_count: *mut usize,
+) {
+    let drained = net::dns_queue_drain();
+    let count = drained.len();
+    let raw = if count == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(drained.into_boxed_slice()) as *mut *mut core::ffi::c_void
+    };
+    if !out_ptrs.is_null() { unsafe { *out_ptrs = raw; } }
+    if !out_count.is_null() { unsafe { *out_count = count; } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_udp_queue_new() -> *mut CorkRustUdpEventQueue {
+    Box::into_raw(Box::new(CorkRustUdpEventQueue(net::UdpEventQueue::new())))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_udp_queue_free(
+    q: *mut CorkRustUdpEventQueue,
+    drop_req: net::DropPtrFn,
+) {
+    if !q.is_null() {
+        unsafe {
+            let boxed = Box::from_raw(q);
+            boxed.0.drop_all(drop_req);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_udp_queue_push(
+    q: *mut CorkRustUdpEventQueue,
+    event_type: i16,
+    code: i32,
+    extra: i32,
+    bytes: i32,
+    address: *const c_char,
+    address_len: usize,
+    data: *const u8,
+    len: usize,
+    req_ptr: *mut core::ffi::c_void,
+) {
+    if q.is_null() {
+        return;
+    }
+    let slice = if data.is_null() || len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(data, len) }
+    };
+    unsafe {
+        (*q).0.push(
+            event_type,
+            code,
+            extra,
+            bytes,
+            str_from_raw(address, address_len).to_string(),
+            slice,
+            req_ptr,
+        );
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_udp_queue_is_empty(q: *const CorkRustUdpEventQueue) -> u8 {
+    if q.is_null() {
+        return 1;
+    }
+    u8::from(unsafe { (*q).0.is_empty() })
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_udp_queue_drain(
+    q: *mut CorkRustUdpEventQueue,
+    out_events: *mut *mut CorkRustUdpEvent,
+    out_count: *mut usize,
+) {
+    if q.is_null() {
+        if !out_events.is_null() { unsafe { *out_events = ptr::null_mut(); } }
+        if !out_count.is_null() { unsafe { *out_count = 0; } }
+        return;
+    }
+    let drained = unsafe { (*q).0.drain() };
+    let mut vec = Vec::with_capacity(drained.len());
+    for ev in drained {
+        let len = ev.data.len();
+        let data = if len == 0 {
+            ptr::null_mut()
+        } else {
+            Box::into_raw(ev.data.into_boxed_slice()) as *mut u8
+        };
+        vec.push(CorkRustUdpEvent {
+            r#type: ev.event_type,
+            code: ev.code,
+            extra: ev.extra,
+            bytes: ev.bytes,
+            address: to_c_string(ev.address),
+            data,
+            len,
+            req_ptr: ev.req_ptr,
+        });
+    }
+    let count = vec.len();
+    let raw = if count == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(vec.into_boxed_slice()) as *mut CorkRustUdpEvent
+    };
+    if !out_events.is_null() { unsafe { *out_events = raw; } }
+    if !out_count.is_null() { unsafe { *out_count = count; } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_udp_events_free(events: *mut CorkRustUdpEvent, count: usize) {
+    if !events.is_null() && count > 0 {
+        unsafe {
+            let sp = core::ptr::slice_from_raw_parts_mut(events, count);
+            let boxed = Box::from_raw(sp);
+            for ev in boxed.iter() {
+                cork_rust_string_free(ev.address);
+                cork_rust_bytes_free(ev.data, ev.len);
+            }
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cares_push(
+    req_ptr: *mut core::ffi::c_void,
+    status: i32,
+    order: i32,
+    addrs: *const *const c_char,
+    addr_lens: *const usize,
+    num_addrs: usize,
+    hostname: *const c_char,
+    hostname_len: usize,
+    service: *const c_char,
+    service_len: usize,
+) {
+    let addr_vec = read_string_list(addrs, addr_lens, num_addrs);
+    net::cares_push(
+        req_ptr,
+        status,
+        order,
+        addr_vec,
+        str_from_raw(hostname, hostname_len).to_string(),
+        str_from_raw(service, service_len).to_string(),
+    );
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cares_drain(
+    out_items: *mut *mut CorkRustCaresCompletion,
+    out_count: *mut usize,
+) {
+    let drained = net::cares_drain();
+    let mut vec = Vec::with_capacity(drained.len());
+    for item in drained {
+        let mut addrs_ptr: *mut *mut c_char = ptr::null_mut();
+        let mut num_addrs: usize = 0;
+        write_string_list(item.addresses, &mut addrs_ptr, &mut num_addrs);
+        vec.push(CorkRustCaresCompletion {
+            req_ptr: item.req_ptr,
+            status: item.status,
+            addresses: addrs_ptr,
+            num_addresses: num_addrs,
+            hostname: to_c_string(item.hostname),
+            service: to_c_string(item.service),
+        });
+    }
+    let count = vec.len();
+    let raw = if count == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(vec.into_boxed_slice()) as *mut CorkRustCaresCompletion
+    };
+    if !out_items.is_null() { unsafe { *out_items = raw; } }
+    if !out_count.is_null() { unsafe { *out_count = count; } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cares_list_free(items: *mut CorkRustCaresCompletion, count: usize) {
+    if !items.is_null() && count > 0 {
+        unsafe {
+            let sp = core::ptr::slice_from_raw_parts_mut(items, count);
+            let boxed = Box::from_raw(sp);
+            for item in boxed.iter() {
+                cork_rust_string_list_free(item.addresses, item.num_addresses);
+                cork_rust_string_free(item.hostname);
+                cork_rust_string_free(item.service);
+            }
+        }
+    }
 }

@@ -47,6 +47,10 @@
 #include <unordered_map>
 #include <vector>
 
+#if defined(CORK_ENABLE_RUST)
+#include "cork_rust.h"
+#endif
+
 namespace cork {
 namespace bindings {
 namespace {
@@ -77,7 +81,18 @@ struct NetSocket {
   bool reading = false;
   bool closing = false;
   bool closed = false;
+#if defined(CORK_ENABLE_RUST)
+  CorkRustNetEventQueue* rust_events = nullptr;
+  NetSocket() : rust_events(cork_rust_net_queue_new()) {}
+  ~NetSocket() {
+    if (rust_events) {
+      cork_rust_net_queue_free(rust_events);
+      rust_events = nullptr;
+    }
+  }
+#else
   std::vector<NetEvent> events;
+#endif
   JSC::Strong<JSC::Unknown> js;   // JS socket object (Strong, GC-safe)
   uv_getaddrinfo_t* addr_req = nullptr;
   uv_connect_t connect_req{};
@@ -92,8 +107,10 @@ struct NetSocket {
 };
 
 thread_local std::unordered_map<int32_t, std::unique_ptr<NetSocket>> g_sockets;
+#if !defined(CORK_ENABLE_RUST)
 thread_local int32_t g_next_socket_id = 1;
 thread_local int32_t g_next_write_token = 1;
+#endif
 
 struct WriteReq {
   uv_write_t req;
@@ -104,14 +121,25 @@ struct WriteReq {
 
 void EnqueueEvent(NetSocket* s, int16_t type, int32_t code, int32_t extra,
                   std::vector<uint8_t> data = {}) {
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_net_queue_push(s->rust_events, type, code, extra,
+                           data.empty() ? nullptr : data.data(), data.size());
+#else
   s->events.push_back(NetEvent{type, code, extra, std::move(data)});
+#endif
 }
 
 void PushErrorEvent(NetSocket* s, int32_t uv_err) {
   EnqueueEvent(s, 4, uv_err, 0);
 }
 
-int32_t NewSocketId() { return g_next_socket_id++; }
+int32_t NewSocketId() {
+#if defined(CORK_ENABLE_RUST)
+  return cork_rust_net_next_socket_id();
+#else
+  return g_next_socket_id++;
+#endif
+}
 
 // ---------------------------------------------------------------------------
 // libuv callbacks (no JSC access).
@@ -522,7 +550,11 @@ EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
 
   auto* w = new WriteReq;
   w->socket_id = s->id;
+#if defined(CORK_ENABLE_RUST)
+  w->token = cork_rust_net_next_write_token();
+#else
   w->token = g_next_write_token++;
+#endif
   w->data = std::move(data);
   w->req.data = w;
   const int32_t token = w->token;
@@ -786,9 +818,27 @@ void DrainAll(JSC::JSGlobalObject* global,
   std::vector<int32_t> to_erase;
   for (auto& [id, s] : sockets) {
     if (s->closed) to_erase.push_back(id);
+#if defined(CORK_ENABLE_RUST)
+    if (cork_rust_net_queue_is_empty(s->rust_events)) continue;
+    CorkRustNetEvent* raw = nullptr;
+    size_t count = 0;
+    cork_rust_net_queue_drain(s->rust_events, &raw, &count);
+    std::vector<NetEvent> evs;
+    evs.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+      std::vector<uint8_t> bytes;
+      if (raw[i].data && raw[i].len > 0) {
+        bytes.assign(raw[i].data, raw[i].data + raw[i].len);
+      }
+      evs.push_back(NetEvent{raw[i].type, raw[i].code, raw[i].extra, std::move(bytes)});
+    }
+    cork_rust_net_events_free(raw, count);
+    batch.emplace_back(s.get(), std::move(evs));
+#else
     if (s->events.empty()) continue;
     batch.emplace_back(s.get(), std::move(s->events));
     s->events.clear();
+#endif
   }
   // Exception parity with Node: a throw inside a socket event handler is an
   // uncaught exception (process._fatalException → print stack + exit 1).
@@ -1010,14 +1060,24 @@ struct DnsEvent {
   bool all = false;
 };
 
+#if !defined(CORK_ENABLE_RUST)
 thread_local std::vector<std::unique_ptr<DnsEvent>> g_dns_queue;
+#endif
 
 void OnGetAddrInfo(uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
   auto* ev = static_cast<DnsEvent*>(req->data);
   delete req;
   if (status < 0) {
     ev->code = status;
-    g_dns_queue.push_back(std::unique_ptr<DnsEvent>(ev));
+#if defined(CORK_ENABLE_RUST)
+    cork_rust_dns_queue_push(ev);
+#else
+  #if defined(CORK_ENABLE_RUST)
+  cork_rust_dns_queue_push(ev);
+#else
+  g_dns_queue.push_back(std::unique_ptr<DnsEvent>(ev));
+#endif
+#endif
     return;
   }
   for (struct addrinfo* ai = res; ai; ai = ai->ai_next) {
@@ -1031,7 +1091,11 @@ void OnGetAddrInfo(uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
     }
   }
   uv_freeaddrinfo(res);
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_dns_queue_push(ev);
+#else
   g_dns_queue.push_back(std::unique_ptr<DnsEvent>(ev));
+#endif
 }
 
 void OnGetNameInfo(uv_getnameinfo_t* req, int status, const char* host, const char* service) {
@@ -1041,13 +1105,29 @@ void OnGetNameInfo(uv_getnameinfo_t* req, int status, const char* host, const ch
   ev->code = status;
   if (host) ev->hostname = host;
   if (service) ev->service = service;
+#if defined(CORK_ENABLE_RUST)
+  cork_rust_dns_queue_push(ev);
+#else
   g_dns_queue.push_back(std::unique_ptr<DnsEvent>(ev));
+#endif
 }
 
 void DrainDnsQueue(JSC::JSGlobalObject* global) {
-  if (g_dns_queue.empty()) return;
   std::vector<std::unique_ptr<DnsEvent>> queue;
+#if defined(CORK_ENABLE_RUST)
+  void** raw = nullptr;
+  size_t count = 0;
+  cork_rust_dns_queue_drain(&raw, &count);
+  if (count == 0) return;
+  queue.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    queue.emplace_back(static_cast<DnsEvent*>(raw[i]));
+  }
+  cork_rust_ptr_list_free(raw, count);
+#else
+  if (g_dns_queue.empty()) return;
   queue.swap(g_dns_queue);
+#endif
   VM& vm = global->vm();
   for (auto& ev : queue) {
     JSValue cb = ev->callback.get();
