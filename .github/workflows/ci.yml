@@ -644,7 +644,7 @@ jobs:
   build-rust:
     name: Build D · Rust (x86_64 + linux-x32)
     runs-on: [self-hosted, Linux, X64, podman, x32, cs7159]
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -655,7 +655,8 @@ jobs:
           export PATH="${HOME}/.cargo/bin:${PATH}"
           if ! command -v rustup >/dev/null 2>&1; then
             mkdir -p "${HOME}/.rustup-tmp"
-            TMPDIR="${HOME}/.rustup-tmp" curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs               | TMPDIR="${HOME}/.rustup-tmp" sh -s -- -y --profile minimal --default-toolchain stable
+            TMPDIR="${HOME}/.rustup-tmp" curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | TMPDIR="${HOME}/.rustup-tmp" sh -s -- -y --profile minimal --default-toolchain stable
           fi
           if ! rustup show active-toolchain >/dev/null 2>&1; then
             rustup toolchain install stable --profile minimal
@@ -675,7 +676,12 @@ jobs:
         run: |
           set -euo pipefail
           SHARED=""
-          for cand in             "${CORK_SHARED_WORKSPACE:-}"             "${{ vars.CORK_SHARED_WORKSPACE }}"             "/home/kenny/workspace/cork"             "${HOME}/cork-cache"             "/opt/cork-cache"
+          for cand in \
+            "${CORK_SHARED_WORKSPACE:-}" \
+            "${{ vars.CORK_SHARED_WORKSPACE }}" \
+            "/home/kenny/workspace/cork" \
+            "${HOME}/cork-cache" \
+            "/opt/cork-cache"
           do
             if [ -n "${cand}" ] && [ -d "${cand}" ]; then
               SHARED="${cand}"
@@ -710,9 +716,18 @@ jobs:
           else
             echo "has_x32_jsc=false" >> "$GITHUB_OUTPUT"
           fi
+          if [ -n "${SHARED}" ] && [ -r "${SHARED}/tests/vendor/node/UPSTREAM_VERSION" ] \
+            && [ "$(cat "${SHARED}/tests/vendor/node/UPSTREAM_VERSION")" = "${NODE_TEST_VERSION}" ]; then
+            echo "has_cached_node_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_cached_node_tests=false" >> "$GITHUB_OUTPUT"
+          fi
           IMAGE="${CORK_X32_IMAGE:-}"
           if [ -z "${IMAGE}" ]; then
-            for cand in               "docker.io/kennycheng/gentoo-stage4:x32-systemd"               "cork-x32-builder:latest"               "docker.io/kennycheng/gentoo-stage4:x32-openrc"
+            for cand in \
+              "docker.io/kennycheng/gentoo-stage4:x32-systemd" \
+              "cork-x32-builder:latest" \
+              "docker.io/kennycheng/gentoo-stage4:x32-openrc"
             do
               if podman image exists "${cand}"; then
                 IMAGE="${cand}"
@@ -751,15 +766,68 @@ jobs:
             fi
             JSC_ARGS="-DCORK_ENABLE_JSC=ON -DCORK_JSC_BUILD_DIR=${{ steps.rustenv.outputs.host_jsc }}"
           fi
-          cmake -S . -B build-rust-x64 ${GEN}             -DCMAKE_BUILD_TYPE=RelWithDebInfo             -DCORK_ABI=native             -DCORK_ENABLE_RUST=ON             -DCORK_LIBUV_BUILD_DIR="${LIBUV_DIR}"             -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++             ${JSC_ARGS}
+          cmake -S . -B build-rust-x64 ${GEN} \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCORK_ABI=native \
+            -DCORK_ENABLE_RUST=ON \
+            -DCORK_LIBUV_BUILD_DIR="${LIBUV_DIR}" \
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+            ${JSC_ARGS}
           cmake --build build-rust-x64 -j "$(nproc)"
           ctest --test-dir build-rust-x64 --output-on-failure
+
           if [ "${{ steps.rustenv.outputs.has_host_jsc }}" = "true" ]; then
+            SHARED="${{ steps.rustenv.outputs.shared }}"
+            if [ "${{ steps.rustenv.outputs.has_cached_node_tests }}" = "true" ]; then
+              rm -rf tests/vendor
+              ln -sfn "${SHARED}/tests/vendor" tests/vendor
+            else
+              scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
+            fi
+            JOBS="$(nproc 2>/dev/null || echo 4)"
+            mkdir -p reports/rust-x64/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,os}
+            python3 scripts/build-upstream-napi-addons.py --arch-mode x86_64 \
+              --out-root "$PWD/build-rust-x64/napi-addons" --jobs "${JOBS}"
+            export CORK_NAPI_ADDON_ROOT="$PWD/build-rust-x64/napi-addons"
+            run_compat() {
+              python3 tests/node-compat/run.py --arch-mode x86_64 --binary "$PWD/build-rust-x64/cork" \
+                --no-strict --jobs "${JOBS}" "$@"
+            }
+            run_compat --suite parallel --wave wave1-primitives --report-dir reports/rust-x64/w1
+            run_compat --suite parallel --wave wave2-core-loop --report-dir reports/rust-x64/w2p
+            run_compat --suite sequential --wave wave2-core-loop --report-dir reports/rust-x64/w2s
+            run_compat --suite parallel --wave wave3-modules-fs --report-dir reports/rust-x64/w3p
+            run_compat --suite es-module --wave wave3-modules-fs --report-dir reports/rust-x64/w3e
+            run_compat --suite sequential --wave wave3-modules-fs --report-dir reports/rust-x64/w3s
+            run_compat --suite parallel --wave wave4-net-crypto-wpt --report-dir reports/rust-x64/w4p
+            run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir reports/rust-x64/w4w
+            run_compat --suite js-native-api --wave wave5-napi --report-dir reports/rust-x64/w5-napi
+            run_compat --suite node-api --wave wave5-napi --report-dir reports/rust-x64/w5-napi
+            run_compat --suite parallel --filter test-os --report-dir reports/rust-x64/os
+            python3 - << 'PYEOF'
+import glob, json
+bad = []
+for p in sorted(glob.glob("reports/rust-x64/**/report-*.json", recursive=True)):
+    d = json.load(open(p))
+    if d.get("regressions"):
+        bad.append((p, d["regressions"]))
+assert not bad, f"x86_64 Rust regressions detected: {bad}"
+print("x86_64 Rust node-compat regression check: 0 regressions")
+PYEOF
+            g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include" \
+              tests/napi/addon_cpp_codec.cpp -o build-rust-x64/addon_cpp_codec.node
+            g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include" \
+              tests/napi/addon_cpp_kv.cpp -o build-rust-x64/addon_cpp_kv.node
+            CORK_CPP_ADDON_DIR="$PWD/build-rust-x64" ./build-rust-x64/cork ./tests/napi/test_cpp_addons.js
             ./build-rust-x64/cork ./tests/npm-smoke/run_smoke.js
             if command -v npm >/dev/null 2>&1; then
               npm --prefix tests/npm-smoke/packages ci --no-audit --no-fund
               ./build-rust-x64/cork "$PWD/tests/npm-smoke/packages/run_matrix.js"
             fi
+            ./build-rust-x64/cork ./tests/stress/test_stress_http_keepalive.js
+            ./build-rust-x64/cork ./tests/stress/test_stress_large_sparse_file.js
+            ./build-rust-x64/cork ./tests/stress/test_stress_worker_churn.js
+            ./build-rust-x64/cork ./tests/bench/run_benchmarks.js --json reports/rust-x64/bench.json
           fi
 
       - name: Cross-compile Rust staticlib & test Cork with -DCORK_ENABLE_RUST=ON (linux-x32)
@@ -767,25 +835,37 @@ jobs:
         run: |
           set -euo pipefail
           if [ -L deps/webkit ]; then rm -f deps/webkit; fi
-          mkdir -p build-rust-x32 deps/webkit build/jsc-x32 build/deps/libuv-x32
-          cargo build             --manifest-path rust/cork_rust/Cargo.toml             --target-dir "$PWD/build-rust-x32/rust-target"             --release             --target x86_64-unknown-linux-gnux32
+          if [ -L tests/vendor ]; then rm -f tests/vendor; fi
+          mkdir -p build-rust-x32/napi-addons reports/rust-x32/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,os} deps/webkit build/jsc-x32 build/deps/libuv-x32 tests/vendor
+          cargo build \
+            --manifest-path rust/cork_rust/Cargo.toml \
+            --target-dir "$PWD/build-rust-x32/rust-target" \
+            --release \
+            --target x86_64-unknown-linux-gnux32
           RUST_X32_LIB="/build-rust-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
 
           IMAGE="${{ steps.rustenv.outputs.image }}"
           HAS_JSC="${{ steps.rustenv.outputs.has_x32_jsc }}"
           SHARED="${{ steps.rustenv.outputs.shared }}"
+          HAS_CACHED_TESTS="${{ steps.rustenv.outputs.has_cached_node_tests }}"
+          JOBS="$(nproc 2>/dev/null || echo 4)"
 
           if [ -z "${SHARED}" ] || [ ! -r "${SHARED}/build/deps/libuv-x32/libuv.a" ]; then
             if [ ! -f build/deps/libuv-x32/libuv.a ]; then
               CORK_X32_IMAGE="${IMAGE}" scripts/build-libuv-x32.sh x32
             fi
           fi
+          if [ "${HAS_JSC}" = "true" ] && [ "${HAS_CACHED_TESTS}" != "true" ]; then
+            scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
+          fi
 
           PODMAN_ARGS=(
             --rm
             -e "HAS_JSC=${HAS_JSC}"
+            -e "JOBS=${JOBS}"
             -v "$PWD:/cork"
             -v "$PWD/build-rust-x32:/build-rust-x32"
+            -v "$PWD/reports/rust-x32:/reports"
           )
           CMAKE_EXTRA=(
             "-DCORK_ENABLE_RUST=ON"
@@ -800,22 +880,96 @@ jobs:
               -v "${SHARED}/build/jsc-x32:/cork/build/jsc-x32:ro"
               -v "${SHARED}/deps/webkit:/cork/deps/webkit:ro"
             )
+            if [ "${HAS_CACHED_TESTS}" = "true" ]; then
+              PODMAN_ARGS+=(-v "${SHARED}/tests/vendor:/cork/tests/vendor:ro")
+            fi
             CMAKE_EXTRA+=(
               "-DCORK_ENABLE_JSC=ON"
               "-DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32"
             )
           fi
 
-          podman run "${PODMAN_ARGS[@]}" -w /cork "${IMAGE}" bash -lc "
+          podman run "${PODMAN_ARGS[@]}" -w /cork "${IMAGE}" bash -lc '
             set -euo pipefail
-            if command -v ninja >/dev/null 2>&1; then GEN='-G Ninja'; else GEN=''; fi
-            cmake -S /cork -B /build-rust-x32 \${GEN}               -DCMAKE_BUILD_TYPE=RelWithDebInfo               -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++               -DCMAKE_C_FLAGS='-mx32 -O2 -g'               -DCMAKE_CXX_FLAGS='-mx32 -O2 -g'               -DCMAKE_EXE_LINKER_FLAGS='-mx32'               -DCMAKE_SHARED_LINKER_FLAGS='-mx32'               -DCMAKE_MODULE_LINKER_FLAGS='-mx32'               -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER               -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY               -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY               -DCORK_ABI=x32               ${CMAKE_EXTRA[*]}
-            cmake --build /build-rust-x32 -j \"\$(nproc)\"
+            if command -v ninja >/dev/null 2>&1; then GEN="-G Ninja"; else GEN=""; fi
+            cmake -S /cork -B /build-rust-x32 ${GEN} \
+              -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+              -DCMAKE_C_FLAGS="-mx32 -O2 -g" \
+              -DCMAKE_CXX_FLAGS="-mx32 -O2 -g" \
+              -DCMAKE_EXE_LINKER_FLAGS="-mx32" \
+              -DCMAKE_SHARED_LINKER_FLAGS="-mx32" \
+              -DCMAKE_MODULE_LINKER_FLAGS="-mx32" \
+              -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+              -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
+              -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+              -DCORK_ABI=x32 \
+              '"${CMAKE_EXTRA[*]}"'
+            cmake --build /build-rust-x32 -j "$(nproc)"
             ctest --test-dir /build-rust-x32 --output-on-failure
-            if [ \"\${HAS_JSC}\" = 'true' ]; then
+            if [ "${HAS_JSC}" = "true" ]; then
+              gcc -mx32 -O2 -g -fPIC -shared \
+                -I/cork/src/napi \
+                -I/cork/build/deps/libuv-x32/include \
+                /cork/tests/napi/addon_x32_test.c \
+                -o /build-rust-x32/addon_x32_test.node
+              CORK_NAPI_ADDON_DIR=/build-rust-x32 /build-rust-x32/cork /cork/tests/napi/test_napi_addon.js
+              g++ -mx32 -std=c++20 -O2 -fPIC -shared -I/cork/include/node -I/cork/build/deps/libuv-x32/include \
+                /cork/tests/napi/addon_cpp_codec.cpp -o /build-rust-x32/addon_cpp_codec.node
+              g++ -mx32 -std=c++20 -O2 -fPIC -shared -I/cork/include/node -I/cork/build/deps/libuv-x32/include \
+                /cork/tests/napi/addon_cpp_kv.cpp -o /build-rust-x32/addon_cpp_kv.node
+              CORK_CPP_ADDON_DIR=/build-rust-x32 /build-rust-x32/cork /cork/tests/napi/test_cpp_addons.js
               /build-rust-x32/cork /cork/tests/npm-smoke/run_smoke.js
               if [ -d /cork/tests/npm-smoke/packages/node_modules ]; then
                 /build-rust-x32/cork /cork/tests/npm-smoke/packages/run_matrix.js
               fi
+              /build-rust-x32/cork /cork/tests/stress/test_stress_http_keepalive.js
+              /build-rust-x32/cork /cork/tests/stress/test_stress_large_sparse_file.js
+              /build-rust-x32/cork /cork/tests/stress/test_stress_worker_churn.js
+              /build-rust-x32/cork /cork/tests/bench/run_benchmarks.js --json /reports/bench.json
+
+              python3 /cork/scripts/build-upstream-napi-addons.py --arch-mode x32 \
+                --out-root /build-rust-x32/napi-addons --jobs "${JOBS}"
+              export CORK_NAPI_ADDON_ROOT=/build-rust-x32/napi-addons
+              run_compat() {
+                python3 /cork/tests/node-compat/run.py --arch-mode x32 --binary /build-rust-x32/cork \
+                  --no-strict --jobs "${JOBS}" "$@"
+              }
+              run_compat --suite parallel --wave wave1-primitives --report-dir /reports/w1
+              run_compat --suite parallel --wave wave2-core-loop --report-dir /reports/w2p
+              run_compat --suite sequential --wave wave2-core-loop --report-dir /reports/w2s
+              run_compat --suite parallel --wave wave3-modules-fs --report-dir /reports/w3p
+              run_compat --suite es-module --wave wave3-modules-fs --report-dir /reports/w3e
+              run_compat --suite sequential --wave wave3-modules-fs --report-dir /reports/w3s
+              run_compat --suite parallel --wave wave4-net-crypto-wpt --report-dir /reports/w4p
+              run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir /reports/w4w
+              run_compat --suite js-native-api --wave wave5-napi --report-dir /reports/w5-napi
+              run_compat --suite node-api --wave wave5-napi --report-dir /reports/w5-napi
+              run_compat --suite parallel --filter test-os --report-dir /reports/os
             fi
-          "
+          '
+          if [ "${HAS_JSC}" = "true" ]; then
+            python3 - << 'PYEOF'
+import glob, json
+if glob.glob("reports/rust-x32/bench.json"):
+    b = json.load(open("reports/rust-x32/bench.json"))
+    rss = b["rssMiB"]
+    print(f"x32 Rust RSS budget check: {rss} MiB (limit <= 64 MiB)")
+    assert rss <= 64, f"x32 Rust RSS exceeded 64 MiB budget: {rss}"
+bad = []
+for p in sorted(glob.glob("reports/rust-x32/**/report-*.json", recursive=True)):
+    d = json.load(open(p))
+    if d.get("regressions"):
+        bad.append((p, d["regressions"]))
+assert not bad, f"x32 Rust regressions detected: {bad}"
+print("x32 Rust node-compat regression check: 0 regressions")
+PYEOF
+          fi
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-compat-reports-rust
+          path: reports/
+          if-no-files-found: ignore
