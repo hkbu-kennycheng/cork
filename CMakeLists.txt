@@ -434,7 +434,7 @@ if(CORK_ENABLE_RUST)
       --target-dir "${CORK_RUST_TARGET_DIR}"
       --release
       --target "${CORK_RUST_TARGET}"
-    DEPENDS "${CORK_RUST_MANIFEST}" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/lib.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_validator.rs"
+    DEPENDS "${CORK_RUST_MANIFEST}" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/lib.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/wasm_validator.rs" "${CMAKE_CURRENT_SOURCE_DIR}/rust/cork_rust/src/resolver.rs"
     COMMENT "Building Rust cork_rust staticlib (${CORK_RUST_TARGET})"
     VERBATIM
   )
@@ -473,6 +473,10 @@ add_library(cork_stdlib STATIC
 target_include_directories(cork_stdlib PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
 target_link_libraries(cork_stdlib PUBLIC cork_compile_options)
+if(CORK_ENABLE_RUST)
+  target_link_libraries(cork_stdlib PUBLIC cork_rust pthread dl m)
+  target_compile_definitions(cork_stdlib PUBLIC CORK_ENABLE_RUST=1)
+endif()
 
 add_executable(test_resolver tests/unit/test_resolver.cpp)
 target_link_libraries(test_resolver PRIVATE cork_stdlib)
