@@ -6,10 +6,12 @@ use std::os::raw::c_char;
 use std::sync::Arc;
 
 mod buffer;
+mod child_process;
 mod cjs_lexer;
 mod cli;
 mod esm_loader;
 mod event_loop;
+mod fs;
 mod net;
 mod resolver;
 mod timers;
@@ -2654,4 +2656,365 @@ pub extern "C" fn cork_rust_cares_list_free(items: *mut CorkRustCaresCompletion,
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Child Process FFI
+// ---------------------------------------------------------------------------
+
+pub struct CorkRustLineBuffer(child_process::LineBuffer);
+
+#[repr(C)]
+pub struct CorkRustStdioSlot {
+    pub kind: i32,
+    pub fd: i32,
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_parse_stdio_str(s: *const c_char, len: usize) -> CorkRustStdioSlot {
+    let slot = child_process::parse_stdio_str(str_from_raw(s, len));
+    CorkRustStdioSlot { kind: slot.kind, fd: slot.fd }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_signal_number(name: *const c_char, len: usize) -> i32 {
+    child_process::signal_number(str_from_raw(name, len))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_signal_name(sig: i32) -> *const c_char {
+    match child_process::signal_name_cstr(sig) {
+        Some(bytes) => bytes.as_ptr() as *const c_char,
+        None => ptr::null(),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_linebuf_new() -> *mut CorkRustLineBuffer {
+    Box::into_raw(Box::new(CorkRustLineBuffer(child_process::LineBuffer::new())))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_linebuf_free(buf: *mut CorkRustLineBuffer) {
+    if !buf.is_null() {
+        unsafe { let _ = Box::from_raw(buf); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_linebuf_append(
+    buf: *mut CorkRustLineBuffer,
+    data: *const u8,
+    len: usize,
+) {
+    if buf.is_null() || data.is_null() || len == 0 {
+        return;
+    }
+    let slice = unsafe { slice::from_raw_parts(data, len) };
+    unsafe { (*buf).0.append(slice); }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_linebuf_pop_line(
+    buf: *mut CorkRustLineBuffer,
+    out_ptr: *mut *mut u8,
+    out_len: *mut usize,
+) -> u8 {
+    if buf.is_null() {
+        if !out_ptr.is_null() { unsafe { *out_ptr = ptr::null_mut(); } }
+        if !out_len.is_null() { unsafe { *out_len = 0; } }
+        return 0;
+    }
+    match unsafe { (*buf).0.pop_line() } {
+        Some(line) => {
+            let len = line.len();
+            let raw = if len == 0 {
+                ptr::null_mut()
+            } else {
+                Box::into_raw(line.into_boxed_slice()) as *mut u8
+            };
+            if !out_ptr.is_null() { unsafe { *out_ptr = raw; } }
+            if !out_len.is_null() { unsafe { *out_len = len; } }
+            1
+        }
+        None => {
+            if !out_ptr.is_null() { unsafe { *out_ptr = ptr::null_mut(); } }
+            if !out_len.is_null() { unsafe { *out_len = 0; } }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_child_register(pid: i32, child_ptr: *mut core::ffi::c_void) {
+    child_process::child_register(pid, child_ptr);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_child_get(pid: i32) -> *mut core::ffi::c_void {
+    child_process::child_get(pid)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_child_remove(pid: i32) {
+    child_process::child_remove(pid);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_child_schedule_drain(child_ptr: *mut core::ffi::c_void) {
+    child_process::child_schedule_drain(child_ptr);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_child_drain(
+    out_ptrs: *mut *mut *mut core::ffi::c_void,
+    out_count: *mut usize,
+) {
+    let drained = child_process::child_drain();
+    let count = drained.len();
+    let raw = if count == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(drained.into_boxed_slice()) as *mut *mut core::ffi::c_void
+    };
+    if !out_ptrs.is_null() { unsafe { *out_ptrs = raw; } }
+    if !out_count.is_null() { unsafe { *out_count = count; } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_proc_ipc_register(fd: i32, ch_ptr: *mut core::ffi::c_void) {
+    child_process::proc_ipc_register(fd, ch_ptr);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_proc_ipc_get(fd: i32) -> *mut core::ffi::c_void {
+    child_process::proc_ipc_get(fd)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_proc_ipc_remove(fd: i32) {
+    child_process::proc_ipc_remove(fd);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_proc_ipc_schedule_drain(ch_ptr: *mut core::ffi::c_void) {
+    child_process::proc_ipc_schedule_drain(ch_ptr);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cp_proc_ipc_drain(
+    out_ptrs: *mut *mut *mut core::ffi::c_void,
+    out_count: *mut usize,
+) {
+    let drained = child_process::proc_ipc_drain();
+    let count = drained.len();
+    let raw = if count == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(drained.into_boxed_slice()) as *mut *mut core::ffi::c_void
+    };
+    if !out_ptrs.is_null() { unsafe { *out_ptrs = raw; } }
+    if !out_count.is_null() { unsafe { *out_count = count; } }
+}
+
+// ---------------------------------------------------------------------------
+// Filesystem FFI
+// ---------------------------------------------------------------------------
+
+#[repr(C)]
+pub struct CorkRustStatTimes {
+    pub atime_ms: f64,
+    pub mtime_ms: f64,
+    pub ctime_ms: f64,
+    pub birthtime_ms: f64,
+    pub atime_ns: i64,
+    pub mtime_ns: i64,
+    pub ctime_ns: i64,
+    pub birthtime_ns: i64,
+}
+
+#[repr(C)]
+pub struct CorkRustDirEntry {
+    pub name: *mut c_char,
+    pub parent_path: *mut c_char,
+    pub encoding: *mut c_char,
+    pub entry_type: i32,
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_parse_open_flags(flag: *const c_char, len: usize) -> u32 {
+    fs::parse_open_flags(str_from_raw(flag, len))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_seconds_to_timespec(
+    sec: f64,
+    out_sec: *mut i64,
+    out_nsec: *mut i64,
+) {
+    let (s, ns) = fs::seconds_to_timespec(sec);
+    if !out_sec.is_null() { unsafe { *out_sec = s; } }
+    if !out_nsec.is_null() { unsafe { *out_nsec = ns; } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_compute_stat_times(
+    uv_atime_s: i64,
+    uv_atime_ns: i64,
+    uv_mtime_s: i64,
+    uv_mtime_ns: i64,
+    uv_ctime_s: i64,
+    uv_ctime_ns: i64,
+    uv_btime_s: i64,
+    uv_btime_ns: i64,
+    has_posix: u8,
+    posix_atime_s: i64,
+    posix_atime_ns: i64,
+    posix_mtime_s: i64,
+    posix_mtime_ns: i64,
+    posix_ctime_s: i64,
+    posix_ctime_ns: i64,
+) -> CorkRustStatTimes {
+    let st = fs::compute_stat_times(
+        uv_atime_s, uv_atime_ns,
+        uv_mtime_s, uv_mtime_ns,
+        uv_ctime_s, uv_ctime_ns,
+        uv_btime_s, uv_btime_ns,
+        has_posix != 0,
+        posix_atime_s, posix_atime_ns,
+        posix_mtime_s, posix_mtime_ns,
+        posix_ctime_s, posix_ctime_ns,
+    );
+    CorkRustStatTimes {
+        atime_ms: st.atime_ms,
+        mtime_ms: st.mtime_ms,
+        ctime_ms: st.ctime_ms,
+        birthtime_ms: st.birthtime_ms,
+        atime_ns: st.atime_ns,
+        mtime_ns: st.mtime_ns,
+        ctime_ns: st.ctime_ns,
+        birthtime_ns: st.birthtime_ns,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_watch_stat_changed(
+    has_prev: u8,
+    prev_existed: u8,
+    prev_mtime_s: i64,
+    prev_mtime_ns: i64,
+    prev_size: u64,
+    prev_ino: u64,
+    curr_mtime_s: i64,
+    curr_mtime_ns: i64,
+    curr_size: u64,
+    curr_ino: u64,
+) -> u8 {
+    u8::from(fs::watch_stat_changed(
+        has_prev != 0,
+        prev_existed != 0,
+        prev_mtime_s,
+        prev_mtime_ns,
+        prev_size,
+        prev_ino,
+        curr_mtime_s,
+        curr_mtime_ns,
+        curr_size,
+        curr_ino,
+    ))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_req_track(
+    uv_req_key: *mut core::ffi::c_void,
+    fs_req_ptr: *mut core::ffi::c_void,
+) {
+    fs::req_track(uv_req_key, fs_req_ptr);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_req_take(uv_req_key: *mut core::ffi::c_void) -> *mut core::ffi::c_void {
+    fs::req_take(uv_req_key)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_completed_push(fs_req_ptr: *mut core::ffi::c_void) {
+    fs::completed_push(fs_req_ptr);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_completed_drain(
+    out_ptrs: *mut *mut *mut core::ffi::c_void,
+    out_count: *mut usize,
+) {
+    let drained = fs::completed_drain();
+    let count = drained.len();
+    let raw = if count == 0 {
+        ptr::null_mut()
+    } else {
+        Box::into_raw(drained.into_boxed_slice()) as *mut *mut core::ffi::c_void
+    };
+    if !out_ptrs.is_null() { unsafe { *out_ptrs = raw; } }
+    if !out_count.is_null() { unsafe { *out_count = count; } }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_dir_open(
+    path: *const c_char,
+    path_len: usize,
+    encoding: *const c_char,
+    encoding_len: usize,
+) -> i32 {
+    fs::dir_open(
+        str_from_raw(path, path_len).to_string(),
+        str_from_raw(encoding, encoding_len).to_string(),
+    )
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_dir_push_entry(
+    id: i32,
+    name: *const c_char,
+    name_len: usize,
+    entry_type: i32,
+) {
+    fs::dir_push_entry(id, str_from_raw(name, name_len).to_string(), entry_type);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_dir_read_next(id: i32, out_entry: *mut CorkRustDirEntry) -> i32 {
+    match fs::dir_read_next(id) {
+        Ok(Some(e)) => {
+            if !out_entry.is_null() {
+                unsafe {
+                    (*out_entry).name = to_c_string(e.name);
+                    (*out_entry).parent_path = to_c_string(e.parent_path);
+                    (*out_entry).encoding = to_c_string(e.encoding);
+                    (*out_entry).entry_type = e.entry_type;
+                }
+            }
+            1
+        }
+        Ok(None) => 0,
+        Err(()) => -1,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_dir_entry_free(entry: *mut CorkRustDirEntry) {
+    if !entry.is_null() {
+        unsafe {
+            cork_rust_string_free((*entry).name);
+            cork_rust_string_free((*entry).parent_path);
+            cork_rust_string_free((*entry).encoding);
+            (*entry).name = ptr::null_mut();
+            (*entry).parent_path = ptr::null_mut();
+            (*entry).encoding = ptr::null_mut();
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_fs_dir_close(id: i32) -> i32 {
+    if fs::dir_close(id) { 0 } else { -1 }
 }

@@ -648,6 +648,100 @@ void cork_rust_cares_push(void* req_ptr,
 void cork_rust_cares_drain(CorkRustCaresCompletion** out_items, size_t* out_count);
 void cork_rust_cares_list_free(CorkRustCaresCompletion* items, size_t count);
 
+
+// ---------------------------------------------------------------------------
+// Child Process stdio parsing, signals, IPC line framing, & drain queues
+// ---------------------------------------------------------------------------
+
+typedef struct CorkRustLineBuffer CorkRustLineBuffer;
+
+typedef struct CorkRustStdioSlot {
+  int32_t kind;
+  int32_t fd;
+} CorkRustStdioSlot;
+
+CorkRustStdioSlot cork_rust_cp_parse_stdio_str(const char* s, size_t len);
+int32_t cork_rust_cp_signal_number(const char* name, size_t len);
+const char* cork_rust_cp_signal_name(int32_t sig);
+
+CorkRustLineBuffer* cork_rust_cp_linebuf_new(void);
+void cork_rust_cp_linebuf_free(CorkRustLineBuffer* buf);
+void cork_rust_cp_linebuf_append(CorkRustLineBuffer* buf, const uint8_t* data, size_t len);
+uint8_t cork_rust_cp_linebuf_pop_line(CorkRustLineBuffer* buf, uint8_t** out_ptr, size_t* out_len);
+
+void cork_rust_cp_child_register(int32_t pid, void* child_ptr);
+void* cork_rust_cp_child_get(int32_t pid);
+void cork_rust_cp_child_remove(int32_t pid);
+void cork_rust_cp_child_schedule_drain(void* child_ptr);
+void cork_rust_cp_child_drain(void*** out_ptrs, size_t* out_count);
+
+void cork_rust_cp_proc_ipc_register(int32_t fd, void* ch_ptr);
+void* cork_rust_cp_proc_ipc_get(int32_t fd);
+void cork_rust_cp_proc_ipc_remove(int32_t fd);
+void cork_rust_cp_proc_ipc_schedule_drain(void* ch_ptr);
+void cork_rust_cp_proc_ipc_drain(void*** out_ptrs, size_t* out_count);
+
+// ---------------------------------------------------------------------------
+// Filesystem open flags, async request/completion queue, stat & dir helpers
+// ---------------------------------------------------------------------------
+
+enum {
+  CORK_RUST_FS_O_RDONLY = 1 << 0,
+  CORK_RUST_FS_O_WRONLY = 1 << 1,
+  CORK_RUST_FS_O_RDWR   = 1 << 2,
+  CORK_RUST_FS_O_CREAT  = 1 << 3,
+  CORK_RUST_FS_O_TRUNC  = 1 << 4,
+  CORK_RUST_FS_O_EXCL   = 1 << 5,
+  CORK_RUST_FS_O_APPEND = 1 << 6,
+  CORK_RUST_FS_O_SYNC   = 1 << 7
+};
+
+typedef struct CorkRustStatTimes {
+  double atime_ms;
+  double mtime_ms;
+  double ctime_ms;
+  double birthtime_ms;
+  int64_t atime_ns;
+  int64_t mtime_ns;
+  int64_t ctime_ns;
+  int64_t birthtime_ns;
+} CorkRustStatTimes;
+
+typedef struct CorkRustDirEntry {
+  char* name;
+  char* parent_path;
+  char* encoding;
+  int32_t entry_type;
+} CorkRustDirEntry;
+
+uint32_t cork_rust_fs_parse_open_flags(const char* flag, size_t len);
+void cork_rust_fs_seconds_to_timespec(double sec, int64_t* out_sec, int64_t* out_nsec);
+CorkRustStatTimes cork_rust_fs_compute_stat_times(
+    int64_t uv_atime_s, int64_t uv_atime_ns,
+    int64_t uv_mtime_s, int64_t uv_mtime_ns,
+    int64_t uv_ctime_s, int64_t uv_ctime_ns,
+    int64_t uv_btime_s, int64_t uv_btime_ns,
+    uint8_t has_posix,
+    int64_t posix_atime_s, int64_t posix_atime_ns,
+    int64_t posix_mtime_s, int64_t posix_mtime_ns,
+    int64_t posix_ctime_s, int64_t posix_ctime_ns);
+uint8_t cork_rust_fs_watch_stat_changed(
+    uint8_t has_prev, uint8_t prev_existed,
+    int64_t prev_mtime_s, int64_t prev_mtime_ns, uint64_t prev_size, uint64_t prev_ino,
+    int64_t curr_mtime_s, int64_t curr_mtime_ns, uint64_t curr_size, uint64_t curr_ino);
+
+void cork_rust_fs_req_track(void* uv_req_key, void* fs_req_ptr);
+void* cork_rust_fs_req_take(void* uv_req_key);
+void cork_rust_fs_completed_push(void* fs_req_ptr);
+void cork_rust_fs_completed_drain(void*** out_ptrs, size_t* out_count);
+
+int32_t cork_rust_fs_dir_open(const char* path, size_t path_len,
+                              const char* encoding, size_t encoding_len);
+void cork_rust_fs_dir_push_entry(int32_t id, const char* name, size_t name_len, int32_t entry_type);
+int32_t cork_rust_fs_dir_read_next(int32_t id, CorkRustDirEntry* out_entry);
+void cork_rust_fs_dir_entry_free(CorkRustDirEntry* entry);
+int32_t cork_rust_fs_dir_close(int32_t id);
+
 #ifdef __cplusplus
 }
 #endif
