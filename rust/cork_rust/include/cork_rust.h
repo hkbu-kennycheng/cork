@@ -293,6 +293,19 @@ char* cork_rust_cjs_build_esm_wrapper(const char* cjs_id, size_t id_len,
                                       const size_t* name_lens,
                                       size_t num_names);
 
+
+typedef struct CorkRustTlaLoc {
+  int32_t line;
+  int32_t column;
+  char* source_line;
+} CorkRustTlaLoc;
+
+void cork_rust_cjs_collect_static_imports(const char* src, size_t len,
+                                          char*** out_specs, size_t* out_count);
+void cork_rust_cjs_scan_tla(const char* src, size_t len,
+                            CorkRustTlaLoc** out_locs, size_t* out_count);
+void cork_rust_tla_list_free(CorkRustTlaLoc* locs, size_t count);
+
 #ifdef __cplusplus
 }
 #endif

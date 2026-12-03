@@ -1068,3 +1068,61 @@ pub extern "C" fn cork_rust_cjs_build_esm_wrapper(
         &name_list,
     ))
 }
+
+#[repr(C)]
+pub struct CorkRustTlaLoc {
+    pub line: i32,
+    pub column: i32,
+    pub source_line: *mut c_char,
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cjs_collect_static_imports(
+    src: *const c_char,
+    len: usize,
+    out_specs: *mut *mut *mut c_char,
+    out_count: *mut usize,
+) {
+    let specs = cjs_lexer::collect_static_imports(str_from_raw(src, len));
+    write_string_list(specs, out_specs, out_count);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_cjs_scan_tla(
+    src: *const c_char,
+    len: usize,
+    out_locs: *mut *mut CorkRustTlaLoc,
+    out_count: *mut usize,
+) {
+    let locs: Vec<CorkRustTlaLoc> = cjs_lexer::scan_top_level_await(str_from_raw(src, len))
+        .into_iter()
+        .map(|l| CorkRustTlaLoc {
+            line: l.line,
+            column: l.column,
+            source_line: to_c_string(l.source_line),
+        })
+        .collect();
+    let count = locs.len();
+    let boxed = locs.into_boxed_slice();
+    let raw = Box::into_raw(boxed) as *mut CorkRustTlaLoc;
+    if !out_locs.is_null() {
+        unsafe { *out_locs = raw; }
+    }
+    if !out_count.is_null() {
+        unsafe { *out_count = count; }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_tla_list_free(locs: *mut CorkRustTlaLoc, count: usize) {
+    if locs.is_null() {
+        return;
+    }
+    unsafe {
+        let slice_ptr = core::ptr::slice_from_raw_parts_mut(locs, count);
+        let boxed = Box::from_raw(slice_ptr);
+        for item in boxed.iter() {
+            cork_rust_string_free(item.source_line);
+        }
+    }
+}

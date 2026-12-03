@@ -1346,6 +1346,15 @@ struct TlaLoc {
 };
 
 void CollectStaticImports(std::string_view src, std::vector<std::string>& specs) {
+#if defined(CORK_ENABLE_RUST)
+  char** items = nullptr;
+  size_t count = 0;
+  cork_rust_cjs_collect_static_imports(src.data(), src.size(), &items, &count);
+  auto vec = TakeRustStringList(items, count);
+  specs.insert(specs.end(), std::make_move_iterator(vec.begin()),
+               std::make_move_iterator(vec.end()));
+  return;
+#else
   auto is_ws = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
   size_t n = src.size();
   size_t i = 0;
@@ -1400,9 +1409,22 @@ void CollectStaticImports(std::string_view src, std::vector<std::string>& specs)
     }
     ++i;
   }
+#endif
 }
 
 void ScanTopLevelAwait(const std::string& url, std::string_view src, std::vector<TlaLoc>& out) {
+#if defined(CORK_ENABLE_RUST)
+  CorkRustTlaLoc* locs = nullptr;
+  size_t count = 0;
+  cork_rust_cjs_scan_tla(src.data(), src.size(), &locs, &count);
+  out.reserve(out.size() + count);
+  for (size_t i = 0; i < count; ++i) {
+    out.push_back({url, locs[i].line, locs[i].column,
+                   locs[i].source_line ? std::string(locs[i].source_line) : std::string()});
+  }
+  cork_rust_tla_list_free(locs, count);
+  return;
+#else
   auto is_ident = [](char c) {
     unsigned char u = static_cast<unsigned char>(c);
     return std::isalnum(u) || u == '_' || u == '$';
@@ -1541,6 +1563,7 @@ void ScanTopLevelAwait(const std::string& url, std::string_view src, std::vector
     can_start_regex = (c != ')' && c != ']');
     ++i;
   }
+#endif
 }
 
 

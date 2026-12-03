@@ -924,6 +924,373 @@ pub fn build_cjs_esm_wrapper(cjs_id: &str, named_exports: &[String]) -> String {
     out
 }
 
+
+pub struct TlaLoc {
+    pub line: i32,
+    pub column: i32,
+    pub source_line: String,
+}
+
+pub fn collect_static_imports(src: &str) -> Vec<String> {
+    let bytes = src.as_bytes();
+    let n = bytes.len();
+    let mut specs = Vec::new();
+    let mut i = 0;
+    if n >= 2 && bytes[0] == b'#' && bytes[1] == b'!' {
+        while i < n && bytes[i] != b'\n' {
+            i += 1;
+        }
+    }
+    while i < n {
+        let c = bytes[i];
+        if is_ws(c) {
+            i += 1;
+            continue;
+        }
+        if c == b'/' && i + 1 < n && bytes[i + 1] == b'/' {
+            i += 2;
+            while i < n && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == b'/' && i + 1 < n && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < n && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = if i + 1 < n { i + 2 } else { n };
+            continue;
+        }
+        if matches!(c, b'\'' | b'"' | b'`') {
+            let q = c;
+            i += 1;
+            while i < n {
+                if bytes[i] == b'\\' {
+                    i += 2;
+                    continue;
+                }
+                if bytes[i] == q {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        let prev_ok = i == 0 || !is_ascii_ident(bytes[i - 1]);
+        let is_imp = prev_ok
+            && bytes[i..].starts_with(b"import")
+            && i + 6 < n
+            && (is_ws(bytes[i + 6])
+                || matches!(bytes[i + 6], b'{' | b'*' | b'\'' | b'"'));
+        let is_exp = prev_ok
+            && bytes[i..].starts_with(b"export")
+            && i + 6 < n
+            && (is_ws(bytes[i + 6]) || matches!(bytes[i + 6], b'{' | b'*'));
+        if is_imp || is_exp {
+            let mut j = i + 6;
+            while j < n && bytes[j] != b';' && bytes[j] != b'\n' {
+                if bytes[j] == b'\'' || bytes[j] == b'"' {
+                    let q = bytes[j];
+                    j += 1;
+                    let s0 = j;
+                    while j < n && bytes[j] != q {
+                        if bytes[j] == b'\\' {
+                            j += 1;
+                        }
+                        j += 1;
+                    }
+                    if j < n {
+                        if is_imp || (s0 >= 6 && &bytes[s0 - 6..s0 - 2] == b"from") {
+                            specs.push(String::from_utf8_lossy(&bytes[s0..j]).into_owned());
+                        }
+                        j += 1;
+                        break;
+                    }
+                }
+                if bytes[j] == b'(' {
+                    break;
+                }
+                j += 1;
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    specs
+}
+
+pub fn scan_top_level_await(src: &str) -> Vec<TlaLoc> {
+    let bytes = src.as_bytes();
+    let n = bytes.len();
+    let mut out = Vec::new();
+    let mut i = 0;
+    let mut line: i32 = 1;
+    let mut line_start: usize = 0;
+
+    let get_line_str = |pos: usize| -> String {
+        let mut ls = pos;
+        while ls > 0 && bytes[ls - 1] != b'\n' {
+            ls -= 1;
+        }
+        let mut le = pos;
+        while le < n && bytes[le] != b'\n' && bytes[le] != b'\r' {
+            le += 1;
+        }
+        String::from_utf8_lossy(&bytes[ls..le]).into_owned()
+    };
+
+    if n >= 2 && bytes[0] == b'#' && bytes[1] == b'!' {
+        while i < n && bytes[i] != b'\n' {
+            i += 1;
+        }
+    }
+
+    let mut can_start_regex = true;
+    let mut brace_depth: i32 = 0;
+    let mut fn_brace_depths: Vec<i32> = Vec::new();
+    let mut pending_fn = false;
+    let mut tmpl_depths: Vec<i32> = Vec::new();
+
+    let skip_template_rest = |i: &mut usize,
+                              line: &mut i32,
+                              line_start: &mut usize,
+                              can_start_regex: &mut bool,
+                              tmpl_depths: &mut Vec<i32>| {
+        while *i < n {
+            if bytes[*i] == b'\\' {
+                *i += 2;
+                continue;
+            }
+            if bytes[*i] == b'\n' {
+                *line += 1;
+                *i += 1;
+                *line_start = *i;
+                continue;
+            }
+            if bytes[*i] == b'`' {
+                *i += 1;
+                *can_start_regex = false;
+                return;
+            }
+            if bytes[*i] == b'$' && *i + 1 < n && bytes[*i + 1] == b'{' {
+                *i += 2;
+                tmpl_depths.push(1);
+                *can_start_regex = true;
+                return;
+            }
+            *i += 1;
+        }
+        *can_start_regex = false;
+    };
+
+    let mut prev_tok = String::new();
+    let mut prev_ch: u8 = 0;
+
+    while i < n {
+        let c = bytes[i];
+        if c == b'\n' {
+            line += 1;
+            i += 1;
+            line_start = i;
+            continue;
+        }
+        if is_ws(c) {
+            i += 1;
+            continue;
+        }
+        if c == b'/' && i + 1 < n && bytes[i + 1] == b'/' {
+            i += 2;
+            while i < n && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == b'/' && i + 1 < n && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < n && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                if bytes[i] == b'\n' {
+                    line += 1;
+                    line_start = i + 1;
+                }
+                i += 1;
+            }
+            i = if i + 1 < n { i + 2 } else { n };
+            continue;
+        }
+        if c == b'/' && can_start_regex {
+            i += 1;
+            let mut in_class = false;
+            while i < n {
+                let rc = bytes[i];
+                if rc == b'\\' {
+                    i += 2;
+                    continue;
+                }
+                if rc == b'[' {
+                    in_class = true;
+                    i += 1;
+                    continue;
+                }
+                if rc == b']' {
+                    in_class = false;
+                    i += 1;
+                    continue;
+                }
+                if rc == b'/' && !in_class {
+                    i += 1;
+                    break;
+                }
+                if rc == b'\n' || rc == b'\r' {
+                    break;
+                }
+                i += 1;
+            }
+            while i < n && is_ascii_ident(bytes[i]) {
+                i += 1;
+            }
+            can_start_regex = false;
+            prev_ch = b'/';
+            prev_tok.clear();
+            continue;
+        }
+        if c == b'\'' || c == b'"' {
+            let q = c;
+            i += 1;
+            while i < n {
+                if bytes[i] == b'\\' {
+                    if i + 1 < n && bytes[i + 1] == b'\n' {
+                        line += 1;
+                        line_start = i + 2;
+                    }
+                    i += 2;
+                    continue;
+                }
+                if bytes[i] == q {
+                    i += 1;
+                    break;
+                }
+                if bytes[i] == b'\n' {
+                    line += 1;
+                    line_start = i + 1;
+                }
+                i += 1;
+            }
+            can_start_regex = false;
+            prev_ch = q;
+            prev_tok.clear();
+            continue;
+        }
+        if c == b'`' {
+            i += 1;
+            skip_template_rest(&mut i, &mut line, &mut line_start, &mut can_start_regex, &mut tmpl_depths);
+            prev_ch = b'`';
+            prev_tok.clear();
+            continue;
+        }
+        if c == b'=' && i + 1 < n && bytes[i + 1] == b'>' {
+            pending_fn = true;
+            i += 2;
+            can_start_regex = true;
+            prev_ch = b'>';
+            prev_tok.clear();
+            continue;
+        }
+        if c == b'{' {
+            if let Some(top) = tmpl_depths.last_mut() {
+                *top += 1;
+            } else {
+                brace_depth += 1;
+                if pending_fn {
+                    fn_brace_depths.push(brace_depth);
+                    pending_fn = false;
+                }
+            }
+            i += 1;
+            can_start_regex = true;
+            prev_ch = b'{';
+            prev_tok.clear();
+            continue;
+        }
+        if c == b'}' {
+            if let Some(top) = tmpl_depths.last_mut() {
+                *top -= 1;
+                if *top == 0 {
+                    tmpl_depths.pop();
+                    i += 1;
+                    skip_template_rest(&mut i, &mut line, &mut line_start, &mut can_start_regex, &mut tmpl_depths);
+                    prev_ch = b'`';
+                    prev_tok.clear();
+                    continue;
+                }
+            } else {
+                if fn_brace_depths.last().copied() == Some(brace_depth) {
+                    fn_brace_depths.pop();
+                }
+                if brace_depth > 0 {
+                    brace_depth -= 1;
+                }
+            }
+            i += 1;
+            can_start_regex = true;
+            prev_ch = b'}';
+            prev_tok.clear();
+            continue;
+        }
+        if is_ascii_ident(c) {
+            let start = i;
+            let tok_line = line;
+            let tok_col = (start - line_start) as i32 + 1;
+            while i < n && is_ascii_ident(bytes[i]) {
+                i += 1;
+            }
+            let tok = std::str::from_utf8(&bytes[start..i]).unwrap_or("");
+            if tok == "function" || tok == "class" {
+                pending_fn = true;
+            } else if tok == "await" && fn_brace_depths.is_empty() && prev_ch != b'.' {
+                if prev_tok == "for" {
+                    let mut fpos = start;
+                    while fpos > 0 && is_ws(bytes[fpos - 1]) {
+                        fpos -= 1;
+                    }
+                    fpos = fpos.saturating_sub(3);
+                    let mut fls = fpos;
+                    while fls > 0 && bytes[fls - 1] != b'\n' {
+                        fls -= 1;
+                    }
+                    out.push(TlaLoc {
+                        line: tok_line,
+                        column: (fpos - fls) as i32 + 1,
+                        source_line: get_line_str(start),
+                    });
+                } else {
+                    out.push(TlaLoc {
+                        line: tok_line,
+                        column: tok_col,
+                        source_line: get_line_str(start),
+                    });
+                }
+            }
+            prev_tok.clear();
+            prev_tok.push_str(tok);
+            prev_ch = bytes[i - 1];
+            can_start_regex = matches!(
+                tok,
+                "return" | "throw" | "await" | "case" | "typeof" | "void" | "delete"
+            );
+            continue;
+        }
+        prev_tok.clear();
+        prev_ch = c;
+        can_start_regex = c != b')' && c != b']';
+        i += 1;
+    }
+
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -962,5 +1329,19 @@ mod tests {
         assert!(w.contains("as \"bar-baz\""));
         assert!(w.contains("as \"default\""));
         assert!(w.contains("export default __cork_m;"));
+    }
+
+    #[test]
+    fn static_imports_and_tla_scanning() {
+        let s = "import a from './a.mjs';\nexport { b } from './b.mjs';\nconst x = import('./dyn.mjs');\n";
+        assert_eq!(collect_static_imports(s), vec!["./a.mjs", "./b.mjs"]);
+
+        let tla_src = "async function f() { await foo(); }\nconst x = await bar();\nfor await (const y of z) {}\n";
+        let locs = scan_top_level_await(tla_src);
+        assert_eq!(locs.len(), 2);
+        assert_eq!(locs[0].line, 2);
+        assert_eq!(locs[0].column, 11);
+        assert_eq!(locs[1].line, 3);
+        assert_eq!(locs[1].column, 1);
     }
 }
