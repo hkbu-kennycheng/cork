@@ -5,6 +5,7 @@ use std::ffi::CString;
 use std::os::raw::c_char;
 use std::sync::Arc;
 
+mod buffer;
 mod cjs_lexer;
 mod cli;
 mod esm_loader;
@@ -1482,4 +1483,312 @@ pub extern "C" fn cork_rust_immediate_drain_turn(
     if !iq.is_null() {
         unsafe { (*iq).0.drain_turn(invoke_cb, checkpoint_cb, checkpoint_ctx); }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Buffer Codecs, Bulk Operations & Typed Readers/Writers FFI
+// ---------------------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn cork_rust_bytes_free(ptr: *mut u8, len: usize) {
+    if !ptr.is_null() && len > 0 {
+        unsafe {
+            let slice_ptr = core::ptr::slice_from_raw_parts_mut(ptr, len);
+            let _ = Box::from_raw(slice_ptr);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_encoded_length(
+    s: *const u8,
+    s_len: usize,
+    enc: *const c_char,
+    enc_len: usize,
+) -> usize {
+    let input = if s.is_null() || s_len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(s, s_len) }
+    };
+    buffer::encoded_length(input, str_from_raw(enc, enc_len))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_encoded_write(
+    s: *const u8,
+    s_len: usize,
+    dst: *mut u8,
+    dst_len: usize,
+    enc: *const c_char,
+    enc_len: usize,
+) -> usize {
+    if dst.is_null() || dst_len == 0 {
+        return 0;
+    }
+    let input = if s.is_null() || s_len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(s, s_len) }
+    };
+    let out = unsafe { slice::from_raw_parts_mut(dst, dst_len) };
+    buffer::encoded_write(input, out, str_from_raw(enc, enc_len))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_to_string(
+    data: *const u8,
+    len: usize,
+    enc: *const c_char,
+    enc_len: usize,
+    out_ptr: *mut *mut u8,
+    out_len: *mut usize,
+) {
+    let input = if data.is_null() || len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(data, len) }
+    };
+    let bytes = buffer::encoded_to_string(input, str_from_raw(enc, enc_len));
+    let n = bytes.len();
+    if n == 0 {
+        if !out_ptr.is_null() {
+            unsafe { *out_ptr = ptr::null_mut(); }
+        }
+        if !out_len.is_null() {
+            unsafe { *out_len = 0; }
+        }
+        return;
+    }
+    let boxed = bytes.into_boxed_slice();
+    let raw = Box::into_raw(boxed) as *mut u8;
+    if !out_ptr.is_null() {
+        unsafe { *out_ptr = raw; }
+    }
+    if !out_len.is_null() {
+        unsafe { *out_len = n; }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_fill_pattern(
+    dst: *mut u8,
+    dst_len: usize,
+    pat: *const u8,
+    pat_len: usize,
+    offset: usize,
+    end: usize,
+) {
+    if dst.is_null() || dst_len == 0 || pat.is_null() || pat_len == 0 {
+        return;
+    }
+    let out = unsafe { slice::from_raw_parts_mut(dst, dst_len) };
+    let pattern = unsafe { slice::from_raw_parts(pat, pat_len) };
+    buffer::fill_pattern(out, pattern, offset, end);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_copy(
+    src: *const u8,
+    src_len: usize,
+    dst: *mut u8,
+    dst_len: usize,
+    t0: usize,
+    s0: usize,
+    s1: usize,
+) -> usize {
+    if src.is_null() || dst.is_null() || t0 > dst_len || s0 > src_len || s1 > src_len {
+        return 0;
+    }
+    let s_end = s1.max(s0);
+    let mut n = s_end - s0;
+    if n > dst_len - t0 {
+        n = dst_len - t0;
+    }
+    if n > 0 {
+        unsafe {
+            ptr::copy(src.add(s0), dst.add(t0), n);
+        }
+    }
+    n
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_compare(
+    a: *const u8,
+    a_len: usize,
+    b: *const u8,
+    b_len: usize,
+) -> i32 {
+    let sa = if a.is_null() || a_len == 0 { &[] } else { unsafe { slice::from_raw_parts(a, a_len) } };
+    let sb = if b.is_null() || b_len == 0 { &[] } else { unsafe { slice::from_raw_parts(b, b_len) } };
+    buffer::compare_slices(sa, sb)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_compare_ranges(
+    a: *const u8,
+    a_len: usize,
+    s0: usize,
+    s1: usize,
+    b: *const u8,
+    b_len: usize,
+) -> i32 {
+    let sa = if a.is_null() || a_len == 0 { &[] } else { unsafe { slice::from_raw_parts(a, a_len) } };
+    let sb = if b.is_null() || b_len == 0 { &[] } else { unsafe { slice::from_raw_parts(b, b_len) } };
+    buffer::compare_ranges(sa, s0, s1, sb)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_index_of_byte(
+    data: *const u8,
+    len: usize,
+    val: u8,
+    from: usize,
+) -> i64 {
+    let s = if data.is_null() || len == 0 { &[] } else { unsafe { slice::from_raw_parts(data, len) } };
+    buffer::index_of_byte(s, val, from)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_index_of_slice(
+    data: *const u8,
+    len: usize,
+    needle: *const u8,
+    nlen: usize,
+    from: usize,
+) -> i64 {
+    let s = if data.is_null() || len == 0 { &[] } else { unsafe { slice::from_raw_parts(data, len) } };
+    let n = if needle.is_null() || nlen == 0 { &[] } else { unsafe { slice::from_raw_parts(needle, nlen) } };
+    buffer::index_of_slice(s, n, from)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_last_index_of_byte(
+    data: *const u8,
+    len: usize,
+    val: u8,
+    off: f64,
+) -> i64 {
+    let s = if data.is_null() || len == 0 { &[] } else { unsafe { slice::from_raw_parts(data, len) } };
+    buffer::last_index_of_byte(s, val, off)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_last_index_of_slice(
+    data: *const u8,
+    len: usize,
+    needle: *const u8,
+    nlen: usize,
+    off: f64,
+) -> i64 {
+    let s = if data.is_null() || len == 0 { &[] } else { unsafe { slice::from_raw_parts(data, len) } };
+    let n = if needle.is_null() || nlen == 0 { &[] } else { unsafe { slice::from_raw_parts(needle, nlen) } };
+    buffer::last_index_of_slice(s, n, off)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_swap16(data: *mut u8, len: usize) {
+    if !data.is_null() && len >= 2 {
+        buffer::swap16(unsafe { slice::from_raw_parts_mut(data, len) });
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_swap32(data: *mut u8, len: usize) {
+    if !data.is_null() && len >= 4 {
+        buffer::swap32(unsafe { slice::from_raw_parts_mut(data, len) });
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_swap64(data: *mut u8, len: usize) {
+    if !data.is_null() && len >= 8 {
+        buffer::swap64(unsafe { slice::from_raw_parts_mut(data, len) });
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_read_uint(
+    data: *const u8,
+    len: usize,
+    offset: usize,
+    width: usize,
+    be: u8,
+) -> u32 {
+    let s = if data.is_null() || len == 0 { &[] } else { unsafe { slice::from_raw_parts(data, len) } };
+    buffer::read_uint(s, offset, width, be != 0)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_write_uint(
+    data: *mut u8,
+    len: usize,
+    value: u32,
+    offset: usize,
+    width: usize,
+    be: u8,
+) {
+    if !data.is_null() && len > 0 {
+        buffer::write_uint(unsafe { slice::from_raw_parts_mut(data, len) }, value, offset, width, be != 0);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_read_bigint(
+    data: *const u8,
+    len: usize,
+    offset: usize,
+    width: usize,
+    be: u8,
+    is_signed: u8,
+) -> i64 {
+    let s = if data.is_null() || len == 0 { &[] } else { unsafe { slice::from_raw_parts(data, len) } };
+    buffer::read_bigint(s, offset, width, be != 0, is_signed != 0)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_write_bigint(
+    data: *mut u8,
+    len: usize,
+    value: i64,
+    offset: usize,
+    width: usize,
+    be: u8,
+) {
+    if !data.is_null() && len > 0 {
+        buffer::write_bigint(unsafe { slice::from_raw_parts_mut(data, len) }, value, offset, width, be != 0);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_read_float(
+    data: *const u8,
+    len: usize,
+    offset: usize,
+    be: u8,
+    is_double: u8,
+) -> f64 {
+    let s = if data.is_null() || len == 0 { &[] } else { unsafe { slice::from_raw_parts(data, len) } };
+    buffer::read_float(s, offset, be != 0, is_double != 0)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_write_float(
+    data: *mut u8,
+    len: usize,
+    value: f64,
+    offset: usize,
+    be: u8,
+    is_double: u8,
+) {
+    if !data.is_null() && len > 0 {
+        buffer::write_float(unsafe { slice::from_raw_parts_mut(data, len) }, value, offset, be != 0, is_double != 0);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_buf_parse_i64_decimal(s: *const u8, len: usize) -> i64 {
+    let bytes = if s.is_null() || len == 0 { &[] } else { unsafe { slice::from_raw_parts(s, len) } };
+    buffer::parse_i64_decimal(bytes)
 }

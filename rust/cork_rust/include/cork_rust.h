@@ -407,6 +407,61 @@ void cork_rust_immediate_drain_turn(CorkRustImmediateQueue* iq,
                                     CorkRustDrainHookFn checkpoint_cb,
                                     void* checkpoint_ctx);
 
+// ---------------------------------------------------------------------------
+// Buffer Codecs, Bulk Operations & Typed Readers/Writers FFI
+// ---------------------------------------------------------------------------
+
+void cork_rust_bytes_free(uint8_t* ptr, size_t len);
+
+size_t cork_rust_buf_encoded_length(const uint8_t* s, size_t s_len,
+                                    const char* enc, size_t enc_len);
+size_t cork_rust_buf_encoded_write(const uint8_t* s, size_t s_len,
+                                   uint8_t* dst, size_t dst_len,
+                                   const char* enc, size_t enc_len);
+void cork_rust_buf_to_string(const uint8_t* data, size_t len,
+                             const char* enc, size_t enc_len,
+                             uint8_t** out_ptr, size_t* out_len);
+
+void cork_rust_buf_fill_pattern(uint8_t* dst, size_t dst_len,
+                                const uint8_t* pat, size_t pat_len,
+                                size_t offset, size_t end);
+size_t cork_rust_buf_copy(const uint8_t* src, size_t src_len,
+                          uint8_t* dst, size_t dst_len,
+                          size_t t0, size_t s0, size_t s1);
+int32_t cork_rust_buf_compare(const uint8_t* a, size_t a_len,
+                              const uint8_t* b, size_t b_len);
+int32_t cork_rust_buf_compare_ranges(const uint8_t* a, size_t a_len,
+                                     size_t s0, size_t s1,
+                                     const uint8_t* b, size_t b_len);
+int64_t cork_rust_buf_index_of_byte(const uint8_t* data, size_t len,
+                                    uint8_t val, size_t from);
+int64_t cork_rust_buf_index_of_slice(const uint8_t* data, size_t len,
+                                     const uint8_t* needle, size_t nlen,
+                                     size_t from);
+int64_t cork_rust_buf_last_index_of_byte(const uint8_t* data, size_t len,
+                                         uint8_t val, double off);
+int64_t cork_rust_buf_last_index_of_slice(const uint8_t* data, size_t len,
+                                          const uint8_t* needle, size_t nlen,
+                                          double off);
+void cork_rust_buf_swap16(uint8_t* data, size_t len);
+void cork_rust_buf_swap32(uint8_t* data, size_t len);
+void cork_rust_buf_swap64(uint8_t* data, size_t len);
+
+uint32_t cork_rust_buf_read_uint(const uint8_t* data, size_t len,
+                                 size_t offset, size_t width, uint8_t be);
+void cork_rust_buf_write_uint(uint8_t* data, size_t len, uint32_t value,
+                              size_t offset, size_t width, uint8_t be);
+int64_t cork_rust_buf_read_bigint(const uint8_t* data, size_t len,
+                                  size_t offset, size_t width,
+                                  uint8_t be, uint8_t is_signed);
+void cork_rust_buf_write_bigint(uint8_t* data, size_t len, int64_t value,
+                                size_t offset, size_t width, uint8_t be);
+double cork_rust_buf_read_float(const uint8_t* data, size_t len,
+                                size_t offset, uint8_t be, uint8_t is_double);
+void cork_rust_buf_write_float(uint8_t* data, size_t len, double value,
+                               size_t offset, uint8_t be, uint8_t is_double);
+int64_t cork_rust_buf_parse_i64_decimal(const uint8_t* s, size_t len);
+
 #ifdef __cplusplus
 }
 #endif
