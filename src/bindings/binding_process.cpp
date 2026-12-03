@@ -20,6 +20,7 @@
 #include <JavaScriptCore/SourceCode.h>
 #include <JavaScriptCore/SourceProvider.h>
 #include <JavaScriptCore/StackVisitor.h>
+#include <JavaScriptCore/Options.h>
 #include <JavaScriptCore/VM.h>
 #include <wtf/TimeZone.h>
 
@@ -202,8 +203,18 @@ EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
   // Worker threads: process.exit just ends the worker (its Run() exits and
   // propagates RequestedExitCode()); std::exit here would kill the whole
   // process. The main thread falls through to libc exit below.
-  if (!cork::bindings::IsMainThread()) return JSValue::encode(jsUndefined());
+  if (!cork::bindings::IsMainThread()) {
+    JSC::VM& vm = global->vm();
+    auto scope = DECLARE_THROW_SCOPE(vm);
+    JSC::JSObject* term = JSC::createError(global, "Worker terminated"_s);
+    term->putDirect(vm, JSC::Identifier::fromString(vm, "__corkWorkerExit"_s),
+                    JSC::jsBoolean(true),
+                    static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+    JSC::throwException(global, scope, term);
+    return JSValue::encode(jsUndefined());
+  }
 
+  cork::napi_impl::CleanupDefaultEnv();
   std::exit(code);
   return JSValue::encode(jsUndefined());  // unreachable
 }
@@ -884,6 +895,26 @@ EncodedJSValue ProvideProcess(JSC::JSGlobalObject* global, const std::string& na
   SetProperty(global, versions, "napi", NewString(vm, "8"));
   SetProperty(global, versions, "modules", NewString(vm, "127"));
   SetProperty(global, binding, "versions", versions);
+
+  // Dual-mode JSC execution metadata (x86_64 JIT vs x32/host CLoop)
+  bool jsc_jit_active = false;
+  const char* jsc_exec_mode = "cloop";
+#if defined(CORK_JSC_JIT) && CORK_JSC_JIT
+  if (JSC::Options::useJIT()) {
+    jsc_jit_active = true;
+#if defined(CORK_JSC_FTL_JIT) && CORK_JSC_FTL_JIT
+    jsc_exec_mode = "jit-ftl";
+#elif defined(CORK_JSC_DFG_JIT) && CORK_JSC_DFG_JIT
+    jsc_exec_mode = "jit-dfg";
+#else
+    jsc_exec_mode = "jit-baseline";
+#endif
+  } else {
+    jsc_exec_mode = "jitless";
+  }
+#endif
+  SetProperty(global, binding, "jscJit", JSC::jsBoolean(jsc_jit_active));
+  SetProperty(global, binding, "jscExecutionMode", NewString(vm, jsc_exec_mode));
 
   return JSValue::encode(binding);
 }

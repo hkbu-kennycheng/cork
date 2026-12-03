@@ -1023,7 +1023,7 @@ class ResolverCore {
       return ModuleFormat::kUnknown;
     }
     return format_for_path(path,
-                           impl_.package_json_for_path(path_dirname(path)),
+                           impl_.package_json_for_path(path),
                            referrer);
   }
 
@@ -1792,6 +1792,21 @@ class ResolverCore {
   // CJS LOAD_AS_FILE / LOAD_AS_DIRECTORY / LOAD_NODE_MODULES
   // ------------------------------------------------------------------
   std::string load_as_file(const std::string& path) {
+    if (const char* addon_root = std::getenv("CORK_NAPI_ADDON_ROOT");
+        addon_root && *addon_root && path.find("/build/") != std::string::npos) {
+      for (const char* suite : {"/test/js-native-api/", "/test/node-api/"}) {
+        auto pos = path.find(suite);
+        if (pos != std::string::npos) {
+          std::string rem = path.substr(pos + 6);  // "js-native-api/..." or "node-api/..."
+          std::string alt = std::string(addon_root) + "/" + rem;
+          if (file_exists(alt)) return alt;
+          for (const char* ext : kCjsExtensions) {
+            std::string cand = alt + ext;
+            if (file_exists(cand)) return cand;
+          }
+        }
+      }
+    }
     if (file_exists(path)) return path;
     for (const char* ext : kCjsExtensions) {
       std::string candidate = path + ext;

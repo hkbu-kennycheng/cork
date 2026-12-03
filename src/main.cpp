@@ -45,16 +45,24 @@ std::string ReadSelfExe() {
   return std::string(buf, static_cast<size_t>(n));
 }
 
-void PrintUsage(const char* argv0) {
-  std::fprintf(stderr,
+void PrintUsage(const char* argv0, FILE* out = stderr) {
+  std::fprintf(out,
                "Usage: %s [options] <script> [args...]\n"
                "       %s [options] -e \"<code>\" [args...]\n"
                "\nOptions:\n"
-               "  -e, --eval <code>    Evaluate code as a top-level program.\n"
-               "  --expose-gc          Install globalThis.gc().\n"
-               "  --require <module>   Preload a CommonJS module (-r).\n"
-               "  -r <module>          Alias for --require.\n"
-               "  --                   Stop processing options.\n",
+               "  -v, --version                Print Cork/Node version and exit.\n"
+               "  -h, --help                   Print this help message and exit.\n"
+               "  -e, --eval <code>            Evaluate inline JavaScript code.\n"
+               "  -p, --print <code>           Evaluate inline code and print result.\n"
+               "  -c, --check                  Syntax check script without executing.\n"
+               "  --input-type=<commonjs|module> Set module type for eval/stdin.\n"
+               "  -r, --require <module>       Preload a CommonJS module.\n"
+               "  --import <module>            Preload an ES module.\n"
+               "  --env-file=<file>            Load environment variables from file.\n"
+               "  --expose-gc                  Install globalThis.gc().\n"
+               "  --jitless                    Disable JSC JIT at runtime (x86_64 JIT builds).\n"
+               "  --no-warnings                Suppress runtime warnings.\n"
+               "  --                           Stop processing options.\n",
                argv0, argv0);
 }
 
@@ -87,6 +95,7 @@ int main(int argc, char** argv) {
   bool eval_mode = false;
   bool interactive_mode = false;
   bool print_eval = false;
+  bool check_syntax = false;
   std::string input_type;
   std::string eval_code;
   std::vector<std::string> preload_modules;
@@ -123,6 +132,18 @@ int main(int argc, char** argv) {
     if (arg == "--") {
       ++i;
       break;
+    }
+    if (arg == "-h" || arg == "--help") {
+      PrintUsage(argv[0], stdout);
+      return 0;
+    }
+    if (arg == "-v" || arg == "--version") {
+      std::printf("v22.11.0\n");
+      return 0;
+    }
+    if (arg == "-c" || arg == "--check") {
+      check_syntax = true;
+      continue;
     }
     if (arg == "-e" || arg == "--eval" || arg == "-p" || arg == "--print" ||
         arg == "-pe" || arg == "-ep") {
@@ -172,6 +193,21 @@ int main(int argc, char** argv) {
     }
     if (arg == "--expose-gc" || arg == "--expose_gc") {
       expose_gc = true;
+      continue;
+    }
+    if (arg == "--jitless") {
+      ::setenv("CORK_NO_JIT", "1", 1);
+      net_flags.emplace_back("--jitless");
+      continue;
+    }
+    if (arg == "--force-node-api-uncaught-exceptions-policy" ||
+        arg == "--no-force-node-api-uncaught-exceptions-policy" ||
+        arg == "--no-concurrent-array-buffer-sweeping" ||
+        arg.rfind("--gc-interval=", 0) == 0 ||
+        arg.rfind("--gc_interval=", 0) == 0 ||
+        arg == "--gc-global" ||
+        arg == "--napi-modules") {
+      net_flags.emplace_back(arg);
       continue;
     }
     if (arg == "--require" || arg == "-r") {
@@ -409,6 +445,20 @@ int main(int argc, char** argv) {
       }
       ok = vm.EvalModule(eval_code, eval_fname);
     }
+  } else if (check_syntax) {
+    std::string escaped;
+    escaped.reserve(script.size() + 8);
+    for (char ch : script) {
+      if (ch == '\\' || ch == '\'') escaped.push_back('\\');
+      escaped.push_back(ch);
+    }
+    std::string check_code =
+        "const fs = require('fs'), path = require('path');"
+        "const f = path.resolve('" + escaped + "');"
+        "let src = fs.readFileSync(f, 'utf8');"
+        "if (src.startsWith('#!')) src = '//' + src.slice(2);"
+        "new Function('exports', 'require', 'module', '__filename', '__dirname', src);";
+    ok = vm.EvalModule(check_code, "[check]");
   } else {
     ok = vm.RunMain(script);
   }

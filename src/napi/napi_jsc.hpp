@@ -58,5 +58,11 @@ bool Dlopen(JSC::JSGlobalObject* global, uv_loop_s* loop,
 // True when `path` ends with ".node" (for the loader's addon routing).
 bool IsAddonPath(const std::string& path);
 
+// Run async cleanup hooks, env cleanup hooks, and instance_data finalizer
+// for the current thread's N-API environment.
+bool DrainPendingFinalizers(JSC::JSGlobalObject* global);
+void RunPreExitFinalizers(JSC::JSGlobalObject* global);
+void CleanupDefaultEnv();
+
 }  // namespace napi_impl
 }  // namespace cork

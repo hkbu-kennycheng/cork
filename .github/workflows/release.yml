@@ -1,0 +1,231 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (leave empty to build & upload artifacts only)'
+        required: false
+        default: ''
+      prerelease:
+        description: 'Mark GitHub Release as prerelease'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-release:
+    name: Build & Publish Standalone Cork Releases (x86_64 Static, x86_64, linux-x32)
+    runs-on: [self-hosted, Linux, X64, podman, x32, cs7159]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate shared JSC & libuv caches
+        id: caches
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHARED="/home/kenny/workspace/cork"
+          CACHE_ROOT="${HOME}/cork-cache"
+
+          # Prefer x86_64 JIT JSC if cached on runner disk; fall back to host CLoop JSC.
+          JSC_KEY="$(cat deps/webkit.pin deps/webkit-patches/*.patch scripts/build-jsc-host.sh | sha256sum | cut -c1-16)"
+          JSC_X64=""
+          JSC_X64_MODE="cloop"
+          if [ -r "${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}/lib/libJavaScriptCore.a" ]; then
+            JSC_X64="${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}"
+            JSC_X64_MODE="jit"
+          elif [ -r "${SHARED}/build/jsc-host-jit/lib/libJavaScriptCore.a" ]; then
+            JSC_X64="${SHARED}/build/jsc-host-jit"
+            JSC_X64_MODE="jit"
+          elif [ -r "${SHARED}/build/jsc-host/lib/libJavaScriptCore.a" ]; then
+            JSC_X64="${SHARED}/build/jsc-host"
+            JSC_X64_MODE="cloop"
+          fi
+          if [ -z "${JSC_X64}" ]; then
+            echo "ERROR: No prebuilt x86_64 JSC found on runner." >&2
+            exit 1
+          fi
+
+          LIBUV_X64="${SHARED}/build/deps/libuv-host"
+          if [ ! -r "${LIBUV_X64}/libuv.a" ] && [ -r "${CACHE_ROOT}/libuv-host/libuv.a" ]; then
+            LIBUV_X64="${CACHE_ROOT}/libuv-host"
+          fi
+
+          IMAGE="docker.io/kennycheng/gentoo-stage4:x32-systemd"
+          echo "shared=${SHARED}" >> "$GITHUB_OUTPUT"
+          echo "jsc_x64=${JSC_X64}" >> "$GITHUB_OUTPUT"
+          echo "jsc_x64_mode=${JSC_X64_MODE}" >> "$GITHUB_OUTPUT"
+          echo "libuv_x64=${LIBUV_X64}" >> "$GITHUB_OUTPUT"
+          echo "x32_image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "Using x86_64 JSC (${JSC_X64_MODE}): ${JSC_X64}"
+
+      - name: Build & verify cork-linux-x86_64-static.tar.gz (100% statically linked)
+        shell: bash
+        run: |
+          set -euo pipefail
+          JSC_DIR="${{ steps.caches.outputs.jsc_x64 }}"
+          LIBUV_DIR="${{ steps.caches.outputs.libuv_x64 }}"
+          if [ -d "${{ steps.caches.outputs.shared }}/deps/webkit/Source" ] && [ ! -d deps/webkit/Source ]; then
+            rm -rf deps/webkit
+            ln -sfn "${{ steps.caches.outputs.shared }}/deps/webkit" deps/webkit
+          fi
+          cmake -S . -B build-rel-x64-static -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCORK_ABI=native \
+            -DCORK_ENABLE_JSC=ON \
+            -DCORK_FULLY_STATIC=ON \
+            -DCORK_JSC_BUILD_DIR="${JSC_DIR}" \
+            -DCORK_LIBUV_BUILD_DIR="${LIBUV_DIR}"
+          cmake --build build-rel-x64-static -j "$(nproc)" --target cork
+          strip build-rel-x64-static/cork
+          file build-rel-x64-static/cork
+          file build-rel-x64-static/cork | grep -q "statically linked"
+          ./build-rel-x64-static/cork --version
+          ./build-rel-x64-static/cork ./tests/npm-smoke/run_smoke.js
+
+          mkdir -p dist/cork-linux-x86_64-static/bin dist/cork-linux-x86_64-static/include
+          cp build-rel-x64-static/cork dist/cork-linux-x86_64-static/bin/cork
+          cp -r include/node dist/cork-linux-x86_64-static/include/node
+          cp README.md dist/cork-linux-x86_64-static/
+          [ -f LICENSE ] && cp LICENSE dist/cork-linux-x86_64-static/ || true
+          tar -C dist -czf dist/cork-linux-x86_64-static.tar.gz cork-linux-x86_64-static
+
+      - name: Build & verify cork-linux-x86_64.tar.gz (static deps, N-API dlopen enabled)
+        shell: bash
+        run: |
+          set -euo pipefail
+          JSC_DIR="${{ steps.caches.outputs.jsc_x64 }}"
+          LIBUV_DIR="${{ steps.caches.outputs.libuv_x64 }}"
+          cmake -S . -B build-rel-x64 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCORK_ABI=native \
+            -DCORK_ENABLE_JSC=ON \
+            -DCORK_STATIC_DEPS=ON \
+            -DCORK_JSC_BUILD_DIR="${JSC_DIR}" \
+            -DCORK_LIBUV_BUILD_DIR="${LIBUV_DIR}"
+          cmake --build build-rel-x64 -j "$(nproc)" --target cork
+          strip build-rel-x64/cork
+          file build-rel-x64/cork
+          readelf -d build-rel-x64/cork | grep NEEDED || true
+          ./build-rel-x64/cork --version
+          ./build-rel-x64/cork ./tests/npm-smoke/run_smoke.js
+
+          mkdir -p dist/cork-linux-x86_64/bin dist/cork-linux-x86_64/include
+          cp build-rel-x64/cork dist/cork-linux-x86_64/bin/cork
+          cp -r include/node dist/cork-linux-x86_64/include/node
+          cp README.md dist/cork-linux-x86_64/
+          [ -f LICENSE ] && cp LICENSE dist/cork-linux-x86_64/ || true
+          tar -C dist -czf dist/cork-linux-x86_64.tar.gz cork-linux-x86_64
+
+      - name: Build & verify cork-linux-x32.tar.gz (and static x32 if supported in container)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHARED="${{ steps.caches.outputs.shared }}"
+          IMAGE="${{ steps.caches.outputs.x32_image }}"
+          mkdir -p build-rel-x32 build-rel-x32-static dist/cork-linux-x32/bin dist/cork-linux-x32/include
+          podman run --rm \
+            -v "$PWD:/cork" \
+            -v "$PWD/build-rel-x32:/build-x32" \
+            -v "$PWD/build-rel-x32-static:/build-x32-static" \
+            -v "${SHARED}/build/jsc-x32:/cork/build/jsc-x32:ro" \
+            -v "${SHARED}/deps/webkit:/cork/deps/webkit:ro" \
+            -v "${SHARED}/build/deps/libuv-x32:/cork/build/deps/libuv-x32:ro" \
+            -w /cork "${IMAGE}" bash -lc "
+              set -euo pipefail
+              cmake -S /cork -B /build-x32 -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_C_FLAGS='-mx32 -O2' \
+                -DCMAKE_CXX_FLAGS='-mx32 -O2' \
+                -DCMAKE_EXE_LINKER_FLAGS='-mx32' \
+                -DCORK_ABI=x32 \
+                -DCORK_ENABLE_JSC=ON \
+                -DCORK_STATIC_DEPS=ON \
+                -DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32 \
+                -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32
+              cmake --build /build-x32 -j \"\$(nproc)\" --target cork
+              strip /build-x32/cork
+              file /build-x32/cork
+              /build-x32/cork --version
+              /build-x32/cork /cork/tests/npm-smoke/run_smoke.js
+
+              # Also attempt 100% static x32 binary when libc.a is available in the x32 image
+              if cmake -S /cork -B /build-x32-static -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_C_FLAGS='-mx32 -O2' \
+                -DCMAKE_CXX_FLAGS='-mx32 -O2' \
+                -DCMAKE_EXE_LINKER_FLAGS='-mx32' \
+                -DCORK_ABI=x32 \
+                -DCORK_ENABLE_JSC=ON \
+                -DCORK_FULLY_STATIC=ON \
+                -DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32 \
+                -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32 \
+                && cmake --build /build-x32-static -j \"\$(nproc)\" --target cork; then
+                strip /build-x32-static/cork
+                file /build-x32-static/cork
+                /build-x32-static/cork --version
+                /build-x32-static/cork /cork/tests/npm-smoke/run_smoke.js
+              else
+                echo 'NOTE: Skipping fully-static x32 binary (container missing static libc/deps).'
+                rm -f /build-x32-static/cork
+              fi
+            "
+
+          cp build-rel-x32/cork dist/cork-linux-x32/bin/cork
+          cp -r include/node dist/cork-linux-x32/include/node
+          cp README.md dist/cork-linux-x32/
+          [ -f LICENSE ] && cp LICENSE dist/cork-linux-x32/ || true
+          tar -C dist -czf dist/cork-linux-x32.tar.gz cork-linux-x32
+
+          if [ -x build-rel-x32-static/cork ]; then
+            mkdir -p dist/cork-linux-x32-static/bin dist/cork-linux-x32-static/include
+            cp build-rel-x32-static/cork dist/cork-linux-x32-static/bin/cork
+            cp -r include/node dist/cork-linux-x32-static/include/node
+            cp README.md dist/cork-linux-x32-static/
+            [ -f LICENSE ] && cp LICENSE dist/cork-linux-x32-static/ || true
+            tar -C dist -czf dist/cork-linux-x32-static.tar.gz cork-linux-x32-static
+          fi
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          ( cd dist && sha256sum *.tar.gz > SHA256SUMS.txt )
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cork-release-tarballs
+          path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag }}"
+          if [ -z "${TAG}" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          FLAGS=(--generate-notes --title "Cork ${TAG}")
+          if [ "${{ inputs.prerelease }}" = "true" ]; then
+            FLAGS+=(--prerelease)
+          fi
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/*.tar.gz dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "${TAG}" dist/*.tar.gz dist/SHA256SUMS.txt "${FLAGS[@]}"
+          fi

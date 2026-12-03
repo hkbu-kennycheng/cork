@@ -21,6 +21,12 @@ set_property(CACHE CORK_ABI PROPERTY STRINGS native x32)
 
 option(CORK_ENABLE_JSC "Build the JSC engine layer" OFF)
 option(CORK_ENABLE_ASAN "Build with ASan/UBSan (host only)" OFF)
+option(CORK_STATIC_DEPS "Statically link third-party deps (ICU, OpenSSL, zlib, brotli, zstd, libstdc++, libgcc) while keeping libc dynamic for N-API dlopen" OFF)
+option(CORK_FULLY_STATIC "Produce a 100% statically linked ELF binary (-static; disables dynamic .node addon dlopen)" OFF)
+
+if(CORK_FULLY_STATIC)
+  set(CORK_STATIC_DEPS ON CACHE BOOL "Forced ON by CORK_FULLY_STATIC" FORCE)
+endif()
 
 set(CORK_JSC_BUILD_DIR "" CACHE PATH "Path to a JSCOnly install (build/deps/jsc)")
 set(CORK_LIBUV_BUILD_DIR "" CACHE PATH "Path to the libuv static build")
@@ -200,6 +206,8 @@ if(CORK_ENABLE_JSC)
     src/bindings/binding_tls_capi.c
     src/bindings/binding_worker.cpp
     src/bindings/binding_vm.cpp
+    src/wasm/wasm_engine.cpp
+    src/bindings/binding_wasm.cpp
     src/napi/napi_jsc.cpp
   )
 
@@ -220,22 +228,71 @@ if(CORK_ENABLE_JSC)
     -fvisibility=hidden
     -Wno-old-style-cast
   )
+  function(_cork_find_dep out_var name)
+    if(CORK_STATIC_DEPS)
+      find_library(_static_lib NAMES "lib${name}.a")
+      if(_static_lib)
+        set(${out_var} "${_static_lib}" PARENT_SCOPE)
+        unset(_static_lib CACHE)
+        return()
+      endif()
+      unset(_static_lib CACHE)
+    endif()
+    find_library(_dyn_lib NAMES "${name}")
+    if(_dyn_lib)
+      set(${out_var} "${_dyn_lib}" PARENT_SCOPE)
+    else()
+      set(${out_var} "${name}" PARENT_SCOPE)
+    endif()
+    unset(_dyn_lib CACHE)
+  endfunction()
+
+  _cork_find_dep(_cork_icui18n icui18n)
+  _cork_find_dep(_cork_icuuc icuuc)
+  _cork_find_dep(_cork_icudata icudata)
+  _cork_find_dep(_cork_ssl ssl)
+  _cork_find_dep(_cork_crypto crypto)
+  _cork_find_dep(_cork_z z)
+  if(CORK_STATIC_DEPS)
+    message(STATUS "Cork: static deps enabled — icu=${_cork_icuuc} ssl=${_cork_ssl} z=${_cork_z}")
+  endif()
+
   target_link_libraries(cork_engine PUBLIC
     cork_loop
     "${_jsc_lib}" "${_jsc_wtf}" "${_jsc_bmalloc}"
-    icui18n icuuc icudata z m pthread dl rt ssl crypto
+    "${_cork_icui18n}" "${_cork_icuuc}" "${_cork_icudata}"
+    "${_cork_ssl}" "${_cork_crypto}" "${_cork_z}"
+    m pthread dl rt
   )
+  find_library(_cork_atomic_lib atomic)
+  if(_cork_atomic_lib)
+    target_link_libraries(cork_engine PUBLIC "${_cork_atomic_lib}")
+  endif()
   find_path(BROTLI_INC_DIR brotli/encode.h)
-  find_library(BROTLI_ENC_LIB brotlienc)
-  find_library(BROTLI_DEC_LIB brotlidec)
+  if(CORK_STATIC_DEPS)
+    find_library(BROTLI_ENC_LIB NAMES libbrotlienc.a brotlienc)
+    find_library(BROTLI_DEC_LIB NAMES libbrotlidec.a brotlidec)
+    find_library(BROTLI_COMMON_LIB NAMES libbrotlicommon.a brotlicommon)
+  else()
+    find_library(BROTLI_ENC_LIB brotlienc)
+    find_library(BROTLI_DEC_LIB brotlidec)
+    find_library(BROTLI_COMMON_LIB brotlicommon)
+  endif()
   if(BROTLI_INC_DIR AND BROTLI_ENC_LIB AND BROTLI_DEC_LIB)
     target_include_directories(cork_engine PRIVATE "${BROTLI_INC_DIR}")
     target_link_libraries(cork_engine PUBLIC "${BROTLI_ENC_LIB}" "${BROTLI_DEC_LIB}")
+    if(BROTLI_COMMON_LIB)
+      target_link_libraries(cork_engine PUBLIC "${BROTLI_COMMON_LIB}")
+    endif()
     target_compile_definitions(cork_engine PRIVATE CORK_HAS_BROTLI=1)
     message(STATUS "Cork: brotli enabled (${BROTLI_ENC_LIB}; ${BROTLI_DEC_LIB})")
   endif()
   find_path(ZSTD_INC_DIR zstd.h)
-  find_library(ZSTD_LIB zstd)
+  if(CORK_STATIC_DEPS)
+    find_library(ZSTD_LIB NAMES libzstd.a zstd)
+  else()
+    find_library(ZSTD_LIB zstd)
+  endif()
   if(ZSTD_INC_DIR AND ZSTD_LIB)
     target_include_directories(cork_engine PRIVATE "${ZSTD_INC_DIR}")
     target_link_libraries(cork_engine PUBLIC "${ZSTD_LIB}")
@@ -269,7 +326,51 @@ if(CORK_ENABLE_JSC)
       )
     endif()
   endif()
-  message(STATUS "Cork: JSC engine enabled (${_jsc_lib})")
+  # Dual-mode JSC detection (x86_64 JIT vs x32/host CLoop)
+  set(_jsc_jit 0)
+  set(_jsc_dfg_jit 0)
+  set(_jsc_ftl_jit 0)
+  set(_jsc_cloop 1)
+  if(EXISTS "${CORK_JSC_BUILD_DIR}/CMakeCache.txt")
+    file(READ "${CORK_JSC_BUILD_DIR}/CMakeCache.txt" _jsc_mode_cache)
+    if(_jsc_mode_cache MATCHES "ENABLE_JIT:[^=]*=ON")
+      set(_jsc_jit 1)
+      set(_jsc_cloop 0)
+    endif()
+    if(_jsc_mode_cache MATCHES "ENABLE_DFG_JIT:[^=]*=ON")
+      set(_jsc_dfg_jit 1)
+    endif()
+    if(_jsc_mode_cache MATCHES "ENABLE_FTL_JIT:[^=]*=ON")
+      set(_jsc_ftl_jit 1)
+    endif()
+    if(_jsc_mode_cache MATCHES "ENABLE_C_LOOP:[^=]*=ON")
+      set(_jsc_cloop 1)
+    endif()
+  endif()
+  if(CORK_ABI STREQUAL "x32" AND _jsc_jit EQUAL 1)
+    message(FATAL_ERROR
+      "JSC JIT is not supported on CORK_ABI=x32 (ILP32). "
+      "Build x32 JSC with scripts/build-jsc-x32.sh (CLoop), "
+      "or use CORK_ABI=native for x86_64 JIT builds.")
+  endif()
+  target_compile_definitions(cork_engine PUBLIC
+    CORK_JSC_JIT=${_jsc_jit}
+    CORK_JSC_DFG_JIT=${_jsc_dfg_jit}
+    CORK_JSC_FTL_JIT=${_jsc_ftl_jit}
+    CORK_JSC_CLOOP=${_jsc_cloop}
+  )
+  if(_jsc_jit EQUAL 1)
+    if(_jsc_ftl_jit EQUAL 1)
+      set(_jsc_mode_desc "JIT (LLInt + Baseline + DFG + FTL)")
+    elseif(_jsc_dfg_jit EQUAL 1)
+      set(_jsc_mode_desc "JIT (LLInt + Baseline + DFG)")
+    else()
+      set(_jsc_mode_desc "JIT (LLInt + Baseline)")
+    endif()
+  else()
+    set(_jsc_mode_desc "CLoop (portable C++ interpreter)")
+  endif()
+  message(STATUS "Cork: JSC engine enabled (${_jsc_lib}) — mode: ${_jsc_mode_desc}")
 else()
   add_library(cork_engine INTERFACE)
   target_link_libraries(cork_engine INTERFACE cork_loop)
@@ -280,7 +381,16 @@ endif()
 # Main executable
 # ---------------------------------------------------------------------------
 add_executable(cork src/main.cpp)
-set_target_properties(cork PROPERTIES ENABLE_EXPORTS ON)
+if(CORK_FULLY_STATIC)
+  set_target_properties(cork PROPERTIES ENABLE_EXPORTS OFF)
+  target_link_options(cork PRIVATE -static)
+  message(STATUS "Cork: producing 100% statically linked ELF binary (-static)")
+else()
+  set_target_properties(cork PROPERTIES ENABLE_EXPORTS ON)
+  if(CORK_STATIC_DEPS)
+    target_link_options(cork PRIVATE -static-libstdc++ -static-libgcc)
+  endif()
+endif()
 target_link_libraries(cork PRIVATE cork_abi cork_engine)
 if(CORK_ENABLE_JSC)
   # Binding self-registration relies on static initializers
@@ -361,6 +471,12 @@ add_test(NAME check_no_long
 if(CORK_ENABLE_JSC)
   add_test(NAME event_loop_order_js
     COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_event_loop_order.js)
+  add_test(NAME wasm_js
+    COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_wasm.js)
+  add_test(NAME jit_mode_js
+    COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_jit_mode.js)
+  add_test(NAME stress_large_sparse_file_js
+    COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress/test_stress_large_sparse_file.js)
 endif()
 
 # ---------------------------------------------------------------------------

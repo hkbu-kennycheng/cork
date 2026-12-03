@@ -1,19 +1,116 @@
 # Cork
 
-A Node.js-compatible JavaScriptCore (JSCOnly) runtime targeting the **Linux x32 ABI** (`x86_64` instruction set with 32-bit `ILP32` pointers).
+Cork is a lightweight, Node.js-compatible JavaScript runtime powered by **JavaScriptCore** (`JSCOnly`) and **libuv**, built for the **Linux x32 ABI** (`x86_64` instruction set with 32-bit `ILP32` pointers) and standard `x86_64` Linux.
 
-## Architecture
+## Why Cork?
 
-- `docker/` — Reproducible x32 container build toolchain (`Dockerfile.x32`)
-- `deps/` — Pinned dependencies (`webkit` JSCOnly + x32 patches, `libuv`, `llhttp`, `ada`, `simdutf`, `openssl`)
-- `src/abi/` — Compile-time x32 ABI guards (`x32_guards.hpp`) & safe numeric casts
-- `src/engine/` — JSC VM, `CorkGlobalObject`, microtask hooks, V8-compatible stack traces
-- `src/loop/` — `libuv` <-> JSC event loop & Node.js turn model (`nextTick`, microtasks, timers, `setImmediate`)
-- `src/loader/` — Unified Node.js module resolver, CommonJS `require()`, and JSC ESM loader hooks
-- `src/bindings/` — Native C++20 bindings (`fs`, `net`, `buffer`, `crypto`, `process`, etc.)
-- `src/napi/` — N-API compatibility layer (Phase 6)
-- `lib/` — Embedded JS implementations of `node:*` modules
-- `scripts/` — Automation scripts (`sync-node-tests.sh`, build helpers)
-- `tests/` — x32 ABI tests, unit tests, and upstream `nodejs/node` compatibility runner
+- **Compact memory footprint**: Runs real-world HTTP, crypto, WebAssembly, and worker workloads in **~54 MiB RSS** on Linux x32 (enforced `<= 64 MiB` CI budget, ~5% of the 4 GiB x32 virtual address space).
+- **Dual-mode execution**: Uses JavaScriptCore's portable CLoop interpreter (`JSVALUE32_64`, zero `PROT_EXEC` pages) on Linux x32, and supports full JSC JIT (`LLInt` + Baseline + DFG, with `--jitless` runtime toggle) on native `x86_64`.
+- **High Node.js v24 & npm ecosystem compatibility**: Implements CommonJS, ES Modules (`import`/`export`, `require(esm)`), `node:*` built-ins, Web APIs, portable WebAssembly, `worker_threads`, **N-API v8–v10** native C/C++20 addons (`.node`), `simdutf`-accelerated Base64/Base64url codecs, and real-world npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `yargs`, `commander`, `chalk`, `lodash`, `yaml`, `marked`, `acorn`, `semver`, `cookie`, `body-parser`) plus the `npm` CLI.
+- **Standalone static binaries**: Supports 100% statically linked ELF executables (`-DCORK_FULLY_STATIC=ON`, zero `.so` dependencies) as well as static-deps standalone builds (`-DCORK_STATIC_DEPS=ON`, dynamic `libc` for N-API `.node` addon loading).
 
-See `PLAN.md` for the full phased implementation plan and upstream Node.js compatibility testing strategy.
+## Installation (GitHub Releases)
+
+Download a prebuilt standalone release archive from [GitHub Releases](https://github.com/hkbu-kennycheng/cork/releases):
+
+| Archive | Target | Linking | Best For |
+| :--- | :--- | :--- | :--- |
+| `cork-linux-x86_64-static.tar.gz` | Linux `x86_64` | 100% static ELF (`-static`, zero `.so` deps) | Minimal containers, scratch images, zero-dependency deployment |
+| `cork-linux-x86_64.tar.gz` | Linux `x86_64` | Static third-party deps + dynamic `libc` | Portable `x86_64` with full `.node` N-API addon `dlopen` support |
+| `cork-linux-x32.tar.gz` | Linux `x32` (`ILP32`) | Static third-party deps + dynamic x32 `libc` | Low-memory Linux x32 environments with x32 `.node` addon support |
+
+```bash
+tar -xzf cork-linux-x86_64-static.tar.gz
+./cork-linux-x86_64-static/bin/cork --version
+```
+
+Each archive includes `bin/cork`, public N-API headers under `include/node/`, and `README.md`. Verify downloads against `SHA256SUMS.txt`.
+
+## Quick Start
+
+Run a JavaScript file (CommonJS or ES module) or pipe from stdin:
+
+```bash
+cork app.js
+cork app.mjs
+echo "console.log('hello from stdin')" | cork
+```
+
+Evaluate inline code or check syntax:
+
+```bash
+cork -v
+cork -c app.js
+cork -e "console.log(process.arch, process.versions.napi)"
+cork -p "1 + 2"
+cork --input-type=module -e "import os from 'node:os'; console.log(os.platform())"
+```
+
+Preload modules, load `.env` files, and pass script arguments:
+
+```bash
+cork --env-file=.env -r ./setup.js app.js --port 8080
+cork --expose-gc memory-check.js
+cork --jitless app.js
+```
+
+### Common CLI Options
+
+| Flag | Description |
+| :--- | :--- |
+| `-v`, `--version` | Print Cork/Node version and exit |
+| `-h`, `--help` | Print CLI help and exit |
+| `-c`, `--check` | Syntax-check script without executing |
+| `-e`, `--eval <code>` | Evaluate inline JavaScript code |
+| `-p`, `--print <code>` | Evaluate inline code and print the result |
+| `--input-type=<commonjs\|module>` | Set module type for `--eval` or stdin input |
+| `-r`, `--require <module>` | Preload a CommonJS module before running the entry script |
+| `--import <module>` | Preload an ES module before running the entry script |
+| `--env-file=<path>` | Load environment variables from a `.env` file |
+| `--expose-gc` | Expose `globalThis.gc()` for manual garbage collection |
+| `--jitless` | Disable JSC JIT at runtime on `x86_64` JIT builds |
+| `--no-warnings` | Suppress runtime and deprecation warnings |
+| `--experimental-stream-iter` | Enable experimental stream iterator APIs |
+| `--` | Stop processing runtime flags; pass remaining arguments to the script |
+
+## Supported Node.js & Web APIs
+
+Cork implements 119 embedded Node.js v24 built-in modules (accessible with or without the `node:` prefix):
+
+| Category | Modules |
+| :--- | :--- |
+| **Core & Utilities** | `assert`, `assert/strict`, `buffer` (`simdutf` Base64/Base64url), `console`, `constants`, `events`, `process`, `punycode`, `querystring`, `string_decoder`, `timers`, `timers/promises`, `url`, `util`, `util/types` |
+| **Modules & Execution** | `module` (CommonJS & ESM, `require(esm)`, `exports`/`imports`, dual-package `dist/package.json`), `vm`, `worker_threads`, `child_process`, `cluster` |
+| **Filesystem & Streams** | `fs`, `fs/promises`, `path`, `readline`, `readline/promises`, `stream`, `stream/promises`, `stream/web`, `zlib` (gzip, deflate, brotli, zstd) |
+| **Networking & Security** | `crypto`, `dgram`, `dns`, `dns/promises`, `http`, `https`, `http2` (constants/settings compat), `net`, `tls` |
+| **Diagnostics & Testing** | `async_hooks`, `diagnostics_channel`, `perf_hooks`, `test` (`node:test`), `os`, `tty` |
+| **Native Addons** | **N-API v8–v10** (`process.dlopen`, `require('./addon.node')`, public `include/node/` headers, C++20 addon support) |
+| **Web Standard Globals** | `fetch`, `Headers`, `Request`, `Response`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `crypto.subtle` (WebCrypto), `ReadableStream` / `WritableStream` / `TransformStream`, `EventTarget`, `AbortController`, `structuredClone`, `MessageChannel`, `WebAssembly` (Wasm 1.0 + Bulk Memory, Sign-Extension, Non-Trapping Float-to-Int, Reference Types, Streaming API) |
+
+## Compatibility & CI Status (Node.js v24.22.3)
+
+Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `x86_64 + ASan/UBSan`, `linux-x32 (podman)`, and `x86_64 + JIT`):
+
+| Suite | Scope | `x86_64 + JIT` | `linux-x32` | `x86_64 + ASan/UBSan` |
+| :--- | :--- | :---: | :---: | :---: |
+| **Wave 1** (`parallel`) | Core primitives (`assert`, `buffer`, `util`, `url`, `events`) | 30/30 (100%) | 30/30 (100%) | 30/30 (100%) |
+| **Wave 2** (`parallel` + `sequential`) | Event loop, timers, `process`, `nextTick` | 167/167 (100%) | 167/167 (100%) | 167/167 (100%) |
+| **Wave 3** (`parallel` + `es-module` + `sequential`) | CJS/ESM loader, `fs`, `path`, `stream`, `readline` | 629/630 (99.8%) | 628/630 (99.7%) | 629/630 (99.8%) |
+| **Wave 4** (`parallel` + `wpt`) | `net`, `http`, `https`, `tls`, `dns`, `dgram`, `crypto`, `zlib`, `worker_threads`, WPT | 1,087/1,087 (100%) | 1,085/1,087 (99.8%) | 1,084/1,087 (99.7%) |
+| **Wave 5 N-API** (`js-native-api` + `node-api`) | Upstream Node-API v8–v10 C/C++ addon suites (non-V8) | **101/101 (100%)** | **101/101 (100%)** | **98/101 (97.0%)** |
+| **Real-World npm Matrix** | 17 pinned npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `chalk`, etc.) | **15/15 (100%)** | **15/15 (100%)** | **15/15 (100%)** |
+| **CTest & Stress** | ABI x32, loaders, event loop, Wasm, JIT, large sparse file, HTTP keep-alive, worker churn | **11/11 (100%)** | **11/11 (100%)** | **11/11 (100%)** |
+
+## Current Limitations
+
+- **No V8-specific APIs**: V8 heap snapshots, inspector protocol (`node:inspector`), and V8 native C++ addons are not supported (use N-API addons instead).
+- **Selected Node.js modules not yet fully implemented**: `node:http2` (currently exports constants/settings for ecosystem compatibility; HTTP/2 transport not yet implemented), `node:sqlite`, and `node:quic`.
+- **100% static ELF (`-DCORK_FULLY_STATIC=ON`)**: Disables dynamic `dlopen()` of `.node` native addons; use the standard `cork-linux-x86_64.tar.gz` or `cork-linux-x32.tar.gz` archive if your application loads native `.node` addons.
+
+## Documentation
+
+- [Architecture Overview](docs/ARCHITECTURE.md) — Repository layout, x32 ABI invariants, dual-mode JSC, `simdutf`, event loop, module loader, WebAssembly, and N-API design
+- [Compatibility & Skip Audit](docs/COMPATIBILITY.md) — Node.js v24 suite pass rates, skip classifications, N-API parity, and npm ecosystem matrix
+- [Native Addons Guide](docs/NATIVE_ADDONS.md) — Building C and C++20 N-API `.node` addons for Cork on `x86_64` and `linux-x32`
+- [Development, Build & Release Guide](docs/DEVELOPMENT.md) — Building Cork (including static standalone binaries), running tests, and cutting GitHub Releases
+- [Phase 5 & 6 Plan](docs/PHASE5_6_PLAN.md) — Completed Phase 5 & 6 milestones and exit criteria

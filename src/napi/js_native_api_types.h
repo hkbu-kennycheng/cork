@@ -16,13 +16,17 @@
 #include <stddef.h>
 #define NAPI_AUTO_LENGTH SIZE_MAX  /* size_t */
 #include <stdint.h>  /* int32_t, int64_t, uint32_t, uint64_t */
-
-#if !defined(_WIN32) && !defined(__APPLE__)
-#define NAPI_VERSION 8
+#ifndef __cplusplus
+#include <stdbool.h>
+typedef uint16_t char16_t;
 #endif
 
-#if defined(__APPLE__) && TARGET_OS_IPHONE
-#define NAPI_VERSION 8
+#ifndef NAPI_VERSION
+#ifdef NAPI_EXPERIMENTAL
+#define NAPI_VERSION 2147483647
+#else
+#define NAPI_VERSION 10
+#endif
 #endif
 
 #ifdef __cplusplus
@@ -48,6 +52,8 @@
 #define NAPI_CDECL
 
 typedef struct napi_env__* napi_env;
+typedef napi_env node_api_nogc_env;
+typedef napi_env node_api_basic_env;
 typedef struct napi_value__* napi_value;
 typedef struct napi_ref__* napi_ref;
 typedef struct napi_handle_scope__* napi_handle_scope;
@@ -97,6 +103,7 @@ typedef enum {
   napi_float64_array = 8,
   napi_bigint64_array = 9,
   napi_biguint64_array = 10,
+  napi_float16_array = 11,
 } napi_typedarray_type;
 
 typedef enum {
@@ -122,6 +129,8 @@ typedef enum {
   napi_arraybuffer_expected,
   napi_detachable_arraybuffer_expected,
   napi_would_deadlock, /* unused */
+  napi_no_external_buffers_allowed,
+  napi_cannot_run_js,
 } napi_status;
 /* Note: when adding new types to this enum, do NOT insert them in the middle
  * — existing addons rely on the numeric values of napi_status. */
@@ -130,6 +139,8 @@ typedef napi_value (*napi_callback)(napi_env env, napi_callback_info info);
 typedef void (*napi_finalize)(napi_env env,
                               void* finalize_data,
                               void* finalize_hint);
+typedef napi_finalize node_api_nogc_finalize;
+typedef napi_finalize node_api_basic_finalize;
 
 // ABI-identical to Node's napi_property_descriptor: the second field is a
 // napi_value `name` (the JS value for the key), NOT a utf16 pointer.
@@ -167,6 +178,7 @@ typedef void (*napi_async_complete_callback)(napi_env env,
                                              void* data);
 
 typedef enum {
+  napi_key_include_prototypes = 0,
   napi_key_all_properties = 0,
   napi_key_own_only = 1,
 } napi_key_collection_mode;
@@ -189,11 +201,12 @@ typedef enum {
 #if NAPI_VERSION >= 4
 typedef void (*napi_threadsafe_function_call_js)(napi_env env,
                                                   napi_value js_callback,
-                                                  napi_value context,
-                                                  napi_value data);
+                                                  void* context,
+                                                  void* data);
 
 typedef void (*napi_threadsafe_function_finalizer_callback)(napi_env env,
-                                                             void* data);
+                                                             void* finalize_data,
+                                                             void* finalize_hint);
 
 typedef struct napi_threadsafe_function__* napi_threadsafe_function;
 

@@ -1,0 +1,15 @@
+{
+  "arch": "x64",
+  "platform": "linux",
+  "version": "v22.11.0",
+  "jscMode": "cloop",
+  "jscJit": false,
+  "startupMedianMs": 49.59,
+  "httpReqPerSec": 1670,
+  "jsonOpsPerSec": 57996,
+  "sha256MiBPerSec": 1051.3,
+  "zlibGzipMiBPerSec": 170,
+  "wasmCallsPerSec": 1334738,
+  "rssMiB": 38.19,
+  "heapUsedMiB": 0
+}

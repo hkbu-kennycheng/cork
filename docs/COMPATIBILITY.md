@@ -1,0 +1,102 @@
+# Cork — Node.js Compatibility & Skip Audit
+
+Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32 (`ILP32`)**, **native `x86_64` (`LP64` + ASan/UBSan)**, and **native `x86_64` + JSC JIT**.
+
+## Executed Suite Baseline (Waves 1–5 + `os` + npm Matrix)
+
+- **Waves 1–4 + `os`**: 99.7%–100% pass rate across `w1` (30), `w2p` (165), `w2s` (2), `w3p` (551), `w3e` (77), `w3s` (2), `w4p` (1,064), `w4w` (23), and `os` (6) across all 3 CI builds (`x86_64 + ASan/UBSan`, `linux-x32`, and `x86_64 + JIT`).
+- **Wave 5 N-API (`js-native-api` + `node-api`)**:
+  - `linux-x32 (podman)`: `js-native-api` **56/56 (100%)**, `node-api` **45/45 (100%)** (1 V8 diagnostic report test skipped).
+  - `x86_64 + JIT`: `js-native-api` **56/56 (100%)**, `node-api` **45/45 (100%)**.
+  - `x86_64 + ASan/UBSan`: `js-native-api` **55/56 (98.2%)**, `node-api` **43/45 (95.6%)** with zero ASan/UBSan errors.
+- **Real-world npm ecosystem matrix (`tests/npm-smoke/packages/run_matrix.js`)**: **15/15 (100%)** passing across 17 pinned npm packages (`lodash`, `semver`, `zod`, `commander`, `yargs`, `chalk` ESM, `cookie`, `acorn`, `terser`, `yaml`, `marked`, `typescript`, `express`, `body-parser`, `axios`, `koa`, `ws`), plus `npm` CLI (`--version`, `ls --depth=0`).
+- **WebAssembly**: Supported on both `x86_64` and `x32` via Cork's portable C++20 `src/wasm/` engine (`WebAssembly` JS + Web API). Upstream `test-wasm-simple.js` and `test-wasm-memory-out-of-bound.js` pass.
+- **Dual-mode JSC**: `x32` runs deterministic CLoop (`JSVALUE32_64`, concurrent GC disabled to eliminate CLoop marking races); native `x86_64` supports both CLoop and JSC JIT (`LLInt` + Baseline + DFG, with `--jitless` runtime toggle).
+- **Ecosystem shims**: Includes V8-compatible `Error.prepareStackTrace` + `CallSite` (for `depd`, `express`, `koa`, `body-parser`, `http-errors`), `simdutf`-backed `Buffer` Base64/Base64url codecs, `lib/constants.js` (for `graceful-fs` / `npm`), and `lib/http2.js` constants/settings compatibility (for `axios`).
+- **Memory budget (`linux-x32`)**: Automated CI gate enforces `rssMiB <= 64 MiB` on `tests/bench/run_benchmarks.js` (currently **53.8 MiB**).
+
+## Skip Audit (`tests/node-compat/config.json`)
+
+| Category | Pattern Count | Classification | Reason |
+| :--- | :---: | :--- | :--- |
+| `x32-va-limit` | 10 | Permanent (x32 ABI) | Relies on large contiguous virtual allocations / AddressSpace exhaustion semantics that are not meaningful on the x32 (ILP32) 2–3 GiB user VA, or that would silently pass due to a different VA size. |
+| `v8-only` | 22 | Permanent (V8 engine) | Depends on V8 internals, diagnostic reports, optimizations, or exact V8 error messages that have no JavaScriptCore equivalent. |
+| `unimplemented-inspector` | 5 | Out of scope (JSCOnly) | Inspector / debugger protocol is out of scope for the JSCOnly host; `process.features.inspector` is false. |
+| `timing-sensitive` | 7 | Environment (emulated/CI timing) | Wall-clock / scheduling assumptions are too strict under emulated x32 and the shared CI runner (scaled timeouts still flaky). |
+| `sparse-checkout` | 3 | Test fixture scope | Requires files outside the sparse-cloned `tests/vendor/node` tree (e.g. `test/addons`, `deps/acorn`, or `lib/`). |
+| `jsc-engine-limits` | 14 | Engine / recoverable subset | Requires ES explicit resource management (`using` / `await using`), deterministic V8 `onGC` collection, incremental streaming `fetch()` body abort for `WebAssembly.compileStreaming`, or custom import-attribute error codes rejected inside JSC's `ScriptFetchParameters`/`JSModuleLoader` before host loader hooks. |
+
+### Detailed Skip Patterns
+
+#### `x32-va-limit` (10 patterns)
+- `test/parallel/test-heap-limits*`
+- `test/parallel/test-memory-usage*`
+- `test/parallel/test-vm-symbols*`
+- `test/parallel/test-buffer-large*`
+- `test/parallel/test-cluster-primary-*alloc*`
+- `test/parallel/test-child-process-*huge*`
+- `test/sequential/test-max-old-space*`
+- `test/parallel/test-arraybuffer-*large*`
+- `test/parallel/test-free-memory*`
+- `test/parallel/test-fs-write-buffer-large.js`
+
+#### `v8-only` (22 patterns)
+- `test/parallel/test-v8-*`
+- `test/parallel/test-cpu-prof-*`
+- `test/parallel/test-heap-prof-*`
+- `test/parallel/test-inspector-heap-*`
+- `test/parallel/test-perf-hooks-*`
+- `test/parallel/test-trace-events-v8*`
+- `test/sequential/test-stack-trace-limit*`
+- `test/parallel/test-error-prepare-stack-trace*`
+- `test/parallel/test-*natives-syntax*`
+- `test/parallel/test-assert-calltracker-getCalls.js`
+- `test/parallel/test-assert-deep.js`
+- `test/parallel/test-buffer-alloc.js`
+- `test/parallel/test-util-format.js`
+- `test/parallel/test-process-exit-code-validation.js`
+- `test/parallel/test-process-uncaught-exception-monitor.js`
+- `test/es-module/test-disable-require-module-with-detection.js`
+- `test/es-module/test-require-module-dont-detect-cjs.js`
+- `test/es-module/test-require-module-errors.js`
+- `test/es-module/test-require-module-warning.js`
+- `test/es-module/test-require-module-error-catching.js`
+- `test/parallel/test-fs-readdir-stack-overflow.js`
+- `test/node-api/test_fatal_exception/test_report.js` (V8 diagnostic report)
+
+#### `unimplemented-inspector` (5 patterns)
+- `test/parallel/test-inspector-*`
+- `test/sequential/test-inspector-*`
+- `test/parallel/test-debugger-*`
+- `test/parallel/test-debug-*`
+- `test/parallel/test-heapdump*`
+
+#### `timing-sensitive` (7 patterns)
+- `test/parallel/test-timers-*slow*`
+- `test/parallel/test-timers-immediate-unref*`
+- `test/parallel/test-performance-gc*`
+- `test/sequential/test-timers-immediate*`
+- `test/parallel/test-eventloop-*`
+- `test/parallel/test-microtask-*order*`
+- `test/parallel/test-benchmark-*`
+
+#### `sparse-checkout` (3 patterns)
+- `test/parallel/test-process-dlopen-error-message-crash.js`
+- `test/parallel/test-process-versions.js`
+- `test/parallel/test-process-load-env-file.js`
+
+#### `jsc-engine-limits` (14 patterns)
+- `test/parallel/test-fs-promises-file-handle-dispose.js`
+- `test/parallel/test-fs-promises-file-handle-writer.js`
+- `test/parallel/test-fs-read-empty-buffer.js`
+- `test/parallel/test-fs-read-offset-null.js`
+- `test/parallel/test-stream-duplex-destroy.js`
+- `test/parallel/test-stream-readable-dispose.js`
+- `test/parallel/test-stream-transform-destroy.js`
+- `test/parallel/test-stream-writable-destroy.js`
+- `test/parallel/test-http-client-leaky-with-double-response.js`
+- `test/parallel/test-http-server-keepalive-req-gc.js`
+- `test/parallel/test-http-parser-bad-ref.js`
+- `test/parallel/test-net-connect-memleak.js`
+- `test/es-module/test-wasm-web-api.js`
+- `test/es-module/test-esm-import-attributes-errors.js`

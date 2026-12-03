@@ -1,3 +1,5 @@
+#include <JavaScriptCore/CLoopStack.h>
+#include "napi/napi_jsc.hpp"
 // CorkGlobalObject implementation. Compiled only when CORK_ENABLE_JSC=ON.
 //
 // The JSC headers are pulled in here, not in the public header, so host-only
@@ -914,14 +916,42 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
   (void)main_path;
 }
 
+[[gnu::noinline]] static void ScrubNativeStack() {
+  volatile uint64_t scrub[2048];
+  for (size_t i = 0; i < 2048; ++i) scrub[i] = 0;
+}
+
+static void ScrubDeadCLoopRegisters(JSC::VM& vm) {
+#if ENABLE(C_LOOP)
+  auto& cs = vm.cloopStack();
+  auto* sp = static_cast<JSC::Register*>(cs.currentStackPointer());
+  if (!sp) return;
+  while (cs.containsAddress(sp - 1)) {
+    --sp;
+    *sp = JSC::Register();
+  }
+#else
+  (void)vm;
+#endif
+}
+
 void CorkGlobalObject::installGc() {
   auto fn = JSC::JSNativeStdFunction::create(
       vm(), this, 0, "gc"_s,
       [](JSC::JSGlobalObject* g, JSC::CallFrame*) -> JSC::EncodedJSValue {
         JSC::VM& vm = g->vm();
+        ScrubNativeStack();
+        ScrubDeadCLoopRegisters(vm);
+        JSC::sanitizeStackForVM(vm);
         vm.finalizeSynchronousJSExecution();
-        vm.heap.collect(JSC::Synchronousness::Sync,
-                        JSC::GCRequest(JSC::CollectionScope::Full));
+        vm.heap.collectNow(JSC::Synchronousness::Sync,
+                           JSC::GCRequest(JSC::CollectionScope::Full));
+        ScrubNativeStack();
+        ScrubDeadCLoopRegisters(vm);
+        JSC::sanitizeStackForVM(vm);
+        vm.heap.collectNow(JSC::Synchronousness::Sync,
+                           JSC::GCRequest(JSC::CollectionScope::Full));
+        cork::napi_impl::DrainPendingFinalizers(g);
         return JSC::encodedJSUndefined();
       });
   putDirect(vm(), JSC::Identifier::fromString(vm(), "gc"_s), fn);
@@ -1137,6 +1167,15 @@ bool CorkGlobalObject::handleFatalException(JSC::JSValue exception) {
       thrown = exc_ptr->value();
     }
   }
+  if (thrown.isObject()) {
+    auto cs = DECLARE_CATCH_SCOPE(vm);
+    JSC::JSValue we = thrown.getObject()->getDirect(
+        vm, JSC::Identifier::fromString(vm, "__corkWorkerExit"_s));
+    if (cs.exception()) (void)cs.tryClearException();
+    if (we && we.isBoolean() && we.asBoolean()) {
+      return true;
+    }
+  }
   // Consult JS process._fatalException when user handlers or
   // uncaughtExceptionMonitor / capture callback / abort flag are registered.
   {
@@ -1161,7 +1200,11 @@ bool CorkGlobalObject::handleFatalException(JSC::JSValue exception) {
           this, JSC::Identifier::fromString(vm, "_abortOnUncaughtException"_s));
       if (guard.exception()) guard.tryClearException();
       const bool abort_on_uncaught = abort_v.toBoolean(this);
-      if (has_uncaught || has_monitor || has_capture || abort_on_uncaught) {
+      JSC::JSValue dom_v = proc->get(
+          this, JSC::Identifier::fromString(vm, "domain"_s));
+      if (guard.exception()) guard.tryClearException();
+      const bool has_domain = !dom_v.isUndefinedOrNull();
+      if (has_domain || has_uncaught || has_monitor || has_capture || abort_on_uncaught) {
         JSC::JSValue fatal_fn = proc->get(
             this, JSC::Identifier::fromString(vm, "_fatalException"_s));
         if (fatal_fn.isCallable()) {

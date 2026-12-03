@@ -28,6 +28,7 @@
 #include <JavaScriptCore/ThrowScope.h>
 #include <JavaScriptCore/VM.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SIMDUTF.h>
 
 #include <cstring>
 #include <span>
@@ -182,35 +183,14 @@ std::string EncodedToString(const uint8_t* data, size_t len,
     return out;
   }
   if (encoding == "base64" || encoding == "base64url") {
-    static const char* kStd = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    static const char* kUrl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    bool url = encoding == "base64url";
-    const char* alphabet = url ? kUrl : kStd;
-    std::string out;
-    out.reserve(((len + 2) / 3) * 4);
-    size_t i = 0;
-    for (; i + 2 < len; i += 3) {
-      uint32_t v = (static_cast<uint32_t>(data[i]) << 16) |
-                   (static_cast<uint32_t>(data[i + 1]) << 8) | data[i + 2];
-      out += alphabet[(v >> 18) & 0x3F];
-      out += alphabet[(v >> 12) & 0x3F];
-      out += alphabet[(v >> 6) & 0x3F];
-      out += alphabet[v & 0x3F];
-    }
-    size_t rem = len - i;
-    if (rem == 1) {
-      uint32_t v = static_cast<uint32_t>(data[i]) << 16;
-      out += alphabet[(v >> 18) & 0x3F];
-      out += alphabet[(v >> 12) & 0x3F];
-      if (!url) out += "==";
-    } else if (rem == 2) {
-      uint32_t v = (static_cast<uint32_t>(data[i]) << 16) |
-                   (static_cast<uint32_t>(data[i + 1]) << 8);
-      out += alphabet[(v >> 18) & 0x3F];
-      out += alphabet[(v >> 12) & 0x3F];
-      out += alphabet[(v >> 6) & 0x3F];
-      if (!url) out += '=';
-    }
+    if (len == 0) return {};
+    const simdutf::base64_options opts =
+        (encoding == "base64url") ? simdutf::base64_url
+                                  : simdutf::base64_default;
+    const size_t out_len = simdutf::base64_length_from_binary(len, opts);
+    std::string out(out_len, '\0');
+    simdutf::binary_to_base64(reinterpret_cast<const char*>(data), len,
+                              out.data(), opts);
     return out;
   }
   if (encoding == "ucs2" || encoding == "utf16le") {

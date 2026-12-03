@@ -1,3 +1,4 @@
+#include <JavaScriptCore/CLoopStack.h>
 // CorkVM implementation. Compiled only when CORK_ENABLE_JSC=ON.
 //
 // Bootstrap order (mirrors Node's main.cc):
@@ -32,12 +33,15 @@
 #include <wtf/text/WTFString.h>
 
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 #include "bindings/binding_common.hpp"
+#include "napi/napi_jsc.hpp"
 #include "engine/cork_global_object.hpp"
 #include "loader/builtin_registry.hpp"
 #include "loader/cjs_loader.hpp"
@@ -78,6 +82,16 @@ bool CorkVM::Initialise() {
     JSC::Options::initialize([]() {
       JSC::Options::useSharedArrayBuffer() = true;
       JSC::Options::useTailCalls() = false;
+      const char* no_jit = std::getenv("CORK_NO_JIT");
+      if (no_jit && no_jit[0] != '\0' && std::strcmp(no_jit, "0") != 0) {
+        JSC::Options::useJIT() = false;
+      }
+#if defined(CORK_JSC_CLOOP) && CORK_JSC_CLOOP
+      // Under WebKit JSCOnly CLoop, concurrent GC marker threads can race with
+      // cross-realm cell initialization ("structureID is zero"). Keep marking
+      // deterministic on CLoop builds.
+      JSC::Options::useConcurrentGC() = false;
+#endif
     });
     JSC::initialize();
   });
@@ -277,6 +291,16 @@ void CorkVM::DrainMicrotasks() {
       this);
   if (impl_->global) impl_->global->flushPromiseRejections();
   this->vm().finalizeSynchronousJSExecution();
+#if ENABLE(C_LOOP)
+  if (!this->vm().topCallFrame) {
+    auto& cs = this->vm().cloopStack();
+    auto* sp = static_cast<JSC::Register*>(cs.currentStackPointer());
+    while (sp && cs.containsAddress(sp - 1)) {
+      --sp;
+      *sp = JSC::Register(JSC::JSValue());
+    }
+  }
+#endif
 }
 
 int CorkVM::RequestedExitCode() {
@@ -369,6 +393,7 @@ void CorkVM::emitExit() {
   JSC::JSValue process =
       impl_->global->get(impl_->global, JSC::Identifier::fromString(vm, "process"_s));
   if (!process.isObject()) return;
+  cork::napi_impl::RunPreExitFinalizers(impl_->global);
   JSC::JSObject* proc = dynamicDowncast<JSC::JSObject>(process);
   proc->putDirect(vm, JSC::Identifier::fromString(vm, "_exiting"_s),
                   JSC::jsBoolean(true));
@@ -403,6 +428,7 @@ void CorkVM::emitExit() {
   if (expl.toBoolean(impl_->global) && new_code.isNumber()) {
     bindings::SetRequestedExitCode(static_cast<int>(new_code.toNumber(impl_->global)));
   }
+  cork::napi_impl::CleanupDefaultEnv();
 }
 
 }  // namespace cork
