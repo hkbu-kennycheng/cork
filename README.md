@@ -8,7 +8,7 @@ Cork is a lightweight, Node.js-compatible JavaScript runtime powered by **JavaSc
 - **Dual-mode execution**: Uses JavaScriptCore's portable CLoop interpreter (`JSVALUE32_64`, zero `PROT_EXEC` pages) on Linux x32, and supports full JSC JIT (`LLInt` + Baseline + DFG, with `--jitless` runtime toggle) on native `x86_64`.
 - **High Node.js v24 & npm ecosystem compatibility**: Implements CommonJS, ES Modules (`import`/`export`, `require(esm)`), `node:*` built-ins, Web APIs, portable WebAssembly, `worker_threads`, **N-API v8–v10** native C/C++20 addons (`.node`), `simdutf`-accelerated Base64/Base64url codecs, and real-world npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `yargs`, `commander`, `chalk`, `lodash`, `yaml`, `marked`, `acorn`, `semver`, `cookie`, `body-parser`) plus the `npm` CLI.
 - **Standalone static binaries**: Supports 100% statically linked ELF executables (`-DCORK_FULLY_STATIC=ON`, zero `.so` dependencies) as well as static-deps standalone builds (`-DCORK_STATIC_DEPS=ON`, dynamic `libc` for N-API `.node` addon loading).
-- **Opt-in Rust core (`-DCORK_ENABLE_RUST=ON`)**: Ships a zero-external-crate (`std`-only) Rust `staticlib` (`rust/cork_rust/`) implementing the WebAssembly runtime & validator, module resolver, CJS/ESM lexers, CLI parser, event loop state machines, Buffer codecs, and native binding/N-API queues for both `x86_64` and `linux-x32`, while preserving full C++20 fallbacks when disabled.
+- **Rust core enabled by default (`-DCORK_ENABLE_RUST=ON`)**: Ships a zero-external-crate (`std`-only) Rust `staticlib` (`rust/cork_rust/`) implementing the WebAssembly runtime & validator, module resolver, CJS/ESM lexers, CLI parser, event loop state machines, Buffer codecs, and native binding/N-API queues for both `x86_64` and `linux-x32`, with full C++20 fallbacks available via `-DCORK_ENABLE_RUST=OFF`.
 
 ## Installation (GitHub Releases)
 
@@ -100,7 +100,7 @@ Continuously verified across 5 GitHub Actions jobs (`Runner self-tests`, `Build 
 | **Wave 4** (`parallel` + `wpt`) | `net`, `http`, `https`, `tls`, `dns`, `dgram`, `crypto`, `zlib`, `worker_threads`, WPT | 1,087/1,087 (100%) | 1,085/1,087 (99.8%) | 1,084/1,087 (99.7%) |
 | **Wave 5 N-API** (`js-native-api` + `node-api`) | Upstream Node-API v8–v10 C/C++ addon suites (non-V8) | **101/101 (100%)** | **101/101 (100%)** | **98/101 (97.0%)** |
 | **Real-World npm Matrix** | 17 pinned npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `chalk`, etc.) | **15/15 (100%)** | **15/15 (100%)** | **15/15 (100%)** |
-| **CTest & Stress** | ABI x32, loaders, event loop, Wasm, JIT, large sparse file, HTTP keep-alive, worker churn (`12/12` with `rust_ffi` + `36/36` `cargo test` in Build D) | **11/11 (100%)** | **11/11 (100%)** | **11/11 (100%)** |
+| **CTest & Stress** | ABI x32, `rust_ffi`, loaders, event loop, Wasm, JIT, large sparse file, HTTP keep-alive, worker churn (`+ 36/36 cargo test` in Build D) | **12/12 (100%)** | **12/12 (100%)** | **12/12 (100%)** |
 
 ## Current Limitations
 

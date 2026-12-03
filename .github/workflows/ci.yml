@@ -111,6 +111,25 @@ jobs:
           echo "shared=${SHARED}" >> "$GITHUB_OUTPUT"
           echo "host_libuv=${HOST_LIBUV}" >> "$GITHUB_OUTPUT"
 
+      - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="${HOME}/.cargo/bin:${PATH}"
+          if ! command -v rustup >/dev/null 2>&1; then
+            mkdir -p "${HOME}/.rustup-tmp"
+            TMPDIR="${HOME}/.rustup-tmp" curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | TMPDIR="${HOME}/.rustup-tmp" sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          if ! rustup show active-toolchain >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          rustup target add x86_64-unknown-linux-gnu x86_64-unknown-linux-gnux32
+          echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
+          rustc --version
+          cargo --version
+
       - name: Select host compiler & prepare libuv
         shell: bash
         run: |
@@ -300,6 +319,25 @@ jobs:
             CORK_X32_IMAGE="${{ steps.x32env.outputs.image }}" scripts/build-libuv-x32.sh x32
           fi
 
+      - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="${HOME}/.cargo/bin:${PATH}"
+          if ! command -v rustup >/dev/null 2>&1; then
+            mkdir -p "${HOME}/.rustup-tmp"
+            TMPDIR="${HOME}/.rustup-tmp" curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | TMPDIR="${HOME}/.rustup-tmp" sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          if ! rustup show active-toolchain >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          rustup target add x86_64-unknown-linux-gnu x86_64-unknown-linux-gnux32
+          echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
+          rustc --version
+          cargo --version
+
       - name: Lint no-long
         run: python3 scripts/check-no-long.py
 
@@ -308,6 +346,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build-x32 reports/x32 deps/webkit build/jsc-x32 build/deps/libuv-x32
+          cargo build \
+            --manifest-path rust/cork_rust/Cargo.toml \
+            --target-dir "$PWD/build-x32/rust-target" \
+            --release \
+            --target x86_64-unknown-linux-gnux32
+          RUST_X32_LIB="/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
           IMAGE="${{ steps.x32env.outputs.image }}"
           HAS_JSC="${{ steps.x32env.outputs.has_jsc }}"
           SHARED="${{ steps.x32env.outputs.shared }}"
@@ -324,7 +368,7 @@ jobs:
           if [ -n "${SHARED}" ] && [ -r "${SHARED}/build/deps/libuv-x32/libuv.a" ]; then
             PODMAN_ARGS+=(-v "${SHARED}/build/deps/libuv-x32:/cork/build/deps/libuv-x32:ro")
           fi
-          CMAKE_EXTRA+=("-DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32")
+          CMAKE_EXTRA+=("-DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32" "-DCORK_RUST_PREBUILT_LIB=${RUST_X32_LIB}")
 
           if [ "${HAS_JSC}" = "true" ]; then
             # Symlinks inside jsc-x32 PrivateHeaders resolve to /cork/build/jsc-x32/...
@@ -450,6 +494,25 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+
+      - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="${HOME}/.cargo/bin:${PATH}"
+          if ! command -v rustup >/dev/null 2>&1; then
+            mkdir -p "${HOME}/.rustup-tmp"
+            TMPDIR="${HOME}/.rustup-tmp" curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | TMPDIR="${HOME}/.rustup-tmp" sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          if ! rustup show active-toolchain >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          rustup target add x86_64-unknown-linux-gnu x86_64-unknown-linux-gnux32
+          echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
+          rustc --version
+          cargo --version
 
       - name: Locate shared caches & compute JIT JSC cache key
         id: jitenv

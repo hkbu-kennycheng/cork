@@ -23,7 +23,7 @@ option(CORK_ENABLE_JSC "Build the JSC engine layer" OFF)
 option(CORK_ENABLE_ASAN "Build with ASan/UBSan (host only)" OFF)
 option(CORK_STATIC_DEPS "Statically link third-party deps (ICU, OpenSSL, zlib, brotli, zstd, libstdc++, libgcc) while keeping libc dynamic for N-API dlopen" OFF)
 option(CORK_FULLY_STATIC "Produce a 100% statically linked ELF binary (-static; disables dynamic .node addon dlopen)" OFF)
-option(CORK_ENABLE_RUST "Build and link the Rust cork_rust staticlib" OFF)
+option(CORK_ENABLE_RUST "Build and link the Rust cork_rust staticlib" ON)
 
 if(CORK_FULLY_STATIC)
   set(CORK_STATIC_DEPS ON CACHE BOOL "Forced ON by CORK_FULLY_STATIC" FORCE)

@@ -15,12 +15,24 @@ LIBUV_DIR="$REPO_ROOT/build/deps/libuv-x32"
 
 [[ -d "$LIBUV_DIR" ]] || { echo "missing $LIBUV_DIR; run scripts/build-libuv-x32.sh x32 first" >&2; exit 1; }
 
+CORK_ENABLE_RUST="${CORK_ENABLE_RUST:-ON}"
+RUST_CMAKE_ARGS="-DCORK_ENABLE_RUST=${CORK_ENABLE_RUST}"
+build_rust_x32() {
+  if [[ "$CORK_ENABLE_RUST" != "ON" ]]; then return 0; fi
+  export PATH="${HOME}/.cargo/bin:${PATH}"
+  mkdir -p "$BUILD_DIR"
+  cargo build --manifest-path "$REPO_ROOT/rust/cork_rust/Cargo.toml" \
+    --target-dir "$BUILD_DIR/rust-target" --release --target x86_64-unknown-linux-gnux32
+  RUST_CMAKE_ARGS="-DCORK_ENABLE_RUST=ON -DCORK_RUST_PREBUILT_LIB=/cork/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
+}
+
 target="${1:-all}"
 run() { podman run --rm -v "$REPO_ROOT":/cork -w /cork "$X32_IMAGE" /bin/bash -c "$1"; }
 
 case "$target" in
   configure)
     rm -rf "$BUILD_DIR"
+    build_rust_x32
     run "cmake -S /cork -B /cork/build-x32 \
           -DCMAKE_BUILD_TYPE=RelWithDebInfo \
           -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
@@ -33,7 +45,8 @@ case "$target" in
           -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
           -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
           -DCORK_ABI=x32 \
-          -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32"
+          -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32 \
+          ${RUST_CMAKE_ARGS}"
     ;;
   build)
     run "cmake --build /cork/build-x32 -j $JOBS"
@@ -43,6 +56,7 @@ case "$target" in
     ;;
   all)
     rm -rf "$BUILD_DIR"
+    build_rust_x32
     run "cmake -S /cork -B /cork/build-x32 \
           -DCMAKE_BUILD_TYPE=RelWithDebInfo \
           -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
@@ -55,7 +69,8 @@ case "$target" in
           -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
           -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
           -DCORK_ABI=x32 \
-          -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32 && \
+          -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32 \
+          ${RUST_CMAKE_ARGS} && \
         cmake --build /cork/build-x32 -j $JOBS && \
         ctest --test-dir /cork/build-x32 --output-on-failure"
     ;;

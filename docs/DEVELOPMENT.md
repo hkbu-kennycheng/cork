@@ -43,9 +43,9 @@ sudo apt-get update && sudo apt-get install -y \
    cmake --build build-jsc -j1
    ```
 
-### Building with Opt-In Rust (`-DCORK_ENABLE_RUST=ON`)
+### Rust Core (`-DCORK_ENABLE_RUST=ON`, Default)
 
-Cork's Rust core (`rust/cork_rust/`) requires only the Rust standard toolchain (no external crates). To build and test with Rust enabled on `x86_64` (and cross-check `linux-x32`):
+Cork's Rust core (`rust/cork_rust/`) is enabled by default and requires only the Rust standard toolchain (zero external crates). Pass `-DCORK_ENABLE_RUST=OFF` if you need a pure-C++20 fallback build:
 
 ```bash
 # Run Rust unit tests (36 tests)
@@ -59,7 +59,6 @@ cargo build --manifest-path rust/cork_rust/Cargo.toml --release --target x86_64-
 cmake -S . -B build-jsc -G Ninja \
   -DCORK_ABI=native \
   -DCORK_ENABLE_JSC=ON \
-  -DCORK_ENABLE_RUST=ON \
   -DCORK_LIBUV_BUILD_DIR="$PWD/build/deps/libuv-host" \
   -DCORK_JSC_BUILD_DIR="$PWD/build/jsc-host-jit"
 cmake --build build-jsc -j1
@@ -147,9 +146,9 @@ Cork uses a pinned Gentoo x32 container (`docker/Dockerfile.x32` / `docker.io/ke
 
 Every push and pull request runs five jobs:
 1. **`Runner self-tests`** — Validates `tests/node-compat/run.py` against upstream Node test fixtures.
-2. **`Build A · x86_64 + ASan/UBSan`** — Builds Cork with AddressSanitizer + UndefinedBehaviorSanitizer, runs CTest (11/11), C/C++20 N-API addons, npm smoke + 17-package real-world matrix, stress tests, and Waves 1–5 + `os`.
-3. **`Build B · linux-x32 (podman)`** — Runs `check-no-long.py`, builds Cork for Linux x32 inside Podman, verifies CTest (11/11), x32 C/C++20 N-API addons, npm smoke + 17-package matrix, stress tests, enforces the `<= 64 MiB` RSS budget gate, and runs Waves 1–5 + `os` on x32.
-4. **`Build C · x86_64 + JIT`** — Builds Cork against cached x86_64 JIT JSC (`LLInt` + Baseline + DFG), verifies JIT and `--jitless` runtime modes, and runs CTest (11/11), Waves 1–5 + `os`, npm smoke + 17-package matrix, and benchmarks.
+2. **`Build A · x86_64 + ASan/UBSan`** — Builds Cork (with Rust enabled by default) + AddressSanitizer/UndefinedBehaviorSanitizer, runs CTest (12/12), C/C++20 N-API addons, npm smoke + 17-package real-world matrix, stress tests, and Waves 1–5 + `os`.
+3. **`Build B · linux-x32 (podman)`** — Runs `check-no-long.py`, cross-compiles `libcork_rust.a` for `linux-x32` and builds Cork inside Podman, verifies CTest (12/12), x32 C/C++20 N-API addons, npm smoke + 17-package matrix, stress tests, enforces the `<= 64 MiB` RSS budget gate, and runs Waves 1–5 + `os` on x32.
+4. **`Build C · x86_64 + JIT`** — Builds Cork (with Rust enabled by default) against cached x86_64 JIT JSC (`LLInt` + Baseline + DFG), verifies JIT and `--jitless` runtime modes, and runs CTest (12/12), Waves 1–5 + `os`, npm smoke + 17-package matrix, and benchmarks.
 5. **`Build D · Rust (x86_64 + linux-x32)`** — Runs `cargo test` (36/36), builds and tests Cork with `-DCORK_ENABLE_RUST=ON` on both native `x86_64` and `linux-x32` (Podman), and verifies CTest (12/12 including `rust_ffi`), npm smoke, and the 17-package real-world matrix.
 
 ### Cutting a GitHub Release (`.github/workflows/release.yml`)
