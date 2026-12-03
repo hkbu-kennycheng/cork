@@ -372,13 +372,7 @@ jobs:
             fi
           "
           if [ "${HAS_JSC}" = "true" ] && [ -f reports/x32/bench.json ]; then
-            python3 -c '
-import json, sys
-b = json.load(open("reports/x32/bench.json"))
-rss = b["rssMiB"]
-print(f"x32 RSS budget check: {rss} MiB (limit <= 64 MiB)")
-assert rss <= 64, f"x32 RSS exceeded 64 MiB budget: {rss}"
-'
+            python3 -c 'import json; b = json.load(open("reports/x32/bench.json")); rss = b["rssMiB"]; print(f"x32 RSS budget check: {rss} MiB (limit <= 64 MiB)"); assert rss <= 64, f"x32 RSS exceeded 64 MiB budget: {rss}"'
           fi
 
       - name: Prepare upstream node tests
