@@ -3,8 +3,10 @@ use core::ptr;
 use core::slice;
 use std::ffi::CString;
 use std::os::raw::c_char;
+use std::sync::Arc;
 
 mod resolver;
+mod wasm_runtime;
 mod wasm_validator;
 
 fn str_from_raw<'a>(data: *const c_char, len: usize) -> &'a str {
@@ -16,7 +18,6 @@ fn str_from_raw<'a>(data: *const c_char, len: usize) -> &'a str {
 }
 
 fn to_c_string(s: String) -> *mut c_char {
-    // Strip any embedded NUL bytes defensively so CString::new never fails.
     let clean = if s.as_bytes().contains(&0) {
         s.replace('\0', "")
     } else {
@@ -69,9 +70,10 @@ pub extern "C" fn cork_rust_fnv1a64(data: *const u8, len: usize) -> u64 {
     hash
 }
 
-/// Validates a WebAssembly binary buffer.
-/// Returns 1 on valid binary, 0 on invalid binary (writing a NUL-terminated
-/// error message into `err_buf` if non-null and `err_buf_len > 0`).
+// ---------------------------------------------------------------------------
+// WebAssembly Validator, Decoder & Interpreter FFI
+// ---------------------------------------------------------------------------
+
 #[no_mangle]
 pub extern "C" fn cork_rust_wasm_validate(
     bytes: *const u8,
@@ -93,6 +95,513 @@ pub extern "C" fn cork_rust_wasm_validate(
                 let n = src.len().min(err_buf_len - 1);
                 dst[..n].copy_from_slice(&src[..n]);
                 dst[n] = 0;
+            }
+            0
+        }
+    }
+}
+
+pub struct CorkRustWasmModule(Arc<wasm_runtime::WasmModule>);
+pub struct CorkRustWasmInstance(wasm_runtime::WasmInstance);
+
+#[repr(C)]
+pub struct CorkRustWasmImportInfo {
+    pub module_ptr: *const c_char,
+    pub module_len: usize,
+    pub name_ptr: *const c_char,
+    pub name_len: usize,
+    pub kind: u8,
+    pub type_idx: u32,
+    pub elem_type: u8,
+    pub limits_initial: u32,
+    pub limits_maximum: u32,
+    pub limits_has_max: u8,
+    pub limits_shared: u8,
+    pub global_type: u8,
+    pub global_mutable: u8,
+}
+
+#[repr(C)]
+pub struct CorkRustWasmImportedFunc {
+    pub is_host: u8,
+    pub type_idx: u32,
+    pub body_idx: u32,
+    pub host_id: u32,
+    pub params: *const u8,
+    pub num_params: usize,
+    pub results: *const u8,
+    pub num_results: usize,
+}
+
+#[repr(C)]
+pub struct CorkRustWasmTrap {
+    pub trapped: u8,
+    pub message: *mut c_char,
+    pub func_index: u32,
+    pub bytecode_offset: u32,
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_compile(
+    bytes: *const u8,
+    len: usize,
+    out_mod: *mut *mut CorkRustWasmModule,
+    out_err: *mut *mut c_char,
+) -> i32 {
+    let input = if bytes.is_null() || len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(bytes, len) }
+    };
+    match wasm_runtime::compile_module(input) {
+        Ok(m) => {
+            if !out_mod.is_null() {
+                unsafe { *out_mod = Box::into_raw(Box::new(CorkRustWasmModule(m))); }
+            }
+            1
+        }
+        Err(msg) => {
+            if !out_err.is_null() {
+                unsafe { *out_err = to_c_string(msg); }
+            }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_module_free(m: *mut CorkRustWasmModule) {
+    if !m.is_null() {
+        unsafe { let _ = Box::from_raw(m); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_module_counts(
+    m: *const CorkRustWasmModule,
+    out_types: *mut u32,
+    out_imports: *mut u32,
+    out_funcs: *mut u32,
+    out_tables: *mut u32,
+    out_memories: *mut u32,
+    out_globals: *mut u32,
+    out_exports: *mut u32,
+    out_customs: *mut u32,
+    out_start_func: *mut i32,
+    out_imp_funcs: *mut u32,
+    out_imp_tables: *mut u32,
+    out_imp_memories: *mut u32,
+    out_imp_globals: *mut u32,
+) {
+    if m.is_null() {
+        return;
+    }
+    let wm = unsafe { &(*m).0 };
+    unsafe {
+        if !out_types.is_null() { *out_types = wm.types.len() as u32; }
+        if !out_imports.is_null() { *out_imports = wm.imports.len() as u32; }
+        if !out_funcs.is_null() { *out_funcs = wm.func_type_indices.len() as u32; }
+        if !out_tables.is_null() { *out_tables = wm.tables.len() as u32; }
+        if !out_memories.is_null() { *out_memories = wm.memories.len() as u32; }
+        if !out_globals.is_null() { *out_globals = wm.globals.len() as u32; }
+        if !out_exports.is_null() { *out_exports = wm.exports.len() as u32; }
+        if !out_customs.is_null() { *out_customs = wm.custom_sections.len() as u32; }
+        if !out_start_func.is_null() { *out_start_func = wm.start_func; }
+        if !out_imp_funcs.is_null() { *out_imp_funcs = wm.num_imported_funcs; }
+        if !out_imp_tables.is_null() { *out_imp_tables = wm.num_imported_tables; }
+        if !out_imp_memories.is_null() { *out_imp_memories = wm.num_imported_memories; }
+        if !out_imp_globals.is_null() { *out_imp_globals = wm.num_imported_globals; }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_module_get_type(
+    m: *const CorkRustWasmModule,
+    idx: u32,
+    out_params: *mut *const u8,
+    out_nparams: *mut usize,
+    out_results: *mut *const u8,
+    out_nresults: *mut usize,
+) {
+    if m.is_null() {
+        return;
+    }
+    let wm = unsafe { &(*m).0 };
+    if let Some(ft) = wm.types.get(idx as usize) {
+        unsafe {
+            if !out_params.is_null() { *out_params = ft.params.as_ptr() as *const u8; }
+            if !out_nparams.is_null() { *out_nparams = ft.params.len(); }
+            if !out_results.is_null() { *out_results = ft.results.as_ptr() as *const u8; }
+            if !out_nresults.is_null() { *out_nresults = ft.results.len(); }
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_module_get_import(
+    m: *const CorkRustWasmModule,
+    idx: u32,
+    out_imp: *mut CorkRustWasmImportInfo,
+) {
+    if m.is_null() || out_imp.is_null() {
+        return;
+    }
+    let wm = unsafe { &(*m).0 };
+    if let Some(imp) = wm.imports.get(idx as usize) {
+        unsafe {
+            (*out_imp).module_ptr = imp.module.as_ptr() as *const c_char;
+            (*out_imp).module_len = imp.module.len();
+            (*out_imp).name_ptr = imp.name.as_ptr() as *const c_char;
+            (*out_imp).name_len = imp.name.len();
+            (*out_imp).kind = imp.kind as u8;
+            (*out_imp).type_idx = imp.type_idx;
+            (*out_imp).elem_type = imp.elem_type as u8;
+            (*out_imp).limits_initial = imp.limits.initial;
+            (*out_imp).limits_maximum = imp.limits.maximum;
+            (*out_imp).limits_has_max = u8::from(imp.limits.has_max);
+            (*out_imp).limits_shared = u8::from(imp.limits.shared);
+            (*out_imp).global_type = imp.global_type as u8;
+            (*out_imp).global_mutable = u8::from(imp.global_mutable);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_module_get_func_type_idx(
+    m: *const CorkRustWasmModule,
+    idx: u32,
+) -> u32 {
+    if m.is_null() {
+        return 0;
+    }
+    let wm = unsafe { &(*m).0 };
+    wm.func_type_indices.get(idx as usize).copied().unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_module_get_table(
+    m: *const CorkRustWasmModule,
+    idx: u32,
+    out_elem_type: *mut u8,
+    out_init: *mut u32,
+    out_max: *mut u32,
+    out_has_max: *mut u8,
+    out_shared: *mut u8,
+) {
+    if m.is_null() {
+        return;
+    }
+    let wm = unsafe { &(*m).0 };
+    if let Some(t) = wm.tables.get(idx as usize) {
+        unsafe {
+            if !out_elem_type.is_null() { *out_elem_type = t.elem_type as u8; }
+            if !out_init.is_null() { *out_init = t.limits.initial; }
+            if !out_max.is_null() { *out_max = t.limits.maximum; }
+            if !out_has_max.is_null() { *out_has_max = u8::from(t.limits.has_max); }
+            if !out_shared.is_null() { *out_shared = u8::from(t.limits.shared); }
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_module_get_memory(
+    m: *const CorkRustWasmModule,
+    idx: u32,
+    out_init: *mut u32,
+    out_max: *mut u32,
+    out_has_max: *mut u8,
+    out_shared: *mut u8,
+) {
+    if m.is_null() {
+        return;
+    }
+    let wm = unsafe { &(*m).0 };
+    if let Some(mem) = wm.memories.get(idx as usize) {
+        unsafe {
+            if !out_init.is_null() { *out_init = mem.limits.initial; }
+            if !out_max.is_null() { *out_max = mem.limits.maximum; }
+            if !out_has_max.is_null() { *out_has_max = u8::from(mem.limits.has_max); }
+            if !out_shared.is_null() { *out_shared = u8::from(mem.limits.shared); }
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_module_get_global_hdr(
+    m: *const CorkRustWasmModule,
+    idx: u32,
+    out_val_type: *mut u8,
+    out_mutable: *mut u8,
+) {
+    if m.is_null() {
+        return;
+    }
+    let wm = unsafe { &(*m).0 };
+    if let Some(g) = wm.globals.get(idx as usize) {
+        unsafe {
+            if !out_val_type.is_null() { *out_val_type = g.val_type as u8; }
+            if !out_mutable.is_null() { *out_mutable = u8::from(g.mutable); }
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_module_get_export(
+    m: *const CorkRustWasmModule,
+    idx: u32,
+    out_name: *mut *const c_char,
+    out_name_len: *mut usize,
+    out_kind: *mut u8,
+    out_index: *mut u32,
+) {
+    if m.is_null() {
+        return;
+    }
+    let wm = unsafe { &(*m).0 };
+    if let Some(e) = wm.exports.get(idx as usize) {
+        unsafe {
+            if !out_name.is_null() { *out_name = e.name.as_ptr() as *const c_char; }
+            if !out_name_len.is_null() { *out_name_len = e.name.len(); }
+            if !out_kind.is_null() { *out_kind = e.kind as u8; }
+            if !out_index.is_null() { *out_index = e.index; }
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_module_get_custom(
+    m: *const CorkRustWasmModule,
+    idx: u32,
+    out_name: *mut *const c_char,
+    out_name_len: *mut usize,
+    out_bytes: *mut *const u8,
+    out_bytes_len: *mut usize,
+) {
+    if m.is_null() {
+        return;
+    }
+    let wm = unsafe { &(*m).0 };
+    if let Some(cs) = wm.custom_sections.get(idx as usize) {
+        unsafe {
+            if !out_name.is_null() { *out_name = cs.name.as_ptr() as *const c_char; }
+            if !out_name_len.is_null() { *out_name_len = cs.name.len(); }
+            if !out_bytes.is_null() { *out_bytes = cs.bytes.as_ptr(); }
+            if !out_bytes_len.is_null() { *out_bytes_len = cs.bytes.len(); }
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_instance_new(
+    m: *const CorkRustWasmModule,
+    imported_funcs: *const CorkRustWasmImportedFunc,
+    num_imported_funcs: usize,
+) -> *mut CorkRustWasmInstance {
+    if m.is_null() {
+        return ptr::null_mut();
+    }
+    let wm = unsafe { Arc::clone(&(*m).0) };
+    let mut funcs = Vec::with_capacity(num_imported_funcs + wm.func_type_indices.len());
+    if !imported_funcs.is_null() && num_imported_funcs > 0 {
+        let slice_imp = unsafe { slice::from_raw_parts(imported_funcs, num_imported_funcs) };
+        for f in slice_imp {
+            let params = if f.params.is_null() || f.num_params == 0 {
+                Vec::new()
+            } else {
+                unsafe { slice::from_raw_parts(f.params, f.num_params) }
+                    .iter()
+                    .filter_map(|&b| wasm_runtime::ValType::from_byte(b))
+                    .collect()
+            };
+            let results = if f.results.is_null() || f.num_results == 0 {
+                Vec::new()
+            } else {
+                unsafe { slice::from_raw_parts(f.results, f.num_results) }
+                    .iter()
+                    .filter_map(|&b| wasm_runtime::ValType::from_byte(b))
+                    .collect()
+            };
+            funcs.push(wasm_runtime::FuncEntry {
+                is_host: f.is_host != 0,
+                body_idx: f.body_idx,
+                host_id: f.host_id,
+                sig: wasm_runtime::FuncType { params, results },
+            });
+        }
+    }
+    for (i, &ti) in wm.func_type_indices.iter().enumerate() {
+        funcs.push(wasm_runtime::FuncEntry {
+            is_host: false,
+            body_idx: i as u32,
+            host_id: 0,
+            sig: wm.types[ti as usize].clone(),
+        });
+    }
+    let data_dropped = vec![false; wm.datas.len()];
+    let elem_dropped = vec![false; wm.elements.len()];
+    Box::into_raw(Box::new(CorkRustWasmInstance(wasm_runtime::WasmInstance {
+        module: wm,
+        funcs,
+        data_dropped,
+        elem_dropped,
+    })))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_instance_free(inst: *mut CorkRustWasmInstance) {
+    if !inst.is_null() {
+        unsafe { let _ = Box::from_raw(inst); }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_eval_global_init(
+    m: *const CorkRustWasmModule,
+    global_idx: u32,
+    ops: *const wasm_runtime::WasmHostOps,
+    out_val: *mut wasm_runtime::WasmVal,
+) -> i32 {
+    if m.is_null() || ops.is_null() || out_val.is_null() {
+        return 0;
+    }
+    let wm = unsafe { &(*m).0 };
+    let ops_ref = unsafe { &*ops };
+    if let Some(gd) = wm.globals.get(global_idx as usize) {
+        let mut v = wasm_runtime::eval_const_expr(&gd.init_expr, ops_ref);
+        v.val_type = gd.val_type as u8;
+        unsafe { *out_val = v; }
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_init_segments(
+    inst: *mut CorkRustWasmInstance,
+    ops: *const wasm_runtime::WasmHostOps,
+    out_err: *mut *mut c_char,
+    out_is_link_error: *mut u8,
+) -> i32 {
+    if inst.is_null() || ops.is_null() {
+        return 0;
+    }
+    let wi = unsafe { &mut (*inst).0 };
+    let ops_ref = unsafe { &*ops };
+    let wm = Arc::clone(&wi.module);
+
+    // Active element segments
+    for (i, seg) in wm.elements.iter().enumerate() {
+        if seg.mode == 0 || seg.mode == 2 {
+            let tbl_sz = (ops_ref.table_size)(ops_ref.ctx, seg.table_idx);
+            // Verify table exists via table_size or empty check: check if table_idx valid
+            // Note: table_size returns u32::MAX if table_idx out of bounds
+            if tbl_sz == u32::MAX {
+                if !out_err.is_null() {
+                    unsafe { *out_err = to_c_string("unknown table in element segment".to_string()); }
+                }
+                if !out_is_link_error.is_null() {
+                    unsafe { *out_is_link_error = 1; }
+                }
+                return 0;
+            }
+            let offset = wasm_runtime::eval_const_expr(&seg.offset_expr, ops_ref).as_u32();
+            if u64::from(offset) + (seg.func_indices.len() as u64) > u64::from(tbl_sz) {
+                if !out_err.is_null() {
+                    unsafe { *out_err = to_c_string("elements segment does not fit".to_string()); }
+                }
+                if !out_is_link_error.is_null() {
+                    unsafe { *out_is_link_error = 1; }
+                }
+                return 0;
+            }
+            for (j, &fi) in seg.func_indices.iter().enumerate() {
+                (ops_ref.table_set)(ops_ref.ctx, seg.table_idx, offset + (j as u32), fi);
+            }
+            wi.elem_dropped[i] = true;
+        } else if seg.mode == 3 {
+            wi.elem_dropped[i] = true;
+        }
+    }
+
+    // Active data segments
+    for (i, ds) in wm.datas.iter().enumerate() {
+        if ds.mode == 0 || ds.mode == 2 {
+            let mut ptr: *mut u8 = ptr::null_mut();
+            let mut byte_len: usize = 0;
+            if (ops_ref.mem_data)(ops_ref.ctx, ds.mem_idx, &mut ptr, &mut byte_len) == 0 {
+                if !out_err.is_null() {
+                    unsafe { *out_err = to_c_string("unknown memory in data segment".to_string()); }
+                }
+                if !out_is_link_error.is_null() {
+                    unsafe { *out_is_link_error = 1; }
+                }
+                return 0;
+            }
+            let offset = wasm_runtime::eval_const_expr(&ds.offset_expr, ops_ref).as_u32();
+            if u64::from(offset) + (ds.bytes.len() as u64) > (byte_len as u64) {
+                if !out_err.is_null() {
+                    unsafe { *out_err = to_c_string("data segment does not fit".to_string()); }
+                }
+                if !out_is_link_error.is_null() {
+                    unsafe { *out_is_link_error = 1; }
+                }
+                return 0;
+            }
+            if !ds.bytes.is_empty() {
+                let mem = unsafe { slice::from_raw_parts_mut(ptr, byte_len) };
+                mem[offset as usize..(offset as usize + ds.bytes.len())].copy_from_slice(&ds.bytes);
+            }
+            wi.data_dropped[i] = true;
+        }
+    }
+
+    1
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_wasm_call(
+    inst: *mut CorkRustWasmInstance,
+    ops: *const wasm_runtime::WasmHostOps,
+    func_idx: u32,
+    args: *const wasm_runtime::WasmVal,
+    argc: usize,
+    out_results: *mut wasm_runtime::WasmVal,
+    max_results: usize,
+    out_resc: *mut usize,
+    depth: u32,
+    out_trap: *mut CorkRustWasmTrap,
+) -> i32 {
+    if inst.is_null() || ops.is_null() {
+        return 0;
+    }
+    let wi = unsafe { &mut (*inst).0 };
+    let ops_ref = unsafe { &*ops };
+    let arg_slice = if args.is_null() || argc == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(args, argc) }
+    };
+    match wasm_runtime::call_function(wi, ops_ref, func_idx, arg_slice, depth) {
+        Ok(res) => {
+            let n = res.len().min(max_results);
+            if !out_results.is_null() && n > 0 {
+                let dst = unsafe { slice::from_raw_parts_mut(out_results, n) };
+                dst.copy_from_slice(&res[..n]);
+            }
+            if !out_resc.is_null() {
+                unsafe { *out_resc = res.len(); }
+            }
+            1
+        }
+        Err(t) => {
+            if !out_trap.is_null() {
+                unsafe {
+                    (*out_trap).trapped = 1;
+                    (*out_trap).message = to_c_string(t.message);
+                    (*out_trap).func_index = t.func_index;
+                    (*out_trap).bytecode_offset = t.bytecode_offset;
+                }
             }
             0
         }

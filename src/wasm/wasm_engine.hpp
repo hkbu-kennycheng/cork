@@ -156,6 +156,7 @@ struct Module {
   uint32_t num_imported_tables = 0;
   uint32_t num_imported_memories = 0;
   uint32_t num_imported_globals = 0;
+  std::shared_ptr<void> rust_handle;
 };
 
 // Runtime Memory object (backing bytes live either in owned vector or external callback-allocated buffer).
@@ -225,6 +226,7 @@ struct Instance {
   std::vector<bool> data_dropped;
   std::vector<bool> elem_dropped;
   HostCallFn host_call;
+  std::shared_ptr<void> rust_handle;
 };
 
 struct CompileResult {

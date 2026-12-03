@@ -16,9 +16,149 @@ uint64_t cork_rust_fnv1a64(const uint8_t* data, size_t len);
 // Heap-allocated NUL-terminated string returned by Rust FFI; free with this.
 void cork_rust_string_free(char* s);
 
-// WebAssembly binary validator
+// ---------------------------------------------------------------------------
+// WebAssembly Validator, Decoder & Interpreter FFI
+// ---------------------------------------------------------------------------
+
 int32_t cork_rust_wasm_validate(const uint8_t* bytes, size_t len,
                                 char* err_buf, size_t err_buf_len);
+
+typedef struct CorkRustWasmModule CorkRustWasmModule;
+typedef struct CorkRustWasmInstance CorkRustWasmInstance;
+
+typedef struct CorkRustWasmVal {
+  uint8_t val_type;
+  uint8_t _pad[7];
+  uint64_t bits;
+} CorkRustWasmVal;
+
+typedef struct CorkRustWasmHostOps {
+  void* ctx;
+  uint8_t (*mem_data)(void* ctx, uint32_t mem_idx, uint8_t** out_ptr, size_t* out_len);
+  uint32_t (*mem_pages)(void* ctx, uint32_t mem_idx);
+  int32_t (*mem_grow)(void* ctx, uint32_t mem_idx, uint32_t delta);
+  uint32_t (*table_size)(void* ctx, uint32_t tbl_idx);
+  uint8_t (*table_get)(void* ctx, uint32_t tbl_idx, uint32_t elem_idx,
+                       int32_t* out_ref, uint8_t* out_type);
+  uint8_t (*table_set)(void* ctx, uint32_t tbl_idx, uint32_t elem_idx, int32_t val_ref);
+  int32_t (*table_grow)(void* ctx, uint32_t tbl_idx, uint32_t delta, int32_t init_val);
+  uint8_t (*global_get)(void* ctx, uint32_t glob_idx, CorkRustWasmVal* out_val);
+  uint8_t (*global_set)(void* ctx, uint32_t glob_idx, CorkRustWasmVal val);
+  uint8_t (*host_call)(void* ctx, uint32_t host_id,
+                       const CorkRustWasmVal* args, size_t argc,
+                       CorkRustWasmVal* out_results, size_t max_results,
+                       size_t* out_resc, char* err_buf, size_t err_buf_len);
+} CorkRustWasmHostOps;
+
+typedef struct CorkRustWasmImportInfo {
+  const char* module_ptr;
+  size_t module_len;
+  const char* name_ptr;
+  size_t name_len;
+  uint8_t kind;
+  uint32_t type_idx;
+  uint8_t elem_type;
+  uint32_t limits_initial;
+  uint32_t limits_maximum;
+  uint8_t limits_has_max;
+  uint8_t limits_shared;
+  uint8_t global_type;
+  uint8_t global_mutable;
+} CorkRustWasmImportInfo;
+
+typedef struct CorkRustWasmImportedFunc {
+  uint8_t is_host;
+  uint32_t type_idx;
+  uint32_t body_idx;
+  uint32_t host_id;
+  const uint8_t* params;
+  size_t num_params;
+  const uint8_t* results;
+  size_t num_results;
+} CorkRustWasmImportedFunc;
+
+typedef struct CorkRustWasmTrap {
+  uint8_t trapped;
+  char* message;
+  uint32_t func_index;
+  uint32_t bytecode_offset;
+} CorkRustWasmTrap;
+
+int32_t cork_rust_wasm_compile(const uint8_t* bytes, size_t len,
+                               CorkRustWasmModule** out_mod,
+                               char** out_err);
+void cork_rust_wasm_module_free(CorkRustWasmModule* mod);
+
+void cork_rust_wasm_module_counts(const CorkRustWasmModule* mod,
+                                  uint32_t* out_types,
+                                  uint32_t* out_imports,
+                                  uint32_t* out_funcs,
+                                  uint32_t* out_tables,
+                                  uint32_t* out_memories,
+                                  uint32_t* out_globals,
+                                  uint32_t* out_exports,
+                                  uint32_t* out_customs,
+                                  int32_t* out_start_func,
+                                  uint32_t* out_imp_funcs,
+                                  uint32_t* out_imp_tables,
+                                  uint32_t* out_imp_memories,
+                                  uint32_t* out_imp_globals);
+
+void cork_rust_wasm_module_get_type(const CorkRustWasmModule* mod, uint32_t idx,
+                                    const uint8_t** out_params, size_t* out_nparams,
+                                    const uint8_t** out_results, size_t* out_nresults);
+
+void cork_rust_wasm_module_get_import(const CorkRustWasmModule* mod, uint32_t idx,
+                                      CorkRustWasmImportInfo* out_imp);
+
+uint32_t cork_rust_wasm_module_get_func_type_idx(const CorkRustWasmModule* mod, uint32_t idx);
+
+void cork_rust_wasm_module_get_table(const CorkRustWasmModule* mod, uint32_t idx,
+                                     uint8_t* out_elem_type,
+                                     uint32_t* out_init, uint32_t* out_max,
+                                     uint8_t* out_has_max, uint8_t* out_shared);
+
+void cork_rust_wasm_module_get_memory(const CorkRustWasmModule* mod, uint32_t idx,
+                                      uint32_t* out_init, uint32_t* out_max,
+                                      uint8_t* out_has_max, uint8_t* out_shared);
+
+void cork_rust_wasm_module_get_global_hdr(const CorkRustWasmModule* mod, uint32_t idx,
+                                          uint8_t* out_val_type, uint8_t* out_mutable);
+
+void cork_rust_wasm_module_get_export(const CorkRustWasmModule* mod, uint32_t idx,
+                                      const char** out_name, size_t* out_name_len,
+                                      uint8_t* out_kind, uint32_t* out_index);
+
+void cork_rust_wasm_module_get_custom(const CorkRustWasmModule* mod, uint32_t idx,
+                                      const char** out_name, size_t* out_name_len,
+                                      const uint8_t** out_bytes, size_t* out_bytes_len);
+
+CorkRustWasmInstance* cork_rust_wasm_instance_new(
+    const CorkRustWasmModule* mod,
+    const CorkRustWasmImportedFunc* imported_funcs,
+    size_t num_imported_funcs);
+void cork_rust_wasm_instance_free(CorkRustWasmInstance* inst);
+
+int32_t cork_rust_wasm_eval_global_init(const CorkRustWasmModule* mod,
+                                        uint32_t global_idx,
+                                        const CorkRustWasmHostOps* ops,
+                                        CorkRustWasmVal* out_val);
+
+int32_t cork_rust_wasm_init_segments(CorkRustWasmInstance* inst,
+                                     const CorkRustWasmHostOps* ops,
+                                     char** out_err,
+                                     uint8_t* out_is_link_error);
+
+int32_t cork_rust_wasm_call(CorkRustWasmInstance* inst,
+                            const CorkRustWasmHostOps* ops,
+                            uint32_t func_idx,
+                            const CorkRustWasmVal* args,
+                            size_t argc,
+                            CorkRustWasmVal* out_results,
+                            size_t max_results,
+                            size_t* out_resc,
+                            uint32_t depth,
+                            CorkRustWasmTrap* out_trap);
 
 // ---------------------------------------------------------------------------
 // Module Resolver FFI
