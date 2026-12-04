@@ -448,8 +448,14 @@ jobs:
             export CORK_NAPI_ADDON_ROOT=/tmp/x32-napi-addons
             export CORK_NC_TMPDIR=/tmp/cork-nc-tmp
             mkdir -p "\${CORK_NC_TMPDIR}"
+            id -u corkci >/dev/null 2>&1 || useradd -m -s /bin/bash corkci
+            chown -R corkci:corkci "\${CORK_NC_TMPDIR}"
+            chmod -R a+rX /tmp/cork-build-x32 /tmp/x32-napi-addons
+            chmod -R a+rwX /cork/reports/x32
             run_compat() {
-              python3 /cork/tests/node-compat/run.py --arch-mode x32 --binary /tmp/cork-build-x32/cork \
+              su -s /bin/bash corkci -c \
+                'exec env CORK_NAPI_ADDON_ROOT=/tmp/x32-napi-addons CORK_NC_TMPDIR=/tmp/cork-nc-tmp python3 /cork/tests/node-compat/run.py "$@"' \
+                -- _ --arch-mode x32 --binary /tmp/cork-build-x32/cork \
                 --no-strict --jobs "\${JOBS}" "\$@"
             }
             run_compat --suite parallel --wave wave1-primitives --report-dir /cork/reports/x32/w1
