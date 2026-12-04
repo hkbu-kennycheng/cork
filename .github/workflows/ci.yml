@@ -393,9 +393,7 @@ jobs:
           if [ ! -f /cork/build/jsc-x32/lib/libJavaScriptCore.a ]; then
             if [ "\${HAS_KVM}" = "1" ] && [ -f /cork/deps/webkit/CMakeLists.txt ]; then
               echo "=== Building static JSCOnly (x32 CLoop) under KVM ==="
-              JSC_JOBS="\${JOBS}"
-              [ "\${JSC_JOBS}" -gt 2 ] && JSC_JOBS=2
-              JOBS="\${JSC_JOBS}" /cork/scripts/build-jsc-x32.sh
+              JOBS=1 /cork/scripts/build-jsc-x32.sh
               # Flatten thin static archives before pruning intermediate .o files
               for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
                 p="/cork/build/jsc-x32/lib/\${lib}"
