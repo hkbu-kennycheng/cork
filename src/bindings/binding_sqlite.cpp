@@ -4,6 +4,8 @@
 
 #ifdef CORK_HAS_JSC
 #include "cork_rust.h"
+#include <JavaScriptCore/JSCInlines.h>
+#include <JavaScriptCore/JSObjectInlines.h>
 #include <JavaScriptCore/ObjectConstructor.h>
 
 #include <cstdint>
