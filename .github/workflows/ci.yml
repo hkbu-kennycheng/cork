@@ -208,15 +208,20 @@ jobs:
           if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
-  # Build B — linux-x32 (ILP32) cross-compile & ABI checks (+ Docker x32 if
-  # the runner kernel has CONFIG_X86_X32_ABI=y)
+  # Build B — linux-x32 (ILP32) via QEMU VM (syscall.x32=y) + Gentoo x32 rootfs
   # ---------------------------------------------------------------------------
   build-x32:
-    name: Build B · linux-x32
+    name: Build B · linux-x32 (QEMU)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install QEMU & rootfs tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends             qemu-system-x86 qemu-utils busybox-static cpio gzip xz-utils zstd e2fsprogs
 
       - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
         shell: bash
@@ -234,63 +239,70 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build-x32
-          cargo build \
-            --manifest-path rust/cork_rust/Cargo.toml \
-            --target-dir "$PWD/build-x32/rust-target" \
-            --release \
-            --target x86_64-unknown-linux-gnux32
+          cargo build             --manifest-path rust/cork_rust/Cargo.toml             --target-dir "$PWD/build-x32/rust-target"             --release             --target x86_64-unknown-linux-gnux32
           LIB="$PWD/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
           test -s "${LIB}"
           ls -lh "${LIB}"
           # Verify archive members are ELF32 x86-64 (x32 ILP32 ABI)
-          FIRST_OBJ="$(ar t "${LIB}" | grep '\.o$' | head -n 1)"
+          FIRST_OBJ="$(ar t "${LIB}" | grep -m1 '\.o$')"
           ar p "${LIB}" "${FIRST_OBJ}" > /tmp/cork_x32_member.o
           file /tmp/cork_x32_member.o
           file /tmp/cork_x32_member.o | grep -q "ELF 32-bit LSB relocatable, x86-64"
           rm -f /tmp/cork_x32_member.o
 
-      - name: Probe x32 kernel execution support (Docker)
-        id: x32probe
+      - name: Cache libuv-x32
+        id: libuv-x32-cache
+        uses: actions/cache@v4
+        with:
+          path: build/deps/libuv-x32
+          key: libuv-x32-v1-${{ hashFiles('deps/libuv.pin', 'scripts/build-libuv-x32.sh') }}
+
+      - name: Pre-fetch libuv source tarball on host (if cache miss)
+        if: steps.libuv-x32-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          IMAGE="${CORK_X32_IMAGE:-docker.io/kennycheng/gentoo-stage4:x32-systemd}"
-          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
-          if command -v docker >/dev/null 2>&1 \
-            && docker pull -q "${IMAGE}" >/dev/null 2>&1 \
-            && docker run --rm "${IMAGE}" /bin/true >/dev/null 2>&1; then
-            echo "can_exec_x32=true" >> "$GITHUB_OUTPUT"
-            echo "Runner kernel supports x32 ELF execution."
-          else
-            echo "can_exec_x32=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Runner kernel does not enable CONFIG_X86_X32_ABI; x32 Rust cross-compilation & ABI lint verified, skipping x32 runtime container tests."
+          source deps/libuv.pin
+          mkdir -p deps/.cache
+          curl -fsSL "$LIBUV_URL" -o "deps/.cache/libuv-$LIBUV_TAG.tar.gz"
+          echo "$LIBUV_SHA256  deps/.cache/libuv-$LIBUV_TAG.tar.gz" | sha256sum -c -
+          tar -xzf "deps/.cache/libuv-$LIBUV_TAG.tar.gz" -C deps/
+
+      - name: Build & test Cork (linux-x32) inside Gentoo x32 QEMU VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/cork-x32-guest-build.sh <<'GUEST_EOF'
+          #!/bin/bash
+          set -euo pipefail
+          echo "=== Guest x32 environment verification ==="
+          uname -a
+          gcc -dumpmachine
+          file /bin/bash
+          file /bin/bash | grep -q "ELF 32-bit LSB"
+
+          # 1. Build pinned libuv-x32 if not restored from cache
+          if [ ! -f /cork/build/deps/libuv-x32/libuv.a ]; then
+            source /cork/deps/libuv.pin
+            UV_SRC="/cork/deps/libuv-${LIBUV_TAG#v}"
+            echo "=== Building libuv-x32 (${LIBUV_TAG}) ==="
+            cmake -S "${UV_SRC}" -B /tmp/libuv-x32-build -G Ninja               -DCMAKE_BUILD_TYPE=RelWithDebInfo               -DLIBUV_BUILD_SHARED=OFF -DBUILD_TESTING=OFF               -DCMAKE_C_FLAGS="-mx32 -O2 -g -fPIC -D_GNU_SOURCE"               -DCMAKE_EXE_LINKER_FLAGS="-mx32"
+            cmake --build /tmp/libuv-x32-build --target uv_a -j "$(nproc)"
+            mkdir -p /cork/build/deps/libuv-x32/include
+            cp /tmp/libuv-x32-build/libuv.a /cork/build/deps/libuv-x32/libuv.a
+            cp -r "${UV_SRC}/include/"* /cork/build/deps/libuv-x32/include/
           fi
 
-      - name: Configure, build & test cork (x32 host shell) inside Docker
-        if: steps.x32probe.outputs.can_exec_x32 == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          IMAGE="${{ steps.x32probe.outputs.image }}"
-          RUST_X32_LIB="/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
-          mkdir -p build-x32 reports/x32 build/deps/libuv-x32
-          docker run --rm \
-            -v "$PWD:/cork" \
-            -v "$PWD/build-x32:/build-x32" \
-            -w /cork "${IMAGE}" bash -lc "
-              set -euo pipefail
-              if command -v ninja >/dev/null 2>&1; then GEN='-G Ninja'; else GEN=''; fi
-              cmake -S /cork -B /build-x32 \${GEN} \
-                -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-                -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
-                -DCMAKE_C_FLAGS='-mx32 -O2 -g' \
-                -DCMAKE_CXX_FLAGS='-mx32 -O2 -g' \
-                -DCMAKE_EXE_LINKER_FLAGS='-mx32' \
-                -DCORK_ABI=x32 \
-                -DCORK_RUST_PREBUILT_LIB=${RUST_X32_LIB}
-              cmake --build /build-x32 -j \"\$(nproc)\"
-              ctest --test-dir /build-x32 --output-on-failure
-            "
+          # 2. Configure, build & CTest Cork (x32 host shell + Rust x32 core)
+          echo "=== Building Cork (x32) ==="
+          RUST_X32_LIB="/cork/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
+          cmake -S /cork -B /tmp/cork-build-x32 -G Ninja             -DCMAKE_BUILD_TYPE=RelWithDebInfo             -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++             -DCMAKE_C_FLAGS="-mx32 -O2 -g"             -DCMAKE_CXX_FLAGS="-mx32 -O2 -g"             -DCMAKE_EXE_LINKER_FLAGS="-mx32"             -DCMAKE_SHARED_LINKER_FLAGS="-mx32"             -DCMAKE_MODULE_LINKER_FLAGS="-mx32"             -DCORK_ABI=x32             -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32             -DCORK_RUST_PREBUILT_LIB="${RUST_X32_LIB}"
+          cmake --build /tmp/cork-build-x32 -j "$(nproc)"
+
+          echo "=== Running x32 CTest suite ==="
+          ctest --test-dir /tmp/cork-build-x32 --timeout 30 --output-on-failure
+          GUEST_EOF
+          scripts/run-x32-qemu-ci.sh /tmp/cork-x32-guest-build.sh
 
   # ---------------------------------------------------------------------------
   # Build C — native x86_64 Release with JSCOnly JIT (LLInt + Baseline + DFG)
