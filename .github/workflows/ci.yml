@@ -61,11 +61,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Free runner disk space
-        shell: bash
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc             /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost
-          df -h /
+      - name: Free Disk Space (Ubuntu)
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
 
       - name: Install build dependencies
         shell: bash
@@ -113,35 +118,36 @@ jobs:
           fi
           echo "LIBUV_DIR=$PWD/build/deps/libuv-host" >> "$GITHUB_ENV"
 
-      - name: Cache WebKit headers & JSCOnly (x86_64 ASan)
+      - name: Cache WebKit headers & JSCOnly (x86_64 CLoop)
         id: jsc-cache
         uses: actions/cache@v4
         with:
           path: |
-            build/jsc-host-asan
+            build/jsc-host-cloop
             deps/webkit/Source/JavaScriptCore
             deps/webkit/Source/WTF
             deps/webkit/Source/bmalloc
-          key: jsc-host-asan-ubuntu24-v2-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-host.sh') }}
+          key: jsc-host-cloop-ubuntu24-v2-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-host.sh') }}
 
-      - name: Build static JSCOnly (x86_64 ASan) on cache miss
+      - name: Build static JSCOnly (x86_64 CLoop) on cache miss
         if: steps.jsc-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          # Add 4 GB swap and cap ASan compile concurrency to -j 1 to avoid OOM on GitHub-hosted runners.
+          # Build Release CLoop JSCOnly (compiling WebKit's LowLevelInterpreter.cpp with GCC -O3 + ASan
+          # exceeds >12 GB RAM in a single process on GitHub-hosted runners); Cork itself is built with ASan/UBSan below.
           sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-          CC=gcc CXX=g++ scripts/build-jsc-host.sh --asan --build-dir "$PWD/build/jsc-host-asan" -j 1
+          CC=gcc CXX=g++ scripts/build-jsc-host.sh --cloop --build-dir "$PWD/build/jsc-host-cloop" -j "$(nproc)"
           # Convert WebKit thin static archives into self-contained archives before pruning .o files.
           for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
-            p="$PWD/build/jsc-host-asan/lib/${lib}"
+            p="$PWD/build/jsc-host-cloop/lib/${lib}"
             if [ -f "${p}" ] && head -c 7 "${p}" | grep -q "!<thin>"; then
               printf "CREATE %s.fat\nADDLIB %s\nSAVE\nEND\n" "${p}" "${p}" | ar -M
               mv "${p}.fat" "${p}"
             fi
           done
-          find "$PWD/build/jsc-host-asan/Source" -name '*.o' -delete 2>/dev/null || true
-          rm -rf "$PWD/build/jsc-host-asan/bin"
+          find "$PWD/build/jsc-host-cloop/Source" -name '*.o' -delete 2>/dev/null || true
+          rm -rf "$PWD/build/jsc-host-cloop/bin"
 
       - name: Build Cork (ASan + UBSan)
         shell: bash
@@ -151,7 +157,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DCORK_ENABLE_ASAN=ON \
             -DCORK_ENABLE_JSC=ON \
-            -DCORK_JSC_BUILD_DIR="$PWD/build/jsc-host-asan" \
+            -DCORK_JSC_BUILD_DIR="$PWD/build/jsc-host-cloop" \
             -DCORK_LIBUV_BUILD_DIR="${LIBUV_DIR}" \
             -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
           cmake --build build -j "$(nproc)"
@@ -232,11 +238,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Free runner disk space
-        shell: bash
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc             /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost
-          df -h /
+      - name: Free Disk Space (Ubuntu)
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
 
       - name: Install QEMU & rootfs tools
         shell: bash
@@ -335,11 +346,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Free runner disk space
-        shell: bash
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc             /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost
-          df -h /
+      - name: Free Disk Space (Ubuntu)
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
 
       - name: Install build dependencies
         shell: bash
