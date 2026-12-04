@@ -144,6 +144,15 @@ if [[ ! -f "${INITRD}" ]]; then
     ln -sf busybox "${IR}/bin/${cmd}"
   done
 
+  # Extracted .deb kernels do not ship a pre-built modules.dep; generate it via depmod.
+  if [[ ! -f "${MOD_DIR}/modules.dep" ]]; then
+    KREL_NAME="$(basename "${MOD_DIR}")"
+    BASE_DIR="$(dirname "$(dirname "${MOD_DIR}")")"
+    echo "[x32-qemu] Running depmod -b ${BASE_DIR} ${KREL_NAME}..."
+    PATH="/usr/sbin:/sbin:${PATH}" depmod -b "${BASE_DIR}" "${KREL_NAME}"
+  fi
+  [[ -f "${MOD_DIR}/modules.dep" ]] || { echo "ERROR: modules.dep missing in ${MOD_DIR}" >&2; exit 1; }
+
   # Resolve all transitive module dependencies in topological load order from modules.dep
   # (e.g., 9p -> fscache + netfs + 9pnet -> 9pnet_virtio; ext4 -> jbd2 + mbcache + crc16 + libcrc32c + crc32c_generic).
   ROOT_MODS=(virtio_pci virtio_blk ext4 9pnet_virtio 9p crc32c_generic)
@@ -210,7 +219,8 @@ PY_EOF
     esac
     LOAD_LIST+=("${m}.ko")
   done <<< "${RESOLVED_FILES}"
-  echo "[x32-qemu] Initramfs modules (${#LOAD_LIST[@]}): ${LOAD_LIST[*]}" 
+  echo "[x32-qemu] Initramfs modules (${#LOAD_LIST[@]}): ${LOAD_LIST[*]}"
+  [[ ${#LOAD_LIST[@]} -gt 0 ]] || { echo "ERROR: Failed to resolve any initramfs kernel modules!" >&2; exit 1; } 
 
   cat > "${IR}/init" <<'INIT_EOF'
 #!/bin/sh
@@ -219,7 +229,7 @@ mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
 INIT_EOF
   for ko in "${LOAD_LIST[@]}"; do
-    echo "insmod /lib/modules/${ko} 2>/dev/null || true" >> "${IR}/init"
+    echo "insmod /lib/modules/${ko} || echo \"[initramfs] WARN: insmod ${ko} failed\"" >> "${IR}/init"
   done
   cat >> "${IR}/init" <<'INIT_EOF'
 for i in 1 2 3 4 5 6 7 8 9 10; do
