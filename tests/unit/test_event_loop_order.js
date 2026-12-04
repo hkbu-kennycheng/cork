@@ -97,23 +97,25 @@ function testNextTickBeforeImmediate() {
 }
 
 // --- Test 5: fs callback ordering -----------------------------------------
-// A uv_fs_read callback is a pending-phase callback. Node's actual order:
-// nextTick, immediate, fs:cb, timer:0, timer:1. The fs callback runs in the
-// pending phase after the first poll, before the timers fire in the next uv
-// iteration.
+// Inside an I/O callback (poll/pending phase), Node.js guarantees a strictly
+// deterministic order: nextTick drains first, then setImmediate (check phase
+// of the same uv iteration), then setTimeout(fn, 0) (timers phase of the next
+// uv iteration). Top-level nextTick always runs before the async fs callback.
+// (Racing top-level 0ms/1ms timers against an async fs.readFile thread-pool
+// state machine is inherently timing-dependent across bare metal, CI, and QEMU.)
 function testFsCallbackOrder() {
   const fs = require('fs');
   fs.readFile(__filename, () => {
     record('fs:cb');
     setTimeout(() => {
-      assertOrder('nextTick,immediate,fs:cb,timer:0,timer:1', 'fs-callback-order');
+      record('io:timer:0');
+      assertOrder('nextTick,fs:cb,io:nextTick,io:immediate,io:timer:0', 'fs-callback-order');
       if (failures > 0) process.exitCode = 1;
-    }, 5);
+    }, 0);
+    setImmediate(() => record('io:immediate'));
+    process.nextTick(() => record('io:nextTick'));
   });
   process.nextTick(() => record('nextTick'));
-  setTimeout(() => record('timer:0'), 0);
-  setImmediate(() => record('immediate'));
-  setTimeout(() => record('timer:1'), 1);
 }
 
 // --- Test 6: beforeExit / exit / exitCode ---------------------------------

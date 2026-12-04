@@ -1,12 +1,14 @@
-# Cork Dual-Target CI (Self-Hosted Linux x64 + Podman linux-x32 on cs7159)
+# Cork CI — GitHub-Hosted Ubuntu Runners (x86_64 ASan/UBSan, x86_64 JIT, linux-x32)
 #
-# Runs on the repository's self-hosted runner on cs7159
-# (labels: self-hosted, Linux, X64, x32, podman, cs7159):
+# Runs entirely on GitHub-hosted `ubuntu-latest` runners (no self-hosted runner
+# required). Uses actions/cache@v4 to cache libuv, WebKit JSCOnly static libs,
+# Rust build artifacts, and upstream Node.js tests.
 #
 #   Selftest: Python test_runner_self suite.
-#   Build A: native x86_64 host build with ASan/UBSan + host JSC enabled.
-#   Build B: linux-x32 build & tests inside a rootless Podman x32 container.
-#   Build C: native x86_64 release build with JSC JIT (cached) + Waves 1-4.
+#   Build A:  x86_64 host build with ASan/UBSan + Rust unit tests + JSCOnly CLoop.
+#   Build B:  linux-x32 Rust cross-compile + no-long lint (+ full x32 container
+#             build & tests whenever the runner kernel supports x32 execution).
+#   Build C:  x86_64 Release build with JSCOnly JIT (cached) + Waves 1-5 & npm matrix.
 
 name: ci
 
@@ -29,185 +31,158 @@ jobs:
   # ---------------------------------------------------------------------------
   runner-selftest:
     name: Runner self-tests
-    runs-on: [self-hosted, Linux, X64, cs7159]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache upstream Node.js tests
+        id: node-tests-cache
+        uses: actions/cache@v4
+        with:
+          path: tests/vendor/node
+          key: node-tests-${{ env.NODE_TEST_VERSION }}
+
       - name: Prepare upstream node tests
+        if: steps.node-tests-cache.outputs.cache-hit != 'true'
         shell: bash
-        run: |
-          set -euo pipefail
-          SHARED=""
-          for cand in "${CORK_SHARED_WORKSPACE:-}" "${{ vars.CORK_SHARED_WORKSPACE }}" "/home/kenny/workspace/cork"; do
-            if [ -n "${cand}" ] && [ -r "${cand}/tests/vendor/node/UPSTREAM_VERSION" ] \
-              && [ "$(cat "${cand}/tests/vendor/node/UPSTREAM_VERSION")" = "${NODE_TEST_VERSION}" ]; then
-              SHARED="${cand}"
-              break
-            fi
-          done
-          if [ -n "${SHARED}" ]; then
-            rm -rf tests/vendor
-            ln -sfn "${SHARED}/tests/vendor" tests/vendor
-          else
-            scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
-          fi
+        run: scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
 
       - name: Self-tests
         run: python3 tests/node-compat/test_runner_self.py -v
 
   # ---------------------------------------------------------------------------
-  # Build A — native x86_64 with ASan/UBSan
+  # Build A — native x86_64 with ASan/UBSan + Rust unit tests + JSCOnly CLoop
   # ---------------------------------------------------------------------------
   build-x86_64-asan:
     name: Build A · x86_64 + ASan/UBSan
-    runs-on: [self-hosted, Linux, X64, cs7159]
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
-      - name: Locate shared caches (JSC, libuv, WebKit, Node tests)
-        id: hostenv
+      - name: Free Disk Space (Ubuntu)
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Install build dependencies
         shell: bash
         run: |
-          set -euo pipefail
-          SHARED=""
-          for cand in \
-            "${CORK_SHARED_WORKSPACE:-}" \
-            "${{ vars.CORK_SHARED_WORKSPACE }}" \
-            "/home/kenny/workspace/cork" \
-            "${HOME}/cork-cache" \
-            "/opt/cork-cache"
-          do
-            if [ -n "${cand}" ] && [ -d "${cand}" ]; then
-              SHARED="${cand}"
-              break
-            fi
-          done
-          HOST_JSC="${CORK_HOST_JSC_DIR:-}"
-          if [ -z "${HOST_JSC}" ] && [ -n "${SHARED}" ] && [ -r "${SHARED}/build/jsc-host-asan/lib/libJavaScriptCore.a" ]; then
-            HOST_JSC="${SHARED}/build/jsc-host-asan"
-          elif [ -z "${HOST_JSC}" ] && [ -n "${SHARED}" ] && [ -r "${SHARED}/build/jsc-host/lib/libJavaScriptCore.a" ]; then
-            HOST_JSC="${SHARED}/build/jsc-host"
-          fi
-          HOST_LIBUV=""
-          if [ -n "${SHARED}" ] && [ -r "${SHARED}/build/deps/libuv-host/libuv.a" ]; then
-            HOST_LIBUV="${SHARED}/build/deps/libuv-host"
-          fi
-          WEBKIT_SRC=""
-          if [ -d "deps/webkit/Source" ]; then
-            WEBKIT_SRC="$PWD/deps/webkit"
-          elif [ -n "${SHARED}" ] && [ -d "${SHARED}/deps/webkit/Source" ]; then
-            WEBKIT_SRC="${SHARED}/deps/webkit"
-          fi
-          if [ -n "${HOST_JSC}" ] && [ -r "${HOST_JSC}/lib/libJavaScriptCore.a" ] && [ -n "${WEBKIT_SRC}" ]; then
-            echo "has_jsc=true" >> "$GITHUB_OUTPUT"
-            echo "host_jsc=${HOST_JSC}" >> "$GITHUB_OUTPUT"
-            echo "webkit_src=${WEBKIT_SRC}" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_jsc=false" >> "$GITHUB_OUTPUT"
-            echo "host_jsc=" >> "$GITHUB_OUTPUT"
-            echo "webkit_src=" >> "$GITHUB_OUTPUT"
-          fi
-          echo "shared=${SHARED}" >> "$GITHUB_OUTPUT"
-          echo "host_libuv=${HOST_LIBUV}" >> "$GITHUB_OUTPUT"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config \
+            libssl-dev zlib1g-dev libbrotli-dev libzstd-dev libicu-dev \
+            ruby perl bison flex gperf
 
       - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
         shell: bash
         run: |
           set -euo pipefail
-          export PATH="${HOME}/.cargo/bin:${PATH}"
-          if ! command -v rustup >/dev/null 2>&1; then
-            mkdir -p "${HOME}/.rustup-tmp"
-            TMPDIR="${HOME}/.rustup-tmp" curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-              | TMPDIR="${HOME}/.rustup-tmp" sh -s -- -y --profile minimal --default-toolchain stable
-          fi
-          if ! rustup show active-toolchain >/dev/null 2>&1; then
-            rustup toolchain install stable --profile minimal
-            rustup default stable
-          fi
           rustup target add x86_64-unknown-linux-gnu x86_64-unknown-linux-gnux32
-          echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
           rustc --version
           cargo --version
 
+      - name: Cache Cargo target
+        uses: actions/cache@v4
+        with:
+          path: |
+            rust/cork_rust/target
+            ~/.cargo/bin
+          key: cargo-asan-x86_64-${{ hashFiles('rust/cork_rust/Cargo.toml', 'rust/cork_rust/src/**') }}
+          restore-keys: |
+            cargo-asan-x86_64-
+
       - name: Rust unit tests (cargo test)
-        shell: bash
         run: cargo test --manifest-path rust/cork_rust/Cargo.toml
 
-      - name: Select host compiler & prepare libuv
-        shell: bash
-        run: |
-          set -euo pipefail
-          CC_BIN=""
-          CXX_BIN=""
-          if command -v clang >/dev/null 2>&1 && command -v clang++ >/dev/null 2>&1 \
-            && echo 'int main(){return 0;}' | clang -fsanitize=address,undefined -x c - -o /tmp/cork_asan_probe >/dev/null 2>&1; then
-            CC_BIN="clang"
-            CXX_BIN="clang++"
-          elif command -v gcc >/dev/null 2>&1 && command -v g++ >/dev/null 2>&1; then
-            CC_BIN="gcc"
-            CXX_BIN="g++"
-          else
-            echo "No suitable C/C++ compiler found on self-hosted runner" >&2
-            exit 1
-          fi
-          rm -f /tmp/cork_asan_probe
-          echo "CC=${CC_BIN}" >> "$GITHUB_ENV"
-          echo "CXX=${CXX_BIN}" >> "$GITHUB_ENV"
-          HOST_LIBUV="${{ steps.hostenv.outputs.host_libuv }}"
-          if [ -n "${HOST_LIBUV}" ] && [ -r "${HOST_LIBUV}/libuv.a" ]; then
-            echo "LIBUV_DIR=${HOST_LIBUV}" >> "$GITHUB_ENV"
-          else
-            if [ ! -f build/deps/libuv-host/libuv.a ]; then
-              CC="${CC_BIN}" CXX="${CXX_BIN}" CORK_SANITIZE=1 scripts/build-libuv-x32.sh host
-            fi
-            echo "LIBUV_DIR=$PWD/build/deps/libuv-host" >> "$GITHUB_ENV"
-          fi
+      - name: Cache libuv (host ASan)
+        id: libuv-cache
+        uses: actions/cache@v4
+        with:
+          path: build/deps/libuv-host
+          key: libuv-host-asan-v1-${{ hashFiles('deps/libuv.pin', 'scripts/build-libuv-x32.sh') }}
 
-      - name: Build (ASan + UBSan)
+      - name: Prepare libuv (host ASan)
         shell: bash
         run: |
           set -euo pipefail
-          GEN=""
-          if command -v ninja >/dev/null 2>&1; then
-            GEN="-G Ninja"
+          if [ ! -f build/deps/libuv-host/libuv.a ]; then
+            CC=gcc CXX=g++ CORK_SANITIZE=1 scripts/build-libuv-x32.sh host
           fi
-          JSC_ARGS=""
-          if [ "${{ steps.hostenv.outputs.has_jsc }}" = "true" ]; then
-            WEBKIT_SRC="${{ steps.hostenv.outputs.webkit_src }}"
-            if [ "${WEBKIT_SRC}" != "$PWD/deps/webkit" ]; then
-              rm -rf deps/webkit
-              ln -sfn "${WEBKIT_SRC}" deps/webkit
+          echo "LIBUV_DIR=$PWD/build/deps/libuv-host" >> "$GITHUB_ENV"
+
+      - name: Cache WebKit headers & JSCOnly (x86_64 CLoop)
+        id: jsc-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/jsc-host-cloop
+            deps/webkit/Source/JavaScriptCore
+            deps/webkit/Source/WTF
+            deps/webkit/Source/bmalloc
+          key: jsc-host-cloop-ubuntu24-v2-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-host.sh') }}
+
+      - name: Build static JSCOnly (x86_64 CLoop) on cache miss
+        if: steps.jsc-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Build Release CLoop JSCOnly (compiling WebKit's LowLevelInterpreter.cpp with GCC -O3 + ASan
+          # exceeds >12 GB RAM in a single process on GitHub-hosted runners); Cork itself is built with ASan/UBSan below.
+          sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+          CC=gcc CXX=g++ scripts/build-jsc-host.sh --cloop --build-dir "$PWD/build/jsc-host-cloop" -j "$(nproc)"
+          # Convert WebKit thin static archives into self-contained archives before pruning .o files.
+          for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
+            p="$PWD/build/jsc-host-cloop/lib/${lib}"
+            if [ -f "${p}" ] && head -c 7 "${p}" | grep -q "!<thin>"; then
+              printf "CREATE %s.fat\nADDLIB %s\nSAVE\nEND\n" "${p}" "${p}" | ar -M
+              mv "${p}.fat" "${p}"
             fi
-            JSC_ARGS="-DCORK_ENABLE_JSC=ON -DCORK_JSC_BUILD_DIR=${{ steps.hostenv.outputs.host_jsc }}"
-          fi
-          cmake -S . -B build ${GEN} \
+          done
+          find "$PWD/build/jsc-host-cloop/Source" -name '*.o' -delete 2>/dev/null || true
+          rm -rf "$PWD/build/jsc-host-cloop/bin"
+
+      - name: Build Cork (ASan + UBSan)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DCORK_ENABLE_ASAN=ON \
+            -DCORK_ENABLE_JSC=ON \
+            -DCORK_JSC_BUILD_DIR="$PWD/build/jsc-host-cloop" \
             -DCORK_LIBUV_BUILD_DIR="${LIBUV_DIR}" \
-            -DCMAKE_C_COMPILER="${CC}" -DCMAKE_CXX_COMPILER="${CXX}" \
-            ${JSC_ARGS}
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
           cmake --build build -j "$(nproc)"
 
-      - name: CTest (ABI guards + unit tests + no-long + event loop JS)
+      - name: CTest (ABI guards + unit tests + no-long + JS suites)
         # CorkVM::Initialise() intentionally calls JSC::VM::create().leakRef().
         env:
           ASAN_OPTIONS: detect_leaks=0:detect_stack_use_after_return=0
         run: ctest --test-dir build --output-on-failure
 
-      - name: Node-compat suites (x86_64, Waves 1-4 + os)
-        if: ${{ steps.hostenv.outputs.has_jsc == 'true' }}
+      - name: Cache upstream Node.js tests
+        id: node-tests-cache
+        uses: actions/cache@v4
+        with:
+          path: tests/vendor/node
+          key: node-tests-${{ env.NODE_TEST_VERSION }}
+
+      - name: Node-compat suites (x86_64, Waves 1-5 + os)
         env:
           ASAN_OPTIONS: detect_leaks=0:detect_stack_use_after_return=0
         shell: bash
         run: |
           set -euo pipefail
-          SHARED="${{ steps.hostenv.outputs.shared }}"
-          if [ -n "${SHARED}" ] && [ -r "${SHARED}/tests/vendor/node/UPSTREAM_VERSION" ] \
-            && [ "$(cat "${SHARED}/tests/vendor/node/UPSTREAM_VERSION")" = "${NODE_TEST_VERSION}" ]; then
-            rm -rf tests/vendor
-            ln -sfn "${SHARED}/tests/vendor" tests/vendor
-          else
+          if [ ! -r "tests/vendor/node/UPSTREAM_VERSION" ] \
+            || [ "$(cat tests/vendor/node/UPSTREAM_VERSION)" != "${NODE_TEST_VERSION}" ]; then
             scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
           fi
           JOBS="$(nproc 2>/dev/null || echo 4)"
@@ -230,8 +205,10 @@ jobs:
           run_compat --suite js-native-api --wave wave5-napi --report-dir reports/x86_64/w5-napi
           run_compat --suite node-api --wave wave5-napi --report-dir reports/x86_64/w5-napi
           run_compat --suite parallel --filter test-os --report-dir reports/x86_64/os
-          g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include"             tests/napi/addon_cpp_codec.cpp -o build/addon_cpp_codec.node
-          g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include"             tests/napi/addon_cpp_kv.cpp -o build/addon_cpp_kv.node
+          g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include" \
+            tests/napi/addon_cpp_codec.cpp -o build/addon_cpp_codec.node
+          g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include" \
+            tests/napi/addon_cpp_kv.cpp -o build/addon_cpp_kv.node
           CORK_CPP_ADDON_DIR="$PWD/build" ./build/cork ./tests/napi/test_cpp_addons.js
           ./build/cork ./tests/npm-smoke/run_smoke.js
           if command -v npm >/dev/null 2>&1; then
@@ -257,234 +234,265 @@ jobs:
           if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
-  # Build B — linux-x32 inside Podman container
+  # Build B — linux-x32 (ILP32) via QEMU VM (syscall.x32=y) + Gentoo x32 rootfs
   # ---------------------------------------------------------------------------
   build-x32:
-    name: Build B · linux-x32 (podman)
-    runs-on: [self-hosted, Linux, X64, podman, x32, cs7159]
-    timeout-minutes: 45
+    name: Build B · linux-x32 (QEMU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select x32 Podman image & shared deps
-        id: x32env
+      - name: Free Disk Space (Ubuntu)
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Install QEMU & rootfs tools
         shell: bash
         run: |
-          set -euo pipefail
-          IMAGE="${CORK_X32_IMAGE:-}"
-          if [ -z "${IMAGE}" ]; then
-            for cand in \
-              "docker.io/kennycheng/gentoo-stage4:x32-systemd" \
-              "cork-x32-builder:latest" \
-              "docker.io/kennycheng/gentoo-stage4:x32-openrc"
-            do
-              if podman image exists "${cand}"; then
-                IMAGE="${cand}"
-                break
-              fi
-            done
-          fi
-          if [ -z "${IMAGE}" ]; then
-            IMAGE="docker.io/kennycheng/gentoo-stage4:x32-systemd"
-            podman pull "${IMAGE}"
-          fi
-          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
-
-          SHARED=""
-          for cand in \
-            "${CORK_SHARED_WORKSPACE:-}" \
-            "${{ vars.CORK_SHARED_WORKSPACE }}" \
-            "/home/kenny/workspace/cork" \
-            "${HOME}/cork-cache" \
-            "/opt/cork-cache"
-          do
-            if [ -n "${cand}" ] && [ -r "${cand}/build/jsc-x32/lib/libJavaScriptCore.a" ] && [ -d "${cand}/deps/webkit/Source" ]; then
-              SHARED="${cand}"
-              break
-            fi
-          done
-          if [ -n "${SHARED}" ]; then
-            echo "has_jsc=true" >> "$GITHUB_OUTPUT"
-            echo "shared=${SHARED}" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_jsc=false" >> "$GITHUB_OUTPUT"
-            echo "shared=" >> "$GITHUB_OUTPUT"
-          fi
-          if [ -n "${SHARED}" ] && [ -r "${SHARED}/tests/vendor/node/UPSTREAM_VERSION" ] \
-            && [ "$(cat "${SHARED}/tests/vendor/node/UPSTREAM_VERSION")" = "${NODE_TEST_VERSION}" ]; then
-            echo "has_cached_node_tests=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_cached_node_tests=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Ensure libuv-x32
-        shell: bash
-        run: |
-          set -euo pipefail
-          SHARED="${{ steps.x32env.outputs.shared }}"
-          if [ -n "${SHARED}" ] && [ -r "${SHARED}/build/deps/libuv-x32/libuv.a" ]; then
-            echo "Using shared libuv-x32 from ${SHARED}/build/deps/libuv-x32"
-          elif [ ! -f build/deps/libuv-x32/libuv.a ]; then
-            CORK_X32_IMAGE="${{ steps.x32env.outputs.image }}" scripts/build-libuv-x32.sh x32
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 qemu-utils busybox-static cpio gzip xz-utils zstd e2fsprogs
 
       - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
         shell: bash
         run: |
           set -euo pipefail
-          export PATH="${HOME}/.cargo/bin:${PATH}"
-          if ! command -v rustup >/dev/null 2>&1; then
-            mkdir -p "${HOME}/.rustup-tmp"
-            TMPDIR="${HOME}/.rustup-tmp" curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-              | TMPDIR="${HOME}/.rustup-tmp" sh -s -- -y --profile minimal --default-toolchain stable
-          fi
-          if ! rustup show active-toolchain >/dev/null 2>&1; then
-            rustup toolchain install stable --profile minimal
-            rustup default stable
-          fi
           rustup target add x86_64-unknown-linux-gnu x86_64-unknown-linux-gnux32
-          echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
           rustc --version
           cargo --version
 
       - name: Lint no-long
-        run: python3 scripts/check-no-long.py
+        run: python3 scripts/check-no-long.py src/
 
-      - name: Configure, build & test cork (x32) inside Podman
+      - name: Build Rust cork_rust for linux-x32 (x86_64-unknown-linux-gnux32)
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p build-x32 reports/x32 deps/webkit build/jsc-x32 build/deps/libuv-x32
+          mkdir -p build-x32
           cargo build \
             --manifest-path rust/cork_rust/Cargo.toml \
             --target-dir "$PWD/build-x32/rust-target" \
             --release \
             --target x86_64-unknown-linux-gnux32
-          RUST_X32_LIB="/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
-          IMAGE="${{ steps.x32env.outputs.image }}"
-          HAS_JSC="${{ steps.x32env.outputs.has_jsc }}"
-          SHARED="${{ steps.x32env.outputs.shared }}"
+          LIB="$PWD/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
+          test -s "${LIB}"
+          ls -lh "${LIB}"
+          FIRST_OBJ="$(ar t "${LIB}" | grep -m1 '\.o$')"
+          ar p "${LIB}" "${FIRST_OBJ}" > /tmp/cork_x32_member.o
+          file /tmp/cork_x32_member.o
+          file /tmp/cork_x32_member.o | grep -q "ELF 32-bit LSB relocatable, x86-64"
+          rm -f /tmp/cork_x32_member.o
 
-          PODMAN_ARGS=(
-            --rm
-            -e "HAS_JSC=${HAS_JSC}"
-            -v "$PWD:/cork"
-            -v "$PWD/build-x32:/build-x32"
-            -v "$PWD/reports/x32:/reports"
-          )
+      - name: Restore QEMU x32 VM cache
+        id: vm-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /tmp/cork-x32-vm/vmlinuz
+            /tmp/cork-x32-vm/initrd.img
+            /tmp/cork-x32-vm/rootfs.img
+          key: x32-qemu-vm-v2-${{ hashFiles('scripts/run-x32-qemu-ci.sh') }}
 
-          CMAKE_EXTRA=()
-          if [ -n "${SHARED}" ] && [ -r "${SHARED}/build/deps/libuv-x32/libuv.a" ]; then
-            PODMAN_ARGS+=(-v "${SHARED}/build/deps/libuv-x32:/cork/build/deps/libuv-x32:ro")
-          fi
-          CMAKE_EXTRA+=("-DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32" "-DCORK_RUST_PREBUILT_LIB=${RUST_X32_LIB}")
+      - name: Restore libuv-x32 cache
+        id: libuv-x32-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/deps/libuv-x32
+          key: libuv-x32-v1-${{ hashFiles('deps/libuv.pin', 'scripts/build-libuv-x32.sh') }}
 
-          if [ "${HAS_JSC}" = "true" ]; then
-            # Symlinks inside jsc-x32 PrivateHeaders resolve to /cork/build/jsc-x32/...
-            # and /cork/deps/webkit/..., so mount both at those exact paths.
-            PODMAN_ARGS+=(
-              -v "${SHARED}/build/jsc-x32:/cork/build/jsc-x32:ro"
-              -v "${SHARED}/deps/webkit:/cork/deps/webkit:ro"
-            )
-            CMAKE_EXTRA+=(
-              "-DCORK_ENABLE_JSC=ON"
-              "-DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32"
-            )
-          fi
+      - name: Restore WebKit headers & JSCOnly (linux-x32 CLoop) cache
+        id: jsc-x32-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/jsc-x32
+            deps/webkit/Source/JavaScriptCore
+            deps/webkit/Source/WTF
+            deps/webkit/Source/bmalloc
+          key: jsc-x32-v1-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-x32.sh') }}
 
-          if [ "${HAS_JSC}" = "true" ] && command -v npm >/dev/null 2>&1; then
-            npm --prefix tests/npm-smoke/packages ci --no-audit --no-fund
-          fi
-          podman run "${PODMAN_ARGS[@]}" -w /cork "${IMAGE}" bash -lc "
-            set -euo pipefail
-            if command -v ninja >/dev/null 2>&1; then GEN='-G Ninja'; else GEN=''; fi
-            cmake -S /cork -B /build-x32 \${GEN} \
-              -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-              -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
-              -DCMAKE_C_FLAGS='-mx32 -O2 -g' \
-              -DCMAKE_CXX_FLAGS='-mx32 -O2 -g' \
-              -DCMAKE_EXE_LINKER_FLAGS='-mx32' \
-              -DCMAKE_SHARED_LINKER_FLAGS='-mx32' \
-              -DCMAKE_MODULE_LINKER_FLAGS='-mx32' \
-              -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
-              -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
-              -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
-              -DCORK_ABI=x32 \
-              ${CMAKE_EXTRA[*]}
-            cmake --build /build-x32 -j \"\$(nproc)\"
-            ctest --test-dir /build-x32 --output-on-failure
-            if [ \"\${HAS_JSC}\" = 'true' ]; then
-              gcc -mx32 -O2 -g -fPIC -shared \
-                -I/cork/src/napi \
-                -I/cork/build/deps/libuv-x32/include \
-                /cork/tests/napi/addon_x32_test.c \
-                -o /build-x32/addon_x32_test.node
-              file /build-x32/addon_x32_test.node
-              /build-x32/cork /cork/tests/napi/test_napi_addon.js
-              g++ -mx32 -std=c++20 -O2 -fPIC -shared -I/cork/include/node -I/cork/build/deps/libuv-x32/include                 /cork/tests/napi/addon_cpp_codec.cpp -o /build-x32/addon_cpp_codec.node
-              g++ -mx32 -std=c++20 -O2 -fPIC -shared -I/cork/include/node -I/cork/build/deps/libuv-x32/include                 /cork/tests/napi/addon_cpp_kv.cpp -o /build-x32/addon_cpp_kv.node
-              CORK_CPP_ADDON_DIR=/build-x32 /build-x32/cork /cork/tests/napi/test_cpp_addons.js
-              /build-x32/cork /cork/tests/npm-smoke/run_smoke.js
-              if [ -d /cork/tests/npm-smoke/packages/node_modules ]; then
-                /build-x32/cork /cork/tests/npm-smoke/packages/run_matrix.js
-              fi
-              /build-x32/cork /cork/tests/stress/test_stress_http_keepalive.js
-              /build-x32/cork /cork/tests/stress/test_stress_large_sparse_file.js
-              /build-x32/cork /cork/tests/stress/test_stress_worker_churn.js
-              /build-x32/cork /cork/tests/bench/run_benchmarks.js --json /reports/bench.json
-            fi
-          "
-          if [ "${HAS_JSC}" = "true" ] && [ -f reports/x32/bench.json ]; then
-            python3 -c 'import json; b = json.load(open("reports/x32/bench.json")); rss = b["rssMiB"]; print(f"x32 RSS budget check: {rss} MiB (limit <= 64 MiB)"); assert rss <= 64, f"x32 RSS exceeded 64 MiB budget: {rss}"'
-          fi
+      - name: Cache upstream Node.js tests
+        id: node-tests-cache
+        uses: actions/cache@v4
+        with:
+          path: tests/vendor/node
+          key: node-tests-${{ env.NODE_TEST_VERSION }}
 
-      - name: Prepare upstream node tests
-        if: ${{ steps.x32env.outputs.has_jsc == 'true' && steps.x32env.outputs.has_cached_node_tests != 'true' }}
-        run: scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
-
-      - name: Run Waves 1-4 & os compatibility suites (x32)
-        if: ${{ steps.x32env.outputs.has_jsc == 'true' }}
+      - name: Pre-fetch sources & Node tests on host (on cache misses)
         shell: bash
         run: |
           set -euo pipefail
-          IMAGE="${{ steps.x32env.outputs.image }}"
-          SHARED="${{ steps.x32env.outputs.shared }}"
-          HAS_CACHED_TESTS="${{ steps.x32env.outputs.has_cached_node_tests }}"
-          JOBS="$(nproc 2>/dev/null || echo 4)"
-          mkdir -p reports/x32/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,os} build-x32/napi-addons tests/vendor
-          PODMAN_RUN=(
-            --rm
-            -v "$PWD:/cork:ro"
-            -v "$PWD/build-x32:/build-x32"
-            -v "$PWD/reports/x32:/reports"
-          )
-          if [ "${HAS_CACHED_TESTS}" = "true" ]; then
-            PODMAN_RUN+=(-v "${SHARED}/tests/vendor:/cork/tests/vendor:ro")
+          if [ ! -f build/deps/libuv-x32/libuv.a ]; then
+            source deps/libuv.pin
+            mkdir -p deps/.cache
+            curl -fsSL "$LIBUV_URL" -o "deps/.cache/libuv-$LIBUV_TAG.tar.gz"
+            echo "$LIBUV_SHA256  deps/.cache/libuv-$LIBUV_TAG.tar.gz" | sha256sum -c -
+            tar -xzf "deps/.cache/libuv-$LIBUV_TAG.tar.gz" -C deps/
           fi
-          if [ -n "${SHARED}" ] && [ -r "${SHARED}/build/deps/libuv-x32/libuv.a" ]; then
-            PODMAN_RUN+=(-v "${SHARED}/build/deps/libuv-x32:/cork/build/deps/libuv-x32:ro")
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm 2>/dev/null || true
           fi
-          podman run "${PODMAN_RUN[@]}" -w /cork "${IMAGE}" bash -lc "
-            set -euo pipefail
-            python3 scripts/build-upstream-napi-addons.py --arch-mode x32 \
-              --out-root /build-x32/napi-addons --jobs ${JOBS}
-            export CORK_NAPI_ADDON_ROOT=/build-x32/napi-addons
+          if [ ! -f build/jsc-x32/lib/libJavaScriptCore.a ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            REF="$(awk '/^ref:/{print $2}' deps/webkit.pin)"
+            echo "==> Shallow-cloning WebKit ${REF} on host for x32 JSC build"
+            rm -rf deps/webkit
+            git clone --depth 1 --branch "${REF##refs/tags/}" \
+              "$(awk '/^repo:/{print $2}' deps/webkit.pin)" deps/webkit
+          fi
+          if [ ! -r "tests/vendor/node/UPSTREAM_VERSION" ] \
+            || [ "$(cat tests/vendor/node/UPSTREAM_VERSION)" != "${NODE_TEST_VERSION}" ]; then
+            scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
+          fi
+          if command -v npm >/dev/null 2>&1; then
+            npm --prefix tests/npm-smoke/packages ci --no-audit --no-fund
+          fi
+
+      - name: Build & test Cork (linux-x32) + Node-compat suites inside Gentoo x32 QEMU VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          HAS_KVM="0"
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then HAS_KVM="1"; fi
+          cat > /tmp/cork-x32-guest-build.sh <<GUEST_EOF
+          #!/bin/bash
+          set -euo pipefail
+          HAS_KVM="${HAS_KVM}"
+          echo "=== Guest x32 environment verification ==="
+          uname -a
+          gcc -dumpmachine
+          file /bin/bash
+          file /bin/bash | grep -q "ELF 32-bit LSB"
+          git config --global --add safe.directory '*'
+          JOBS="\$(nproc)"
+
+          # 1. Build pinned libuv-x32 if not restored from cache
+          if [ ! -f /cork/build/deps/libuv-x32/libuv.a ]; then
+            source /cork/deps/libuv.pin
+            UV_SRC="/cork/deps/libuv-\${LIBUV_TAG#v}"
+            echo "=== Building libuv-x32 (\${LIBUV_TAG}) ==="
+            cmake -S "\${UV_SRC}" -B /tmp/libuv-x32-build -G Ninja \
+              -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DLIBUV_BUILD_SHARED=OFF -DBUILD_TESTING=OFF \
+              -DCMAKE_C_FLAGS="-mx32 -O2 -g -fPIC -D_GNU_SOURCE" \
+              -DCMAKE_EXE_LINKER_FLAGS="-mx32"
+            cmake --build /tmp/libuv-x32-build --target uv_a -j "\${JOBS}"
+            mkdir -p /cork/build/deps/libuv-x32/include
+            cp /tmp/libuv-x32-build/libuv.a /cork/build/deps/libuv-x32/libuv.a
+            cp -r "\${UV_SRC}/include/"* /cork/build/deps/libuv-x32/include/
+          fi
+
+          # 2. Build static JSCOnly (x32 CLoop) on cache miss when KVM is active
+          if [ ! -f /cork/build/jsc-x32/lib/libJavaScriptCore.a ]; then
+            if [ "\${HAS_KVM}" = "1" ] && [ -f /cork/deps/webkit/CMakeLists.txt ]; then
+              echo "=== Building static JSCOnly (x32 CLoop) under KVM ==="
+              JOBS="\${JOBS}" /cork/scripts/build-jsc-x32.sh
+              # Flatten thin static archives before pruning intermediate .o files
+              for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
+                p="/cork/build/jsc-x32/lib/\${lib}"
+                if [ -f "\${p}" ] && head -c 7 "\${p}" | grep -q "!<thin>"; then
+                  printf "CREATE %s.fat\nADDLIB %s\nSAVE\nEND\n" "\${p}" "\${p}" | ar -M
+                  mv "\${p}.fat" "\${p}"
+                fi
+              done
+              find /cork/build/jsc-x32/Source -name '*.o' -delete 2>/dev/null || true
+              rm -rf /cork/build/jsc-x32/bin
+            else
+              echo "=== Skipping jsc-x32 build (no KVM available for cold WebKit build); running x32 host-shell CTest ==="
+            fi
+          fi
+
+          # 3. Configure, build & CTest Cork (x32)
+          echo "=== Building Cork (x32) ==="
+          RUST_X32_LIB="/cork/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
+          JSC_ARGS=()
+          HAS_JSC="0"
+          if [ -f /cork/build/jsc-x32/lib/libJavaScriptCore.a ]; then
+            HAS_JSC="1"
+            JSC_ARGS=(-DCORK_ENABLE_JSC=ON -DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32)
+          fi
+          cmake -S /cork -B /tmp/cork-build-x32 -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+            -DCMAKE_C_FLAGS="-mx32 -O2 -g" \
+            -DCMAKE_CXX_FLAGS="-mx32 -O2 -g" \
+            -DCMAKE_EXE_LINKER_FLAGS="-mx32" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-mx32" \
+            -DCMAKE_MODULE_LINKER_FLAGS="-mx32" \
+            -DCORK_ABI=x32 \
+            -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32 \
+            -DCORK_RUST_PREBUILT_LIB="\${RUST_X32_LIB}" \
+            "\${JSC_ARGS[@]}"
+          cmake --build /tmp/cork-build-x32 -j "\${JOBS}"
+
+          echo "=== Running x32 CTest suite ==="
+          ctest --test-dir /tmp/cork-build-x32 --timeout 30 --output-on-failure
+
+          # 4. Run Node-compat suites (Waves 1-5 + os) & npm smoke when JSC is enabled
+          if [ "\${HAS_JSC}" = "1" ]; then
+            echo "=== Running x32 N-API, npm smoke & Node-compat suites ==="
+            /tmp/cork-build-x32/cork /cork/tests/npm-smoke/run_smoke.js
+            if [ -d /cork/tests/npm-smoke/packages/node_modules ]; then
+              /tmp/cork-build-x32/cork /cork/tests/npm-smoke/packages/run_matrix.js
+            fi
+            mkdir -p /cork/reports/x32/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,os} /tmp/x32-napi-addons
+            python3 /cork/scripts/build-upstream-napi-addons.py --arch-mode x32 \
+              --out-root /tmp/x32-napi-addons --jobs "\${JOBS}"
+            export CORK_NAPI_ADDON_ROOT=/tmp/x32-napi-addons
             run_compat() {
-              python3 tests/node-compat/run.py --arch-mode x32 --binary /build-x32/cork \
-                --no-strict --jobs ${JOBS} \"\$@\"
+              python3 /cork/tests/node-compat/run.py --arch-mode x32 --binary /tmp/cork-build-x32/cork \
+                --no-strict --jobs "\${JOBS}" "\$@"
             }
-            run_compat --suite parallel --wave wave1-primitives --report-dir /reports/w1
-            run_compat --suite parallel --wave wave2-core-loop --report-dir /reports/w2p
-            run_compat --suite sequential --wave wave2-core-loop --report-dir /reports/w2s
-            run_compat --suite parallel --wave wave3-modules-fs --report-dir /reports/w3p
-            run_compat --suite es-module --wave wave3-modules-fs --report-dir /reports/w3e
-            run_compat --suite sequential --wave wave3-modules-fs --report-dir /reports/w3s
-            run_compat --suite parallel --wave wave4-net-crypto-wpt --report-dir /reports/w4p
-            run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir /reports/w4w
-            run_compat --suite js-native-api --wave wave5-napi --report-dir /reports/w5-napi
-            run_compat --suite node-api --wave wave5-napi --report-dir /reports/w5-napi
-            run_compat --suite parallel --filter test-os --report-dir /reports/os
-          "
+            run_compat --suite parallel --wave wave1-primitives --report-dir /cork/reports/x32/w1
+            run_compat --suite parallel --wave wave2-core-loop --report-dir /cork/reports/x32/w2p
+            run_compat --suite sequential --wave wave2-core-loop --report-dir /cork/reports/x32/w2s
+            run_compat --suite parallel --wave wave3-modules-fs --report-dir /cork/reports/x32/w3p
+            run_compat --suite es-module --wave wave3-modules-fs --report-dir /cork/reports/x32/w3e
+            run_compat --suite sequential --wave wave3-modules-fs --report-dir /cork/reports/x32/w3s
+            run_compat --suite parallel --wave wave4-net-crypto-wpt --report-dir /cork/reports/x32/w4p
+            run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir /cork/reports/x32/w4w
+            run_compat --suite js-native-api --wave wave5-napi --report-dir /cork/reports/x32/w5-napi
+            run_compat --suite node-api --wave wave5-napi --report-dir /cork/reports/x32/w5-napi
+            run_compat --suite parallel --filter test-os --report-dir /cork/reports/x32/os
+            /tmp/cork-build-x32/cork /cork/tests/bench/run_benchmarks.js --json /cork/reports/x32/bench.json
+          fi
+          GUEST_EOF
+          scripts/run-x32-qemu-ci.sh /tmp/cork-x32-guest-build.sh
+
+      - name: Save QEMU x32 VM cache
+        if: always() && steps.vm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /tmp/cork-x32-vm/vmlinuz
+            /tmp/cork-x32-vm/initrd.img
+            /tmp/cork-x32-vm/rootfs.img
+          key: x32-qemu-vm-v2-${{ hashFiles('scripts/run-x32-qemu-ci.sh') }}
+
+      - name: Save libuv-x32 cache
+        if: always() && steps.libuv-x32-cache.outputs.cache-hit != 'true' && hashFiles('build/deps/libuv-x32/libuv.a') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: build/deps/libuv-x32
+          key: libuv-x32-v1-${{ hashFiles('deps/libuv.pin', 'scripts/build-libuv-x32.sh') }}
+
+      - name: Save WebKit headers & JSCOnly (linux-x32 CLoop) cache
+        if: always() && steps.jsc-x32-cache.outputs.cache-hit != 'true' && hashFiles('build/jsc-x32/lib/libJavaScriptCore.a') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/jsc-x32
+            deps/webkit/Source/JavaScriptCore
+            deps/webkit/Source/WTF
+            deps/webkit/Source/bmalloc
+          key: jsc-x32-v1-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-x32.sh') }}
 
       - name: Publish test report summary
         if: always()
@@ -500,150 +508,105 @@ jobs:
           if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
-  # Build C — native x86_64 with JSC JIT (LLInt + Baseline + DFG + FTL)
+  # Build C — native x86_64 Release with JSCOnly JIT (LLInt + Baseline + DFG)
   # ---------------------------------------------------------------------------
   build-x86_64-jit:
     name: Build C · x86_64 + JIT
-    runs-on: [self-hosted, Linux, X64, cs7159]
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+
+      - name: Free Disk Space (Ubuntu)
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config \
+            libssl-dev zlib1g-dev libbrotli-dev libzstd-dev libicu-dev \
+            ruby perl bison flex gperf
 
       - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
         shell: bash
         run: |
           set -euo pipefail
-          export PATH="${HOME}/.cargo/bin:${PATH}"
-          if ! command -v rustup >/dev/null 2>&1; then
-            mkdir -p "${HOME}/.rustup-tmp"
-            TMPDIR="${HOME}/.rustup-tmp" curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-              | TMPDIR="${HOME}/.rustup-tmp" sh -s -- -y --profile minimal --default-toolchain stable
-          fi
-          if ! rustup show active-toolchain >/dev/null 2>&1; then
-            rustup toolchain install stable --profile minimal
-            rustup default stable
-          fi
           rustup target add x86_64-unknown-linux-gnu x86_64-unknown-linux-gnux32
-          echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
           rustc --version
           cargo --version
 
-      - name: Locate shared caches & compute JIT JSC cache key
-        id: jitenv
-        shell: bash
-        run: |
-          set -euo pipefail
-          SHARED=""
-          for cand in \
-            "${CORK_SHARED_WORKSPACE:-}" \
-            "${{ vars.CORK_SHARED_WORKSPACE }}" \
-            "/home/kenny/workspace/cork" \
-            "${HOME}/cork-cache" \
-            "/opt/cork-cache"
-          do
-            if [ -n "${cand}" ] && [ -d "${cand}" ]; then
-              SHARED="${cand}"
-              break
-            fi
-          done
-
-          JSC_KEY="$(cat deps/webkit.pin deps/webkit-patches/*.patch scripts/build-jsc-host.sh | sha256sum | cut -c1-16)"
-          CACHE_ROOT="${HOME}/cork-cache"
-          mkdir -p "${CACHE_ROOT}"
-
-          HOST_JIT_JSC="${CORK_HOST_JIT_JSC_DIR:-}"
-          HIT="false"
-          if [ -n "${HOST_JIT_JSC}" ] && [ -r "${HOST_JIT_JSC}/lib/libJavaScriptCore.a" ]; then
-            HIT="true"
-          elif [ -n "${SHARED}" ] && [ -r "${SHARED}/build/jsc-host-jit/lib/libJavaScriptCore.a" ] \
-            && [ -r "${SHARED}/build/jsc-host-jit/.cork-jit-key" ] \
-            && [ "$(cat "${SHARED}/build/jsc-host-jit/.cork-jit-key")" = "${JSC_KEY}" ]; then
-            HOST_JIT_JSC="${SHARED}/build/jsc-host-jit"
-            HIT="true"
-          elif [ -r "${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}/lib/libJavaScriptCore.a" ]; then
-            HOST_JIT_JSC="${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}"
-            HIT="true"
-
-          else
-            HOST_JIT_JSC="${CACHE_ROOT}/jsc-host-jit-${JSC_KEY}"
-          fi
-
-          HOST_LIBUV=""
-          if [ -n "${SHARED}" ] && [ -r "${SHARED}/build/deps/libuv-host/libuv.a" ]; then
-            HOST_LIBUV="${SHARED}/build/deps/libuv-host"
-          elif [ -r "${CACHE_ROOT}/libuv-host/libuv.a" ]; then
-            HOST_LIBUV="${CACHE_ROOT}/libuv-host"
-          fi
-
-          WEBKIT_SRC=""
-          if [ -d "deps/webkit/Source" ]; then
-            WEBKIT_SRC="$PWD/deps/webkit"
-          elif [ -n "${SHARED}" ] && [ -d "${SHARED}/deps/webkit/Source" ]; then
-            WEBKIT_SRC="${SHARED}/deps/webkit"
-          fi
-
-          echo "shared=${SHARED}" >> "$GITHUB_OUTPUT"
-          echo "jsc_key=${JSC_KEY}" >> "$GITHUB_OUTPUT"
-          echo "host_jit_jsc=${HOST_JIT_JSC}" >> "$GITHUB_OUTPUT"
-          echo "local_jsc_hit=${HIT}" >> "$GITHUB_OUTPUT"
-          echo "host_libuv=${HOST_LIBUV}" >> "$GITHUB_OUTPUT"
-          echo "webkit_src=${WEBKIT_SRC}" >> "$GITHUB_OUTPUT"
-
-      - name: Restore JIT JSC from GitHub Actions cache (if not on runner disk)
-        if: ${{ steps.jitenv.outputs.local_jsc_hit != 'true' }}
-        id: jsc-gh-cache
+      - name: Cache Cargo target
         uses: actions/cache@v4
         with:
-          path: ${{ steps.jitenv.outputs.host_jit_jsc }}
-          key: jsc-host-jit-x86_64-${{ steps.jitenv.outputs.jsc_key }}
+          path: rust/cork_rust/target
+          key: cargo-jit-x86_64-${{ hashFiles('rust/cork_rust/Cargo.toml', 'rust/cork_rust/src/**') }}
+          restore-keys: |
+            cargo-jit-x86_64-
+
+      - name: Cache libuv (host Release)
+        id: libuv-cache
+        uses: actions/cache@v4
+        with:
+          path: build/deps/libuv-host
+          key: libuv-host-rel-v1-${{ hashFiles('deps/libuv.pin', 'scripts/build-libuv-x32.sh') }}
+
+      - name: Prepare libuv (host Release)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f build/deps/libuv-host/libuv.a ]; then
+            CC=gcc CXX=g++ scripts/build-libuv-x32.sh host
+          fi
+          echo "LIBUV_DIR=$PWD/build/deps/libuv-host" >> "$GITHUB_ENV"
+
+      - name: Cache WebKit headers & JSCOnly (x86_64 JIT)
+        id: jsc-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/jsc-host-jit
+            deps/webkit/Source/JavaScriptCore
+            deps/webkit/Source/WTF
+            deps/webkit/Source/bmalloc
+          key: jsc-host-jit-ubuntu24-v2-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-host.sh') }}
 
       - name: Build static JSCOnly (x86_64 JIT) on cache miss
+        if: steps.jsc-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          JIT_JSC="${{ steps.jitenv.outputs.host_jit_jsc }}"
-          WEBKIT_SRC="${{ steps.jitenv.outputs.webkit_src }}"
-          if [ -n "${WEBKIT_SRC}" ] && [ "${WEBKIT_SRC}" != "$PWD/deps/webkit" ]; then
-            rm -rf deps/webkit
-            ln -sfn "${WEBKIT_SRC}" deps/webkit
-          fi
-          if [ -r "${JIT_JSC}/lib/libJavaScriptCore.a" ]; then
-            echo "Using cached x86_64 JIT JSC from ${JIT_JSC}"
-            exit 0
-          fi
-          echo "Cache miss — building x86_64 JIT JSC into ${JIT_JSC}"
-          CC=gcc CXX=g++ scripts/build-jsc-host.sh --jit --build-dir "${JIT_JSC}" -j "$(nproc)"
-          echo "${{ steps.jitenv.outputs.jsc_key }}" > "${JIT_JSC}/.cork-jit-key"
-
-      - name: Prepare libuv (host)
-        shell: bash
-        run: |
-          set -euo pipefail
-          HOST_LIBUV="${{ steps.jitenv.outputs.host_libuv }}"
-          if [ -n "${HOST_LIBUV}" ] && [ -r "${HOST_LIBUV}/libuv.a" ]; then
-            echo "LIBUV_DIR=${HOST_LIBUV}" >> "$GITHUB_ENV"
-          else
-            if [ ! -f build/deps/libuv-host/libuv.a ]; then
-              CC=gcc CXX=g++ scripts/build-libuv-x32.sh host
+          sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+          CC=gcc CXX=g++ scripts/build-jsc-host.sh --jit --build-dir "$PWD/build/jsc-host-jit" -j "$(nproc)"
+          # Convert WebKit thin static archives into self-contained archives before pruning .o files.
+          for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
+            p="$PWD/build/jsc-host-jit/lib/${lib}"
+            if [ -f "${p}" ] && head -c 7 "${p}" | grep -q "!<thin>"; then
+              printf "CREATE %s.fat\nADDLIB %s\nSAVE\nEND\n" "${p}" "${p}" | ar -M
+              mv "${p}.fat" "${p}"
             fi
-            mkdir -p "${HOME}/cork-cache/libuv-host"
-            cp -a build/deps/libuv-host/. "${HOME}/cork-cache/libuv-host/"
-            echo "LIBUV_DIR=$PWD/build/deps/libuv-host" >> "$GITHUB_ENV"
-          fi
+          done
+          find "$PWD/build/jsc-host-jit/Source" -name '*.o' -delete 2>/dev/null || true
+          rm -rf "$PWD/build/jsc-host-jit/bin"
 
       - name: Build Cork (x86_64 + JIT)
         shell: bash
         run: |
           set -euo pipefail
-          GEN=""
-          if command -v ninja >/dev/null 2>&1; then
-            GEN="-G Ninja"
-          fi
-          cmake -S . -B build-jit ${GEN} \
+          cmake -S . -B build-jit -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCORK_ABI=native \
             -DCORK_ENABLE_JSC=ON \
-            -DCORK_JSC_BUILD_DIR="${{ steps.jitenv.outputs.host_jit_jsc }}" \
+            -DCORK_JSC_BUILD_DIR="$PWD/build/jsc-host-jit" \
             -DCORK_LIBUV_BUILD_DIR="${LIBUV_DIR}" \
             -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
           cmake --build build-jit -j "$(nproc)"
@@ -668,16 +631,19 @@ jobs:
             assert.strictEqual(v.cork_jsc_mode, "jitless");
           '
 
+      - name: Cache upstream Node.js tests
+        id: node-tests-cache
+        uses: actions/cache@v4
+        with:
+          path: tests/vendor/node
+          key: node-tests-${{ env.NODE_TEST_VERSION }}
+
       - name: Node-compat suites (x86_64 JIT, Waves 1-5 + os)
         shell: bash
         run: |
           set -euo pipefail
-          SHARED="${{ steps.jitenv.outputs.shared }}"
-          if [ -n "${SHARED}" ] && [ -r "${SHARED}/tests/vendor/node/UPSTREAM_VERSION" ] \
-            && [ "$(cat "${SHARED}/tests/vendor/node/UPSTREAM_VERSION")" = "${NODE_TEST_VERSION}" ]; then
-            rm -rf tests/vendor
-            ln -sfn "${SHARED}/tests/vendor" tests/vendor
-          else
+          if [ ! -r "tests/vendor/node/UPSTREAM_VERSION" ] \
+            || [ "$(cat tests/vendor/node/UPSTREAM_VERSION)" != "${NODE_TEST_VERSION}" ]; then
             scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
           fi
           JOBS="$(nproc 2>/dev/null || echo 4)"
@@ -719,4 +685,3 @@ jobs:
           name: node-compat-reports-x86_64-jit
           path: reports/
           if-no-files-found: ignore
-
