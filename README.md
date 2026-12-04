@@ -1,5 +1,7 @@
 # Cork
 
+[![CI](https://github.com/hkbu-kennycheng/cork/actions/workflows/ci.yml/badge.svg)](https://github.com/hkbu-kennycheng/cork/actions/workflows/ci.yml)
+
 Cork is a lightweight, Node.js-compatible JavaScript runtime powered by **JavaScriptCore** (`JSCOnly`) and **libuv**, built for the **Linux x32 ABI** (`x86_64` instruction set with 32-bit `ILP32` pointers) and standard `x86_64` Linux.
 
 ## Why Cork?
@@ -90,7 +92,7 @@ Cork implements 119 embedded Node.js v24 built-in modules (accessible with or wi
 
 ## Compatibility & CI Status (Node.js v24.22.3)
 
-Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (podman)`, and `Build C · x86_64 + JIT`):
+Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (podman)`, and `Build C · x86_64 + JIT`). Per-run test and benchmark reports are published in each [GitHub Actions](https://github.com/hkbu-kennycheng/cork/actions/workflows/ci.yml) job summary and workflow artifacts:
 
 | Suite | Scope | `x86_64 + JIT` | `linux-x32` | `x86_64 + ASan/UBSan` |
 | :--- | :--- | :---: | :---: | :---: |
