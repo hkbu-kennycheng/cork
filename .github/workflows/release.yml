@@ -27,6 +27,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="${HOME}/.cargo/bin:${PATH}"
+          if ! command -v rustup >/dev/null 2>&1; then
+            mkdir -p "${HOME}/.rustup-tmp"
+            TMPDIR="${HOME}/.rustup-tmp" curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | TMPDIR="${HOME}/.rustup-tmp" sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          if ! rustup show active-toolchain >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          rustup target add x86_64-unknown-linux-gnu x86_64-unknown-linux-gnux32
+          echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
+          rustc --version
+          cargo --version
+
       - name: Locate shared JSC & libuv caches
         id: caches
         shell: bash
@@ -132,6 +151,12 @@ jobs:
           SHARED="${{ steps.caches.outputs.shared }}"
           IMAGE="${{ steps.caches.outputs.x32_image }}"
           mkdir -p build-rel-x32 build-rel-x32-static dist/cork-linux-x32/bin dist/cork-linux-x32/include
+          cargo build \
+            --manifest-path rust/cork_rust/Cargo.toml \
+            --target-dir "$PWD/build-rel-x32/rust-target" \
+            --release \
+            --target x86_64-unknown-linux-gnux32
+          RUST_X32_LIB="/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
           podman run --rm \
             -v "$PWD:/cork" \
             -v "$PWD/build-rel-x32:/build-x32" \
@@ -150,6 +175,7 @@ jobs:
                 -DCORK_ENABLE_JSC=ON \
                 -DCORK_STATIC_DEPS=ON \
                 -DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32 \
+                -DCORK_RUST_PREBUILT_LIB=${RUST_X32_LIB} \
                 -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32
               cmake --build /build-x32 -j \"\$(nproc)\" --target cork
               strip /build-x32/cork
@@ -167,6 +193,7 @@ jobs:
                 -DCORK_ENABLE_JSC=ON \
                 -DCORK_FULLY_STATIC=ON \
                 -DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32 \
+                -DCORK_RUST_PREBUILT_LIB=${RUST_X32_LIB} \
                 -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32 \
                 && cmake --build /build-x32-static -j \"\$(nproc)\" --target cork; then
                 strip /build-x32-static/cork
