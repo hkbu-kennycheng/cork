@@ -68,14 +68,23 @@ jobs:
             deps/webkit/Source/JavaScriptCore
             deps/webkit/Source/WTF
             deps/webkit/Source/bmalloc
-          key: jsc-host-jit-ubuntu24-v1-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-host.sh') }}
+          key: jsc-host-jit-ubuntu24-v2-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-host.sh') }}
 
       - name: Build static JSCOnly (x86_64 JIT) on cache miss
         if: steps.jsc-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
+          sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
           CC=gcc CXX=g++ scripts/build-jsc-host.sh --jit --build-dir "$PWD/build/jsc-host-jit" -j "$(nproc)"
+          # Convert WebKit thin static archives into self-contained archives before pruning .o files.
+          for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
+            p="$PWD/build/jsc-host-jit/lib/${lib}"
+            if [ -f "${p}" ] && head -c 7 "${p}" | grep -q "!<thin>"; then
+              printf "CREATE %s.fat\nADDLIB %s\nSAVE\nEND\n" "${p}" "${p}" | ar -M
+              mv "${p}.fat" "${p}"
+            fi
+          done
           find "$PWD/build/jsc-host-jit/Source" -name '*.o' -delete 2>/dev/null || true
           rm -rf "$PWD/build/jsc-host-jit/bin"
 

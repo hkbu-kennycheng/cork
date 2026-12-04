@@ -144,27 +144,73 @@ if [[ ! -f "${INITRD}" ]]; then
     ln -sf busybox "${IR}/bin/${cmd}"
   done
 
-  # virtio_ring must be loaded before virtio; crc32c_generic + libcrc32c before ext4.
-  NEEDED_MODS=(
-    virtio_ring virtio virtio_pci_modern_dev virtio_pci_legacy_dev virtio_pci
-    virtio_blk
-    crc32c_generic libcrc32c crc16 mbcache jbd2 ext4
-    netfs 9pnet 9pnet_virtio 9p
-  )
+  # Resolve all transitive module dependencies in topological load order from modules.dep
+  # (e.g., 9p -> fscache + netfs + 9pnet -> 9pnet_virtio; ext4 -> jbd2 + mbcache + crc16 + libcrc32c + crc32c_generic).
+  ROOT_MODS=(virtio_pci virtio_blk ext4 9pnet_virtio 9p crc32c_generic)
+  RESOLVED_FILES="$(python3 - "${MOD_DIR}" "${ROOT_MODS[@]}" <<'PY_EOF'
+import os, sys
+
+mod_dir = sys.argv[1]
+roots = sys.argv[2:]
+dep_file = os.path.join(mod_dir, "modules.dep")
+deps = {}
+by_name = {}
+
+if os.path.exists(dep_file):
+    with open(dep_file) as f:
+        for line in f:
+            line = line.strip()
+            if not line or ":" not in line:
+                continue
+            k, v = line.split(":", 1)
+            k = k.strip()
+            vs = [x.strip() for x in v.strip().split() if x.strip()]
+            deps[k] = vs
+            base = os.path.basename(k)
+            for suf in (".ko.zst", ".ko.xz", ".ko.gz", ".ko"):
+                if base.endswith(suf):
+                    base = base[:-len(suf)]
+                    break
+            by_name[base] = k
+            by_name[base.replace("-", "_")] = k
+
+ordered = []
+visited = set()
+
+def visit(rel_path):
+    if rel_path in visited:
+        return
+    visited.add(rel_path)
+    for d in deps.get(rel_path, []):
+        visit(d)
+    ordered.append(rel_path)
+
+for r in roots:
+    key = by_name.get(r) or by_name.get(r.replace("-", "_"))
+    if key:
+        visit(key)
+
+for rel in ordered:
+    full = os.path.join(mod_dir, rel)
+    if os.path.exists(full):
+        print(full)
+PY_EOF
+  )"
   LOAD_LIST=()
-  for m in "${NEEDED_MODS[@]}"; do
-    found="$(find "${MOD_DIR}" -type f \( -name "${m}.ko" -o -name "${m}.ko.zst" -o -name "${m}.ko.xz" -o -name "${m}.ko.gz" \) 2>/dev/null | head -n 1 || true)"
-    if [[ -n "${found}" ]]; then
-      dst="${IR}/lib/modules/${m}.ko"
-      case "${found}" in
-        *.zst) zstd -d -q -c "${found}" > "${dst}" ;;
-        *.xz)  xz -d -c "${found}" > "${dst}" ;;
-        *.gz)  gzip -d -c "${found}" > "${dst}" ;;
-        *)     cp "${found}" "${dst}" ;;
-      esac
-      LOAD_LIST+=("${m}.ko")
-    fi
-  done
+  while IFS= read -r found; do
+    [[ -n "${found}" ]] || continue
+    base="$(basename "${found}")"
+    m="${base%%.ko*}"
+    dst="${IR}/lib/modules/${m}.ko"
+    case "${found}" in
+      *.zst) zstd -d -q -c "${found}" > "${dst}" ;;
+      *.xz)  xz -d -c "${found}" > "${dst}" ;;
+      *.gz)  gzip -d -c "${found}" > "${dst}" ;;
+      *)     cp "${found}" "${dst}" ;;
+    esac
+    LOAD_LIST+=("${m}.ko")
+  done <<< "${RESOLVED_FILES}"
+  echo "[x32-qemu] Initramfs modules (${#LOAD_LIST[@]}): ${LOAD_LIST[*]}" 
 
   cat > "${IR}/init" <<'INIT_EOF'
 #!/bin/sh
