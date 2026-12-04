@@ -365,6 +365,7 @@ jobs:
           gcc -dumpmachine
           file /bin/bash
           file /bin/bash | grep -q "ELF 32-bit LSB"
+          git config --global --add safe.directory '*'
           JOBS="\$(nproc)"
 
           # 1. Build pinned libuv-x32 if not restored from cache
