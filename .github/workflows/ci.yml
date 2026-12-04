@@ -462,7 +462,7 @@ jobs:
           scripts/run-x32-qemu-ci.sh /tmp/cork-x32-guest-build.sh
 
       - name: Save QEMU x32 VM cache
-        if: always() && steps.vm-cache.outputs.cache-hit != 'true' && hashFiles('/tmp/cork-x32-vm/rootfs.img') != ''
+        if: always() && steps.vm-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |

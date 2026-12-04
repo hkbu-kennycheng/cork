@@ -103,7 +103,8 @@ function testNextTickBeforeImmediate() {
 // iteration.
 function testFsCallbackOrder() {
   const fs = require('fs');
-  fs.readFile(__filename, () => {
+  const target = fs.existsSync('/proc/version') ? '/proc/version' : __filename;
+  fs.readFile(target, () => {
     record('fs:cb');
     setTimeout(() => {
       assertOrder('nextTick,immediate,fs:cb,timer:0,timer:1', 'fs-callback-order');
