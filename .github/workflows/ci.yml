@@ -57,7 +57,7 @@ jobs:
   build-x86_64-asan:
     name: Build A · x86_64 + ASan/UBSan
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -129,9 +129,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Add 4 GB swap and cap ASan compile concurrency to 2 to avoid OOM on GitHub-hosted runners.
+          # Add 4 GB swap and cap ASan compile concurrency to -j 1 to avoid OOM on GitHub-hosted runners.
           sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-          CC=gcc CXX=g++ scripts/build-jsc-host.sh --asan --build-dir "$PWD/build/jsc-host-asan" -j 2
+          CC=gcc CXX=g++ scripts/build-jsc-host.sh --asan --build-dir "$PWD/build/jsc-host-asan" -j 1
           # Convert WebKit thin static archives into self-contained archives before pruning .o files.
           for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
             p="$PWD/build/jsc-host-asan/lib/${lib}"
