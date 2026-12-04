@@ -284,7 +284,16 @@ mount -t devpts devpts /dev/pts 2>/dev/null || true
 mount -t tmpfs tmpfs /dev/shm 2>/dev/null || true
 chmod 1777 /tmp /dev/shm
 
-mount -t 9p -o trans=virtio,version=9p2000.L,msize=1048576 hostshare /cork
+# Bring up loopback interface for localhost TCP/UDP/TLS/HTTP2/QUIC tests
+if command -v ip >/dev/null 2>&1; then
+  ip link set lo up 2>/dev/null || true
+  ip addr add 127.0.0.1/8 dev lo 2>/dev/null || true
+  ip -6 addr add ::1/128 dev lo 2>/dev/null || true
+elif command -v ifconfig >/dev/null 2>&1; then
+  ifconfig lo 127.0.0.1 up 2>/dev/null || true
+fi
+
+mount -t 9p -o trans=virtio,version=9p2000.L,msize=1048576,cache=loose hostshare /cork
 rc=$?
 if [ "$rc" -ne 0 ]; then
   echo "[vm-init] ERROR: failed to mount 9p hostshare (rc=$rc)"

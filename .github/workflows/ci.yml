@@ -286,26 +286,26 @@ jobs:
           file /tmp/cork_x32_member.o | grep -q "ELF 32-bit LSB relocatable, x86-64"
           rm -f /tmp/cork_x32_member.o
 
-      - name: Cache QEMU x32 VM (kernel, initrd, rootfs)
+      - name: Restore QEMU x32 VM cache
         id: vm-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             /tmp/cork-x32-vm/vmlinuz
             /tmp/cork-x32-vm/initrd.img
             /tmp/cork-x32-vm/rootfs.img
-          key: x32-qemu-vm-v1-${{ hashFiles('scripts/run-x32-qemu-ci.sh') }}
+          key: x32-qemu-vm-v2-${{ hashFiles('scripts/run-x32-qemu-ci.sh') }}
 
-      - name: Cache libuv-x32
+      - name: Restore libuv-x32 cache
         id: libuv-x32-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: build/deps/libuv-x32
           key: libuv-x32-v1-${{ hashFiles('deps/libuv.pin', 'scripts/build-libuv-x32.sh') }}
 
-      - name: Cache WebKit headers & JSCOnly (linux-x32 CLoop)
+      - name: Restore WebKit headers & JSCOnly (linux-x32 CLoop) cache
         id: jsc-x32-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             build/jsc-x32
@@ -460,6 +460,34 @@ jobs:
           fi
           GUEST_EOF
           scripts/run-x32-qemu-ci.sh /tmp/cork-x32-guest-build.sh
+
+      - name: Save QEMU x32 VM cache
+        if: always() && steps.vm-cache.outputs.cache-hit != 'true' && hashFiles('/tmp/cork-x32-vm/rootfs.img') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /tmp/cork-x32-vm/vmlinuz
+            /tmp/cork-x32-vm/initrd.img
+            /tmp/cork-x32-vm/rootfs.img
+          key: x32-qemu-vm-v2-${{ hashFiles('scripts/run-x32-qemu-ci.sh') }}
+
+      - name: Save libuv-x32 cache
+        if: always() && steps.libuv-x32-cache.outputs.cache-hit != 'true' && hashFiles('build/deps/libuv-x32/libuv.a') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: build/deps/libuv-x32
+          key: libuv-x32-v1-${{ hashFiles('deps/libuv.pin', 'scripts/build-libuv-x32.sh') }}
+
+      - name: Save WebKit headers & JSCOnly (linux-x32 CLoop) cache
+        if: always() && steps.jsc-x32-cache.outputs.cache-hit != 'true' && hashFiles('build/jsc-x32/lib/libJavaScriptCore.a') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/jsc-x32
+            deps/webkit/Source/JavaScriptCore
+            deps/webkit/Source/WTF
+            deps/webkit/Source/bmalloc
+          key: jsc-x32-v1-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-x32.sh') }}
 
       - name: Upload reports
         if: always()
