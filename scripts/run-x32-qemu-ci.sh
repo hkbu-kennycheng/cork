@@ -5,8 +5,10 @@
 # Most Linux distributions (including GitHub-hosted ubuntu-latest runners)
 # ship kernels with CONFIG_X86_X32_DISABLED=y or without CONFIG_X86_X32_ABI,
 # so x32 containers cannot execute directly on the host kernel. This script:
-#   1. Locates (or downloads) an x32-capable x86_64 Linux kernel.
-#   2. Exports the Gentoo x32 Docker image into a sparse ext4 rootfs image.
+#   1. Locates (or downloads) an x32-capable x86_64 Linux kernel (verifying
+#      CONFIG_X86_X32_ABI=y, falling back to Debian's amd64 kernel if needed).
+#   2. Exports the Gentoo x32 Docker image into a sparse ext4 rootfs image,
+#      pruning Docker layers immediately to minimize peak disk usage.
 #   3. Builds a minimal busybox initramfs with virtio + ext4 + 9p drivers.
 #   4. Boots qemu-system-x86_64 with `syscall.x32=y` (using KVM if available,
 #      otherwise TCG), mounts the Cork repo via 9p at /cork, runs the guest
@@ -51,13 +53,41 @@ check_kernel_x32() {
   [[ -r "${cfg}" ]] && grep -q "^CONFIG_X86_X32_ABI=y" "${cfg}"
 }
 
+download_debian_x32_kernel() {
+  echo "[x32-qemu] Fetching Debian bookworm amd64 kernel (CONFIG_X86_X32_ABI=y)..."
+  rm -rf "${VM_DIR}/kernel"
+  mkdir -p "${VM_DIR}/kernel"
+  local mirror="https://deb.debian.org/debian"
+  local pkg_path
+  pkg_path="$(curl -fsSL "${mirror}/dists/bookworm/main/binary-amd64/Packages.xz" \
+    | xz -dc \
+    | awk '
+      /^Package: linux-image-6\.1\.[0-9]+-[0-9]+-amd64$/ { found=1 }
+      found && /^Filename: / { print $2; exit }
+      /^$/ { found=0 }
+    ')"
+  if [[ -z "${pkg_path}" ]]; then
+    pkg_path="$(curl -fsSL "${mirror}/dists/trixie/main/binary-amd64/Packages.xz" \
+      | xz -dc \
+      | awk '
+        /^Package: linux-image-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-amd64$/ { found=1 }
+        found && /^Filename: / { print $2; exit }
+        /^$/ { found=0 }
+      ')"
+  fi
+  [[ -n "${pkg_path}" ]] || { echo "ERROR: Failed to locate Debian amd64 kernel package" >&2; exit 1; }
+  echo "[x32-qemu] Downloading ${mirror}/${pkg_path}..."
+  curl -fsSL "${mirror}/${pkg_path}" -o "${VM_DIR}/kernel/kpkg.deb"
+  dpkg-deb -x "${VM_DIR}/kernel/kpkg.deb" "${VM_DIR}/kernel"
+  rm -f "${VM_DIR}/kernel/kpkg.deb"
+}
+
 HOST_REL="$(uname -r)"
 if check_kernel_x32 "/boot/config-${HOST_REL}" && [[ -r "/boot/vmlinuz-${HOST_REL}" ]]; then
   VMLINUZ="/boot/vmlinuz-${HOST_REL}"
   MOD_DIR="/lib/modules/${HOST_REL}"
   echo "[x32-qemu] Using host kernel ${HOST_REL} (CONFIG_X86_X32_ABI=y)"
 else
-  # Check any installed /boot/config-*
   for cfg in /boot/config-*; do
     [[ -r "${cfg}" ]] || continue
     rel="${cfg#/boot/config-}"
@@ -71,35 +101,31 @@ else
 fi
 
 if [[ -z "${VMLINUZ}" ]]; then
-  echo "[x32-qemu] Host kernel lacks CONFIG_X86_X32_ABI=y; installing linux-image-generic..."
-  mkdir -p "${VM_DIR}/kernel"
-  if [[ -z "$(find "${VM_DIR}/kernel/boot" -maxdepth 1 -name 'vmlinuz-*' 2>/dev/null)" ]]; then
-    sudo apt-get update -qq
-    KPKG="$(apt-cache depends linux-image-generic | awk '/Depends: linux-image-[0-9]/{print $2; exit}')"
-    if [[ -z "${KPKG}" ]]; then
-      KPKG="$(apt-cache depends linux-image-amd64 2>/dev/null | awk '/Depends: linux-image-/{print $2; exit}')"
+  if [[ ! -f "${VM_DIR}/vmlinuz" || ! -f "${VM_DIR}/initrd.img" ]]; then
+    download_debian_x32_kernel
+    VMLINUZ="$(find "${VM_DIR}/kernel/boot" -maxdepth 1 -name 'vmlinuz-*' | head -n 1)"
+    KREL="${VMLINUZ##*/vmlinuz-}"
+    KCFG="${VM_DIR}/kernel/boot/config-${KREL}"
+    if ! check_kernel_x32 "${KCFG}"; then
+      echo "ERROR: Extracted kernel ${KREL} does not have CONFIG_X86_X32_ABI=y" >&2
+      exit 1
     fi
-    [[ -n "${KPKG}" ]] || { echo "ERROR: Could not find a generic x86_64 kernel package" >&2; exit 1; }
-    echo "[x32-qemu] Downloading ${KPKG}..."
-    ( cd "${VM_DIR}/kernel" && apt-get download "${KPKG}" && dpkg-deb -x "${KPKG}"*.deb . && rm -f "${KPKG}"*.deb )
-    # Also fetch matching extra modules if Ubuntu splits virtio/9p into linux-modules-*
-    MPKG="${KPKG/linux-image-/linux-modules-}"
-    if apt-cache show "${MPKG}" >/dev/null 2>&1; then
-      echo "[x32-qemu] Downloading ${MPKG}..."
-      ( cd "${VM_DIR}/kernel" && apt-get download "${MPKG}" && dpkg-deb -x "${MPKG}"*.deb . && rm -f "${MPKG}"*.deb )
-    fi
+    MOD_DIR="${VM_DIR}/kernel/lib/modules/${KREL}"
+    [[ -d "${MOD_DIR}" ]] || MOD_DIR="${VM_DIR}/kernel/usr/lib/modules/${KREL}"
+    echo "[x32-qemu] Verified CONFIG_X86_X32_ABI=y in Debian kernel ${KREL}"
+  else
+    VMLINUZ="${VM_DIR}/vmlinuz"
   fi
-  VMLINUZ="$(find "${VM_DIR}/kernel/boot" -maxdepth 1 -name 'vmlinuz-*' | head -n 1)"
-  KREL="${VMLINUZ##*/vmlinuz-}"
-  MOD_DIR="${VM_DIR}/kernel/lib/modules/${KREL}"
-  [[ -d "${MOD_DIR}" ]] || MOD_DIR="${VM_DIR}/kernel/usr/lib/modules/${KREL}"
-  echo "[x32-qemu] Extracted kernel ${KREL} -> ${VMLINUZ}"
 fi
 
-# Make kernel readable by current user if root-only
-if [[ ! -r "${VMLINUZ}" ]]; then
-  sudo cp "${VMLINUZ}" "${VM_DIR}/vmlinuz"
-  sudo chmod 644 "${VM_DIR}/vmlinuz"
+# Copy kernel to VM_DIR/vmlinuz so it is readable and independent of extracted dir
+if [[ "${VMLINUZ}" != "${VM_DIR}/vmlinuz" ]]; then
+  if [[ -r "${VMLINUZ}" ]]; then
+    cp "${VMLINUZ}" "${VM_DIR}/vmlinuz"
+  else
+    sudo cp "${VMLINUZ}" "${VM_DIR}/vmlinuz"
+    sudo chmod 644 "${VM_DIR}/vmlinuz"
+  fi
   VMLINUZ="${VM_DIR}/vmlinuz"
 fi
 
@@ -118,7 +144,7 @@ if [[ ! -f "${INITRD}" ]]; then
     ln -sf busybox "${IR}/bin/${cmd}"
   done
 
-  # Copy required kernel modules (decompressing .zst/.xz/.gz if needed so busybox insmod can load them)
+  # virtio_ring must be loaded before virtio; crc32c_generic + libcrc32c before ext4.
   NEEDED_MODS=(
     virtio_ring virtio virtio_pci_modern_dev virtio_pci_legacy_dev virtio_pci
     virtio_blk
@@ -163,6 +189,7 @@ exec switch_root /mnt /sbin/vm-init
 INIT_EOF
   chmod +x "${IR}/init"
   ( cd "${IR}" && find . | cpio -H newc -o --quiet | gzip -1 > "${INITRD}" )
+  rm -rf "${IR}" "${VM_DIR}/kernel"
 fi
 
 # ---------------------------------------------------------------------------
@@ -171,17 +198,21 @@ fi
 ROOTFS_IMG="${VM_DIR}/rootfs.img"
 if [[ ! -f "${ROOTFS_IMG}" ]]; then
   echo "[x32-qemu] Pulling and exporting ${IMAGE} into ext4 rootfs..."
+  df -h / "${VM_DIR}" || true
   ROOTFS_DIR="${VM_DIR}/rootfs"
-  rm -rf "${ROOTFS_DIR}"
+  sudo rm -rf "${ROOTFS_DIR}"
   mkdir -p "${ROOTFS_DIR}"
 
   docker pull -q "${IMAGE}"
   CID="$(docker create "${IMAGE}" /bin/true)"
   trap 'docker rm -f "${CID}" >/dev/null 2>&1 || true' EXIT
-  # Extract as root so Gentoo file permissions/ownership are preserved cleanly.
   docker export "${CID}" | sudo tar -xf - -C "${ROOTFS_DIR}"
   docker rm -f "${CID}" >/dev/null 2>&1 || true
   trap - EXIT
+
+  # Reclaim Docker image layers immediately before creating rootfs.img!
+  docker rmi -f "${IMAGE}" >/dev/null 2>&1 || true
+  docker system prune -af >/dev/null 2>&1 || true
 
   sudo mkdir -p "${ROOTFS_DIR}/cork" "${ROOTFS_DIR}/proc" "${ROOTFS_DIR}/sys" "${ROOTFS_DIR}/dev" "${ROOTFS_DIR}/tmp" "${ROOTFS_DIR}/run"
   printf 'nameserver 10.0.2.3\nnameserver 8.8.8.8\n' | sudo tee "${ROOTFS_DIR}/etc/resolv.conf" >/dev/null
@@ -225,6 +256,7 @@ VMINIT_EOF
   sudo /sbin/mke2fs -q -t ext4 -d "${ROOTFS_DIR}" -F "${ROOTFS_IMG}"
   sudo chown "$(id -u):$(id -g)" "${ROOTFS_IMG}"
   sudo rm -rf "${ROOTFS_DIR}"
+  df -h / "${VM_DIR}" || true
 fi
 
 # ---------------------------------------------------------------------------
