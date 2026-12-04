@@ -322,6 +322,9 @@ cp "${GUEST_SCRIPT}" "${REPO_ROOT}/.x32-ci-guest.sh"
 chmod +x "${REPO_ROOT}/.x32-ci-guest.sh"
 rm -f "${REPO_ROOT}/.x32-ci-exit"
 
+if [[ -e /dev/kvm && ! ( -r /dev/kvm && -w /dev/kvm ) ]]; then
+  sudo chmod 666 /dev/kvm 2>/dev/null || true
+fi
 ACCEL_ARGS=(-accel tcg -cpu max)
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then
   ACCEL_ARGS=(-enable-kvm -cpu host)
@@ -339,6 +342,7 @@ qemu-system-x86_64 \
   -initrd "${INITRD}" \
   -append "console=ttyS0 syscall.x32=y root=/dev/vda rw panic=1 quiet" \
   -drive "file=${ROOTFS_IMG},format=raw,if=virtio" \
+  -snapshot \
   -virtfs "local,path=${REPO_ROOT},mount_tag=hostshare,security_model=none,id=hostshare" \
   -nographic \
   -no-reboot

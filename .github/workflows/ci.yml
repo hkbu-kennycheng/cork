@@ -234,7 +234,7 @@ jobs:
   build-x32:
     name: Build B · linux-x32 (QEMU)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -253,7 +253,8 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends             qemu-system-x86 qemu-utils busybox-static cpio gzip xz-utils zstd e2fsprogs
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 qemu-utils busybox-static cpio gzip xz-utils zstd e2fsprogs
 
       - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
         shell: bash
@@ -271,16 +272,29 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build-x32
-          cargo build             --manifest-path rust/cork_rust/Cargo.toml             --target-dir "$PWD/build-x32/rust-target"             --release             --target x86_64-unknown-linux-gnux32
+          cargo build \
+            --manifest-path rust/cork_rust/Cargo.toml \
+            --target-dir "$PWD/build-x32/rust-target" \
+            --release \
+            --target x86_64-unknown-linux-gnux32
           LIB="$PWD/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
           test -s "${LIB}"
           ls -lh "${LIB}"
-          # Verify archive members are ELF32 x86-64 (x32 ILP32 ABI)
           FIRST_OBJ="$(ar t "${LIB}" | grep -m1 '\.o$')"
           ar p "${LIB}" "${FIRST_OBJ}" > /tmp/cork_x32_member.o
           file /tmp/cork_x32_member.o
           file /tmp/cork_x32_member.o | grep -q "ELF 32-bit LSB relocatable, x86-64"
           rm -f /tmp/cork_x32_member.o
+
+      - name: Cache QEMU x32 VM (kernel, initrd, rootfs)
+        id: vm-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/cork-x32-vm/vmlinuz
+            /tmp/cork-x32-vm/initrd.img
+            /tmp/cork-x32-vm/rootfs.img
+          key: x32-qemu-vm-v1-${{ hashFiles('scripts/run-x32-qemu-ci.sh') }}
 
       - name: Cache libuv-x32
         id: libuv-x32-cache
@@ -289,52 +303,170 @@ jobs:
           path: build/deps/libuv-x32
           key: libuv-x32-v1-${{ hashFiles('deps/libuv.pin', 'scripts/build-libuv-x32.sh') }}
 
-      - name: Pre-fetch libuv source tarball on host (if cache miss)
-        if: steps.libuv-x32-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          source deps/libuv.pin
-          mkdir -p deps/.cache
-          curl -fsSL "$LIBUV_URL" -o "deps/.cache/libuv-$LIBUV_TAG.tar.gz"
-          echo "$LIBUV_SHA256  deps/.cache/libuv-$LIBUV_TAG.tar.gz" | sha256sum -c -
-          tar -xzf "deps/.cache/libuv-$LIBUV_TAG.tar.gz" -C deps/
+      - name: Cache WebKit headers & JSCOnly (linux-x32 CLoop)
+        id: jsc-x32-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/jsc-x32
+            deps/webkit/Source/JavaScriptCore
+            deps/webkit/Source/WTF
+            deps/webkit/Source/bmalloc
+          key: jsc-x32-v1-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-x32.sh') }}
 
-      - name: Build & test Cork (linux-x32) inside Gentoo x32 QEMU VM
+      - name: Cache upstream Node.js tests
+        id: node-tests-cache
+        uses: actions/cache@v4
+        with:
+          path: tests/vendor/node
+          key: node-tests-${{ env.NODE_TEST_VERSION }}
+
+      - name: Pre-fetch sources & Node tests on host (on cache misses)
         shell: bash
         run: |
           set -euo pipefail
-          cat > /tmp/cork-x32-guest-build.sh <<'GUEST_EOF'
+          if [ ! -f build/deps/libuv-x32/libuv.a ]; then
+            source deps/libuv.pin
+            mkdir -p deps/.cache
+            curl -fsSL "$LIBUV_URL" -o "deps/.cache/libuv-$LIBUV_TAG.tar.gz"
+            echo "$LIBUV_SHA256  deps/.cache/libuv-$LIBUV_TAG.tar.gz" | sha256sum -c -
+            tar -xzf "deps/.cache/libuv-$LIBUV_TAG.tar.gz" -C deps/
+          fi
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm 2>/dev/null || true
+          fi
+          if [ ! -f build/jsc-x32/lib/libJavaScriptCore.a ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            REF="$(awk '/^ref:/{print $2}' deps/webkit.pin)"
+            echo "==> Shallow-cloning WebKit ${REF} on host for x32 JSC build"
+            rm -rf deps/webkit
+            git clone --depth 1 --branch "${REF##refs/tags/}" \
+              "$(awk '/^repo:/{print $2}' deps/webkit.pin)" deps/webkit
+          fi
+          if [ ! -r "tests/vendor/node/UPSTREAM_VERSION" ] \
+            || [ "$(cat tests/vendor/node/UPSTREAM_VERSION)" != "${NODE_TEST_VERSION}" ]; then
+            scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
+          fi
+          if command -v npm >/dev/null 2>&1; then
+            npm --prefix tests/npm-smoke/packages ci --no-audit --no-fund
+          fi
+
+      - name: Build & test Cork (linux-x32) + Node-compat suites inside Gentoo x32 QEMU VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          HAS_KVM="0"
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then HAS_KVM="1"; fi
+          cat > /tmp/cork-x32-guest-build.sh <<GUEST_EOF
           #!/bin/bash
           set -euo pipefail
+          HAS_KVM="${HAS_KVM}"
           echo "=== Guest x32 environment verification ==="
           uname -a
           gcc -dumpmachine
           file /bin/bash
           file /bin/bash | grep -q "ELF 32-bit LSB"
+          JOBS="\$(nproc)"
 
           # 1. Build pinned libuv-x32 if not restored from cache
           if [ ! -f /cork/build/deps/libuv-x32/libuv.a ]; then
             source /cork/deps/libuv.pin
-            UV_SRC="/cork/deps/libuv-${LIBUV_TAG#v}"
-            echo "=== Building libuv-x32 (${LIBUV_TAG}) ==="
-            cmake -S "${UV_SRC}" -B /tmp/libuv-x32-build -G Ninja               -DCMAKE_BUILD_TYPE=RelWithDebInfo               -DLIBUV_BUILD_SHARED=OFF -DBUILD_TESTING=OFF               -DCMAKE_C_FLAGS="-mx32 -O2 -g -fPIC -D_GNU_SOURCE"               -DCMAKE_EXE_LINKER_FLAGS="-mx32"
-            cmake --build /tmp/libuv-x32-build --target uv_a -j "$(nproc)"
+            UV_SRC="/cork/deps/libuv-\${LIBUV_TAG#v}"
+            echo "=== Building libuv-x32 (\${LIBUV_TAG}) ==="
+            cmake -S "\${UV_SRC}" -B /tmp/libuv-x32-build -G Ninja \
+              -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DLIBUV_BUILD_SHARED=OFF -DBUILD_TESTING=OFF \
+              -DCMAKE_C_FLAGS="-mx32 -O2 -g -fPIC -D_GNU_SOURCE" \
+              -DCMAKE_EXE_LINKER_FLAGS="-mx32"
+            cmake --build /tmp/libuv-x32-build --target uv_a -j "\${JOBS}"
             mkdir -p /cork/build/deps/libuv-x32/include
             cp /tmp/libuv-x32-build/libuv.a /cork/build/deps/libuv-x32/libuv.a
-            cp -r "${UV_SRC}/include/"* /cork/build/deps/libuv-x32/include/
+            cp -r "\${UV_SRC}/include/"* /cork/build/deps/libuv-x32/include/
           fi
 
-          # 2. Configure, build & CTest Cork (x32 host shell + Rust x32 core)
+          # 2. Build static JSCOnly (x32 CLoop) on cache miss when KVM is active
+          if [ ! -f /cork/build/jsc-x32/lib/libJavaScriptCore.a ]; then
+            if [ "\${HAS_KVM}" = "1" ] && [ -f /cork/deps/webkit/CMakeLists.txt ]; then
+              echo "=== Building static JSCOnly (x32 CLoop) under KVM ==="
+              JOBS="\${JOBS}" /cork/scripts/build-jsc-x32.sh
+              # Flatten thin static archives before pruning intermediate .o files
+              for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
+                p="/cork/build/jsc-x32/lib/\${lib}"
+                if [ -f "\${p}" ] && head -c 7 "\${p}" | grep -q "!<thin>"; then
+                  printf "CREATE %s.fat\nADDLIB %s\nSAVE\nEND\n" "\${p}" "\${p}" | ar -M
+                  mv "\${p}.fat" "\${p}"
+                fi
+              done
+              find /cork/build/jsc-x32/Source -name '*.o' -delete 2>/dev/null || true
+              rm -rf /cork/build/jsc-x32/bin
+            else
+              echo "=== Skipping jsc-x32 build (no KVM available for cold WebKit build); running x32 host-shell CTest ==="
+            fi
+          fi
+
+          # 3. Configure, build & CTest Cork (x32)
           echo "=== Building Cork (x32) ==="
           RUST_X32_LIB="/cork/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
-          cmake -S /cork -B /tmp/cork-build-x32 -G Ninja             -DCMAKE_BUILD_TYPE=RelWithDebInfo             -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++             -DCMAKE_C_FLAGS="-mx32 -O2 -g"             -DCMAKE_CXX_FLAGS="-mx32 -O2 -g"             -DCMAKE_EXE_LINKER_FLAGS="-mx32"             -DCMAKE_SHARED_LINKER_FLAGS="-mx32"             -DCMAKE_MODULE_LINKER_FLAGS="-mx32"             -DCORK_ABI=x32             -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32             -DCORK_RUST_PREBUILT_LIB="${RUST_X32_LIB}"
-          cmake --build /tmp/cork-build-x32 -j "$(nproc)"
+          JSC_ARGS=()
+          HAS_JSC="0"
+          if [ -f /cork/build/jsc-x32/lib/libJavaScriptCore.a ]; then
+            HAS_JSC="1"
+            JSC_ARGS=(-DCORK_ENABLE_JSC=ON -DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32)
+          fi
+          cmake -S /cork -B /tmp/cork-build-x32 -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+            -DCMAKE_C_FLAGS="-mx32 -O2 -g" \
+            -DCMAKE_CXX_FLAGS="-mx32 -O2 -g" \
+            -DCMAKE_EXE_LINKER_FLAGS="-mx32" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-mx32" \
+            -DCMAKE_MODULE_LINKER_FLAGS="-mx32" \
+            -DCORK_ABI=x32 \
+            -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32 \
+            -DCORK_RUST_PREBUILT_LIB="\${RUST_X32_LIB}" \
+            "\${JSC_ARGS[@]}"
+          cmake --build /tmp/cork-build-x32 -j "\${JOBS}"
 
           echo "=== Running x32 CTest suite ==="
           ctest --test-dir /tmp/cork-build-x32 --timeout 30 --output-on-failure
+
+          # 4. Run Node-compat suites (Waves 1-5 + os) & npm smoke when JSC is enabled
+          if [ "\${HAS_JSC}" = "1" ]; then
+            echo "=== Running x32 N-API, npm smoke & Node-compat suites ==="
+            /tmp/cork-build-x32/cork /cork/tests/npm-smoke/run_smoke.js
+            if [ -d /cork/tests/npm-smoke/packages/node_modules ]; then
+              /tmp/cork-build-x32/cork /cork/tests/npm-smoke/packages/run_matrix.js
+            fi
+            mkdir -p /cork/reports/x32/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,os} /tmp/x32-napi-addons
+            python3 /cork/scripts/build-upstream-napi-addons.py --arch-mode x32 \
+              --out-root /tmp/x32-napi-addons --jobs "\${JOBS}"
+            export CORK_NAPI_ADDON_ROOT=/tmp/x32-napi-addons
+            run_compat() {
+              python3 /cork/tests/node-compat/run.py --arch-mode x32 --binary /tmp/cork-build-x32/cork \
+                --no-strict --jobs "\${JOBS}" "\$@"
+            }
+            run_compat --suite parallel --wave wave1-primitives --report-dir /cork/reports/x32/w1
+            run_compat --suite parallel --wave wave2-core-loop --report-dir /cork/reports/x32/w2p
+            run_compat --suite sequential --wave wave2-core-loop --report-dir /cork/reports/x32/w2s
+            run_compat --suite parallel --wave wave3-modules-fs --report-dir /cork/reports/x32/w3p
+            run_compat --suite es-module --wave wave3-modules-fs --report-dir /cork/reports/x32/w3e
+            run_compat --suite sequential --wave wave3-modules-fs --report-dir /cork/reports/x32/w3s
+            run_compat --suite parallel --wave wave4-net-crypto-wpt --report-dir /cork/reports/x32/w4p
+            run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir /cork/reports/x32/w4w
+            run_compat --suite js-native-api --wave wave5-napi --report-dir /cork/reports/x32/w5-napi
+            run_compat --suite node-api --wave wave5-napi --report-dir /cork/reports/x32/w5-napi
+            run_compat --suite parallel --filter test-os --report-dir /cork/reports/x32/os
+            /tmp/cork-build-x32/cork /cork/tests/bench/run_benchmarks.js --json /cork/reports/x32/bench.json
+          fi
           GUEST_EOF
           scripts/run-x32-qemu-ci.sh /tmp/cork-x32-guest-build.sh
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-compat-reports-x32
+          path: reports/
+          if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
   # Build C — native x86_64 Release with JSCOnly JIT (LLInt + Baseline + DFG)
