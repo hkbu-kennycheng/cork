@@ -4,14 +4,11 @@
 #include <cstdint>
 #include <cstdio>
 
-#if defined(CORK_ENABLE_RUST)
 #include <memory>
 #include "cork_rust.h"
-#endif
 
 namespace cork {
 
-#if defined(CORK_ENABLE_RUST)
 namespace {
 
 void InvokeAndDeleteImmediateCb(void* p) {
@@ -28,12 +25,9 @@ void RunCheckpointTrampoline(void* p) {
 }
 
 }  // namespace
-#endif
 
 EventLoop::EventLoop() : timers_(&loop_) {
-#if defined(CORK_ENABLE_RUST)
   rust_immediates_ = cork_rust_immediate_new();
-#endif
   uv_loop_init(&loop_);
   uv_loop_set_data(&loop_, this);
   // Now that the loop is initialised, bring up the timer wheel's uv_timer_t.
@@ -85,12 +79,10 @@ EventLoop::~EventLoop() {
       if (uv_loop_close(&loop_) != UV_EBUSY) break;
     }
   }
-#if defined(CORK_ENABLE_RUST)
   if (rust_immediates_) {
     cork_rust_immediate_free(rust_immediates_, DeleteImmediateCb);
     rust_immediates_ = nullptr;
   }
-#endif
 }
 
 void EventLoop::OnTickKick(uv_async_t* /*handle*/) {
@@ -100,13 +92,8 @@ void EventLoop::OnTickKick(uv_async_t* /*handle*/) {
 }
 
 uint64_t EventLoop::SetImmediate(Callback cb) {
-#if defined(CORK_ENABLE_RUST)
   const uint64_t id = cork_rust_immediate_enqueue(
       rust_immediates_, new Callback(std::move(cb)));
-#else
-  const uint64_t id = next_immediate_id_++;
-  immediates_.push_back(ImmediateEntry{id, std::move(cb)});
-#endif
   if (!check_armed_) {
     uv_check_start(&check_handle_, OnCheck);
     uv_timer_start(&kick_timer_, OnKickTimer, 0, 0);
@@ -116,35 +103,15 @@ uint64_t EventLoop::SetImmediate(Callback cb) {
 }
 
 void EventLoop::ClearImmediate(uint64_t id) {
-#if defined(CORK_ENABLE_RUST)
   cork_rust_immediate_clear(rust_immediates_, id, DeleteImmediateCb);
-#else
-  immediates_.erase(
-      std::remove_if(immediates_.begin(), immediates_.end(),
-                     [id](const ImmediateEntry& e) { return e.id == id; }),
-      immediates_.end());
-  for (auto& entry : current_turn_) {
-    if (entry.id == id) {
-      entry.cb = nullptr;
-    }
-  }
-#endif
 }
 
 void EventLoop::DeferCheckpointOnce() {
-#if defined(CORK_ENABLE_RUST)
   cork_rust_immediate_defer_checkpoint_once(rust_immediates_);
-#else
-  defer_checkpoint_once_ = true;
-#endif
 }
 
 size_t EventLoop::ImmediateCount() const {
-#if defined(CORK_ENABLE_RUST)
   return cork_rust_immediate_size(rust_immediates_);
-#else
-  return immediates_.size();
-#endif
 }
 
 void EventLoop::RunCheckpoint() {
@@ -175,30 +142,8 @@ void EventLoop::OnKickTimer(uv_timer_t* handle) {
 }
 
 void EventLoop::DrainImmediateTurn() {
-#if defined(CORK_ENABLE_RUST)
   cork_rust_immediate_drain_turn(rust_immediates_, InvokeAndDeleteImmediateCb,
                                  RunCheckpointTrampoline, this);
-#else
-  if (ImmediateCount() == 0) return;
-  current_turn_.clear();
-  current_turn_.swap(immediates_);
-  defer_checkpoint_once_ = false;
-  bool deferred = false;
-  for (size_t i = 0; i < current_turn_.size(); ++i) {
-    Callback cb = std::move(current_turn_[i].cb);
-    if (!cb) continue;
-    cb();
-    if (defer_checkpoint_once_) {
-      defer_checkpoint_once_ = false;
-      deferred = true;
-    } else if (!deferred) {
-      // After each immediate, drain nextTick + microtasks (Node semantics).
-      RunCheckpoint();
-    }
-  }
-  current_turn_.clear();
-  if (deferred) RunCheckpoint();
-#endif
 }
 
 void EventLoop::OnCheck(uv_check_t* handle) {

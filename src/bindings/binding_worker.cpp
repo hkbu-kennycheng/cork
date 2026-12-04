@@ -36,9 +36,7 @@
 #include <unordered_map>
 #include <vector>
 
-#if defined(CORK_ENABLE_RUST)
 #include "cork_rust.h"
-#endif
 
 namespace cork {
 namespace bindings {
@@ -54,14 +52,6 @@ struct SerializedMsg {
 struct PortState {
   int32_t id = 0;
   std::mutex mu;
-#if !defined(CORK_ENABLE_RUST)
-  std::weak_ptr<PortState> peer;
-  std::deque<SerializedMsg> queue;
-  bool closed = false;
-  bool started = false;
-  bool refed = true;
-  uv_async_t* wake = nullptr;
-#endif
   JSC::JSGlobalObject* owner_global = nullptr;
   JSC::Strong<JSC::Unknown> on_message;
   JSC::Strong<JSC::Unknown> on_close;
@@ -95,7 +85,6 @@ struct WorkerState {
     std::string data;
   };
   std::mutex event_mu;
-#if defined(CORK_ENABLE_RUST)
   CorkRustWorkerEvents* rust_events = nullptr;
   WorkerState() : rust_events(cork_rust_worker_events_new()) {}
   ~WorkerState() {
@@ -104,14 +93,6 @@ struct WorkerState {
       rust_events = nullptr;
     }
   }
-#else
-  bool online_pending = false;
-  bool exit_pending = false;
-  int32_t exit_code = 0;
-  std::string error_message;
-  std::deque<StdioChunk> stdio_chunks;
-  uv_async_t* parent_wake = nullptr;
-#endif
   JSC::JSGlobalObject* parent_global = nullptr;
   JSC::Strong<JSC::Unknown> parent_on_event;
   bool joined = false;
@@ -124,25 +105,15 @@ bool WorkerStdioCallback(void* user, int fd, const char* data, size_t len) {
     return false;
   }
   if (len > 0) {
-#if defined(CORK_ENABLE_RUST)
     auto* wake = static_cast<uv_async_t*>(cork_rust_worker_events_push_stdio(
         st->rust_events, static_cast<int32_t>(fd),
         reinterpret_cast<const uint8_t*>(data), len));
     if (wake) uv_async_send(wake);
-#else
-    std::lock_guard<std::mutex> lk(st->event_mu);
-    st->stdio_chunks.push_back(
-        WorkerState::StdioChunk{fd, std::string(data, len)});
-    if (st->parent_wake) uv_async_send(st->parent_wake);
-#endif
   }
   return true;
 }
 
 std::mutex g_registry_mu;
-#if !defined(CORK_ENABLE_RUST)
-int32_t g_next_port_id = 1;
-#endif
 int32_t g_next_thread_id = 1;
 std::unordered_map<int32_t, std::shared_ptr<PortState>> g_ports;
 std::unordered_map<int32_t, std::shared_ptr<WorkerState>> g_workers;
@@ -266,7 +237,6 @@ void ExtractMsgFromArgs(JSC::JSGlobalObject* global,
 }
 
 void DrainPortOnOwnerThread(PortState* port) {
-#if defined(CORK_ENABLE_RUST)
   void** raw_msgs = nullptr;
   size_t raw_count = 0;
   uint8_t is_closed = 0;
@@ -325,63 +295,6 @@ void DrainPortOnOwnerThread(PortState* port) {
       CloseAsyncHandle(w);
     }
   }
-#else
-  std::deque<SerializedMsg> local;
-  bool should_close = false;
-  JSC::JSGlobalObject* global = nullptr;
-  JSC::JSValue on_msg_fn;
-  JSC::JSValue on_close_fn;
-  {
-    std::lock_guard<std::mutex> lk(port->mu);
-    if (!port->owner_global) return;
-    global = port->owner_global;
-    if (port->started && !port->queue.empty()) {
-      local.swap(port->queue);
-    }
-    should_close = port->closed;
-    if (port->on_message) on_msg_fn = port->on_message.get();
-    if (port->on_close) on_close_fn = port->on_close.get();
-  }
-
-  JSC::VM& vm = global->vm();
-  JSC::JSLockHolder lock(vm);
-  auto scope = DECLARE_CATCH_SCOPE(vm);
-
-  if (!local.empty() && on_msg_fn && on_msg_fn.isObject()) {
-    JSC::JSObject* fn_obj = on_msg_fn.getObject();
-    auto call_data = JSC::getCallData(fn_obj);
-    if (call_data.type != JSC::CallData::Type::None) {
-      for (auto& msg : local) {
-        JSC::MarkedArgumentBuffer args;
-        args.append(BuildMsgObject(global, msg));
-        JSC::call(global, fn_obj, call_data, JSC::jsUndefined(), args);
-        if (scope.exception()) (void)scope.tryClearException();
-      }
-      DrainTicks(global);
-      vm.drainMicrotasks();
-      DrainTicks(global);
-    }
-  }
-
-  if (should_close && on_close_fn && on_close_fn.isObject()) {
-    JSC::JSObject* fn_obj = on_close_fn.getObject();
-    auto call_data = JSC::getCallData(fn_obj);
-    if (call_data.type != JSC::CallData::Type::None) {
-      JSC::MarkedArgumentBuffer args;
-      JSC::call(global, fn_obj, call_data, JSC::jsUndefined(), args);
-      if (scope.exception()) (void)scope.tryClearException();
-    }
-    std::lock_guard<std::mutex> lk(port->mu);
-    port->on_message.clear();
-    port->on_close.clear();
-    port->owner_global = nullptr;
-    if (port->wake) {
-      uv_async_t* w = port->wake;
-      port->wake = nullptr;
-      CloseAsyncHandle(w);
-    }
-  }
-#endif
 }
 
 // createChannel() -> [id1, id2]
@@ -389,24 +302,12 @@ JSC::EncodedJSValue JsCreateChannel(JSC::JSGlobalObject* global,
                                                   JSC::CallFrame*) {
   auto p1 = std::make_shared<PortState>();
   auto p2 = std::make_shared<PortState>();
-#if defined(CORK_ENABLE_RUST)
   cork_rust_port_create_channel(&p1->id, &p2->id);
   {
     std::lock_guard<std::mutex> lk(g_registry_mu);
     g_ports[p1->id] = p1;
     g_ports[p2->id] = p2;
   }
-#else
-  {
-    std::lock_guard<std::mutex> lk(g_registry_mu);
-    p1->id = g_next_port_id++;
-    p2->id = g_next_port_id++;
-    p1->peer = p2;
-    p2->peer = p1;
-    g_ports[p1->id] = p1;
-    g_ports[p2->id] = p2;
-  }
-#endif
   JSC::VM& vm = global->vm();
   JSC::JSArray* arr = JSC::JSArray::tryCreate(
       vm, global->arrayStructureForIndexingTypeDuringAllocation(JSC::ArrayWithContiguous), 2);
@@ -427,7 +328,6 @@ JSC::EncodedJSValue JsAttachPort(JSC::JSGlobalObject* global,
   uv_loop_s* loop = event_loop();
   if (!loop) return JSC::JSValue::encode(JSC::jsBoolean(false));
 
-#if defined(CORK_ENABLE_RUST)
   uv_async_t* candidate = nullptr;
   if (!cork_rust_port_get_wake(id)) {
     candidate = new uv_async_t{};
@@ -555,155 +455,6 @@ JSC::EncodedJSValue JsReceiveMessageOnPort(
   std::unique_ptr<SerializedMsg> msg(static_cast<SerializedMsg*>(raw));
   return JSC::JSValue::encode(BuildMsgObject(global, *msg));
 }
-#else
-  std::lock_guard<std::mutex> lk(port->mu);
-  if (port->closed) return JSC::JSValue::encode(JSC::jsBoolean(false));
-  port->owner_global = global;
-  JSC::VM& vm = global->vm();
-  if (on_msg.isObject()) port->on_message.set(vm, on_msg);
-  if (on_cls.isObject()) port->on_close.set(vm, on_cls);
-
-  if (!port->wake) {
-    port->wake = new uv_async_t{};
-    port->wake->data = port.get();
-    uv_async_init(loop, port->wake, [](uv_async_t* h) {
-      auto* p = static_cast<PortState*>(h->data);
-      DrainPortOnOwnerThread(p);
-    });
-    if (!port->started || !port->refed) {
-      uv_unref(reinterpret_cast<uv_handle_t*>(port->wake));
-    }
-  }
-  if (port->started && !port->queue.empty() && port->wake) {
-    uv_async_send(port->wake);
-  }
-  return JSC::JSValue::encode(JSC::jsBoolean(true));
-}
-
-// startPort(id)
-JSC::EncodedJSValue JsStartPort(JSC::JSGlobalObject* global,
-                                              JSC::CallFrame* call_frame) {
-  int32_t id = call_frame->argument(0).toInt32(global);
-  auto port = LookupPort(id);
-  if (!port) return JSC::JSValue::encode(JSC::jsUndefined());
-  std::lock_guard<std::mutex> lk(port->mu);
-  port->started = true;
-  if (port->wake) {
-    if (port->refed) uv_ref(reinterpret_cast<uv_handle_t*>(port->wake));
-    if (!port->queue.empty()) uv_async_send(port->wake);
-  }
-  return JSC::JSValue::encode(JSC::jsUndefined());
-}
-
-// refPort(id, refed)
-JSC::EncodedJSValue JsRefPort(JSC::JSGlobalObject* global,
-                                            JSC::CallFrame* call_frame) {
-  int32_t id = call_frame->argument(0).toInt32(global);
-  bool refed = call_frame->argument(1).toBoolean(global);
-  auto port = LookupPort(id);
-  if (!port) return JSC::JSValue::encode(JSC::jsUndefined());
-  std::lock_guard<std::mutex> lk(port->mu);
-  port->refed = refed;
-  if (port->wake) {
-    if (refed && port->started) {
-      uv_ref(reinterpret_cast<uv_handle_t*>(port->wake));
-    } else {
-      uv_unref(reinterpret_cast<uv_handle_t*>(port->wake));
-    }
-  }
-  return JSC::JSValue::encode(JSC::jsUndefined());
-}
-
-// detachPort(id) — detaches from current thread before transferring to another thread
-JSC::EncodedJSValue JsDetachPort(JSC::JSGlobalObject* global,
-                                               JSC::CallFrame* call_frame) {
-  int32_t id = call_frame->argument(0).toInt32(global);
-  auto port = LookupPort(id);
-  if (!port) return JSC::JSValue::encode(JSC::jsUndefined());
-  std::lock_guard<std::mutex> lk(port->mu);
-  port->on_message.clear();
-  port->on_close.clear();
-  port->owner_global = nullptr;
-  port->started = false;
-  if (port->wake) {
-    uv_async_t* w = port->wake;
-    port->wake = nullptr;
-    CloseAsyncHandle(w);
-  }
-  return JSC::JSValue::encode(JSC::jsUndefined());
-}
-
-// closePort(id)
-JSC::EncodedJSValue JsClosePort(JSC::JSGlobalObject* global,
-                                              JSC::CallFrame* call_frame) {
-  int32_t id = call_frame->argument(0).toInt32(global);
-  auto port = LookupPort(id);
-  if (!port) return JSC::JSValue::encode(JSC::jsUndefined());
-  {
-    std::lock_guard<std::mutex> lk(port->mu);
-    port->closed = true;
-    port->on_message.clear();
-    port->on_close.clear();
-    port->owner_global = nullptr;
-    if (port->wake) {
-      uv_async_t* w = port->wake;
-      port->wake = nullptr;
-      CloseAsyncHandle(w);
-    }
-  }
-  std::shared_ptr<PortState> peer = port->peer.lock();
-  if (peer) {
-    std::lock_guard<std::mutex> plk(peer->mu);
-    peer->closed = true;
-    if (peer->wake) uv_async_send(peer->wake);
-  }
-  return JSC::JSValue::encode(JSC::jsUndefined());
-}
-
-// postMessage(portId, payload, transferredBuffers, sharedBuffers, transferredPorts)
-JSC::EncodedJSValue JsPostMessage(JSC::JSGlobalObject* global,
-                                                JSC::CallFrame* call_frame) {
-  int32_t id = call_frame->argument(0).toInt32(global);
-  std::string payload = ToUtf8(global, call_frame->argument(1));
-  auto port = LookupPort(id);
-  if (!port) return JSC::JSValue::encode(JSC::jsBoolean(false));
-  std::shared_ptr<PortState> peer;
-  {
-    std::lock_guard<std::mutex> lk(port->mu);
-    if (port->closed) return JSC::JSValue::encode(JSC::jsBoolean(false));
-    peer = port->peer.lock();
-  }
-  if (!peer) return JSC::JSValue::encode(JSC::jsBoolean(false));
-
-  SerializedMsg msg;
-  ExtractMsgFromArgs(global, payload, call_frame->argument(2),
-                     call_frame->argument(3), call_frame->argument(4), &msg);
-
-  std::lock_guard<std::mutex> plk(peer->mu);
-  if (peer->closed) return JSC::JSValue::encode(JSC::jsBoolean(false));
-  peer->queue.push_back(std::move(msg));
-  if (peer->wake) {
-    uv_async_send(peer->wake);
-  }
-  return JSC::JSValue::encode(JSC::jsBoolean(true));
-}
-
-// receiveMessageOnPort(portId) -> msg object or undefined
-JSC::EncodedJSValue JsReceiveMessageOnPort(
-    JSC::JSGlobalObject* global, JSC::CallFrame* call_frame) {
-  int32_t id = call_frame->argument(0).toInt32(global);
-  auto port = LookupPort(id);
-  if (!port) return JSC::JSValue::encode(JSC::jsUndefined());
-  SerializedMsg msg;
-  {
-    std::lock_guard<std::mutex> lk(port->mu);
-    if (port->queue.empty()) return JSC::JSValue::encode(JSC::jsUndefined());
-    msg = std::move(port->queue.front());
-    port->queue.pop_front();
-  }
-  return JSC::JSValue::encode(BuildMsgObject(global, msg));
-}
-#endif
 
 void WorkerEntry(void* arg) {
   auto* st = static_cast<WorkerState*>(arg);
@@ -724,19 +475,11 @@ void WorkerEntry(void* arg) {
       }
     }
     if (!vm.Initialise()) {
-#if defined(CORK_ENABLE_RUST)
       const char* err = "Failed to initialise worker CorkVM";
       if (auto* w = static_cast<uv_async_t*>(cork_rust_worker_events_mark_exit(
               st->rust_events, 1, err, std::strlen(err)))) {
         uv_async_send(w);
       }
-#else
-      std::lock_guard<std::mutex> lk(st->event_mu);
-      st->error_message = "Failed to initialise worker CorkVM";
-      st->exit_code = 1;
-      st->exit_pending = true;
-      if (st->parent_wake) uv_async_send(st->parent_wake);
-#endif
       return;
     }
     if (st->capture_stdout || st->capture_stderr) {
@@ -766,21 +509,9 @@ void WorkerEntry(void* arg) {
       auto* s = static_cast<WorkerState*>(h->data);
       if (s->terminate_requested.load()) {
         SetRequestedExitCode(1);
-#if defined(CORK_ENABLE_RUST)
         if (auto* w = static_cast<uv_async_t*>(cork_rust_port_force_close(s->worker_port_id, 1))) {
           CloseAsyncHandle(w);
         }
-#else
-        if (auto p = LookupPort(s->worker_port_id)) {
-          std::lock_guard<std::mutex> lk(p->mu);
-          p->closed = true;
-          if (p->wake) {
-            uv_async_t* w = p->wake;
-            p->wake = nullptr;
-            CloseAsyncHandle(w);
-          }
-        }
-#endif
         if (uv_loop_s* l = s->worker_loop.load()) {
           uv_walk(l, [](uv_handle_t* handle, void*) {
             if (!uv_is_closing(handle)) uv_unref(handle);
@@ -794,17 +525,9 @@ void WorkerEntry(void* arg) {
     st->worker_loop.store(vm.loop().uv());
     st->worker_jsc_vm.store(&vm.vm());
 
-#if defined(CORK_ENABLE_RUST)
     if (auto* w = static_cast<uv_async_t*>(cork_rust_worker_events_mark_online(st->rust_events))) {
       uv_async_send(w);
     }
-#else
-    {
-      std::lock_guard<std::mutex> lk(st->event_mu);
-      st->online_pending = true;
-      if (st->parent_wake) uv_async_send(st->parent_wake);
-    }
-#endif
 
     if (!st->terminate_requested.load()) {
       std::vector<std::string> preload_modules;
@@ -824,15 +547,8 @@ void WorkerEntry(void* arg) {
       if (!ok) {
         code = vm.RequestedExitCode();
         if (code < 0) code = 1;
-#if defined(CORK_ENABLE_RUST)
         const char* err = "Worker execution failed";
         cork_rust_worker_events_set_error_if_empty(st->rust_events, err, std::strlen(err));
-#else
-        std::lock_guard<std::mutex> lk(st->event_mu);
-        if (st->error_message.empty()) {
-          st->error_message = "Worker execution failed";
-        }
-#endif
       } else {
         code = vm.Run();
       }
@@ -851,28 +567,15 @@ void WorkerEntry(void* arg) {
   // Close the worker's parentPort side if still open so the parent loop can drain.
   if (auto p = LookupPort(st->worker_port_id)) {
     std::lock_guard<std::mutex> lk(p->mu);
-#if !defined(CORK_ENABLE_RUST)
-    p->closed = true;
-    p->wake = nullptr;
-#endif
     p->on_message.clear();
     p->on_close.clear();
     p->owner_global = nullptr;
   }
-#if defined(CORK_ENABLE_RUST)
   cork_rust_port_force_close(st->worker_port_id, 0);
   if (auto* w = static_cast<uv_async_t*>(cork_rust_worker_events_mark_exit(
           st->rust_events, code, nullptr, 0))) {
     uv_async_send(w);
   }
-#else
-  {
-    std::lock_guard<std::mutex> lk(st->event_mu);
-    st->exit_code = code;
-    st->exit_pending = true;
-    if (st->parent_wake) uv_async_send(st->parent_wake);
-  }
-#endif
 }
 
 void DrainWorkerEventsOnParent(WorkerState* st) {
@@ -883,7 +586,6 @@ void DrainWorkerEventsOnParent(WorkerState* st) {
   std::deque<WorkerState::StdioChunk> chunks;
   JSC::JSGlobalObject* global = nullptr;
   JSC::JSValue cb_val;
-#if defined(CORK_ENABLE_RUST)
   {
     CorkRustWorkerEventBatch batch{};
     cork_rust_worker_events_drain(st->rust_events, &batch);
@@ -904,21 +606,6 @@ void DrainWorkerEventsOnParent(WorkerState* st) {
     global = st->parent_global;
     if (st->parent_on_event) cb_val = st->parent_on_event.get();
   }
-#else
-  {
-    std::lock_guard<std::mutex> lk(st->event_mu);
-    online = st->online_pending;
-    st->online_pending = false;
-    exited = st->exit_pending;
-    st->exit_pending = false;
-    exit_code = st->exit_code;
-    err_msg = std::move(st->error_message);
-    st->error_message.clear();
-    chunks.swap(st->stdio_chunks);
-    global = st->parent_global;
-    if (st->parent_on_event) cb_val = st->parent_on_event.get();
-  }
-#endif
   if (!global || !cb_val || !cb_val.isObject()) return;
 
   JSC::VM& vm = global->vm();
@@ -972,20 +659,9 @@ void DrainWorkerEventsOnParent(WorkerState* st) {
       st->parent_on_event.clear();
       st->parent_global = nullptr;
     }
-#if defined(CORK_ENABLE_RUST)
     if (auto* w = static_cast<uv_async_t*>(cork_rust_worker_events_take_wake(st->rust_events))) {
       CloseAsyncHandle(w);
     }
-#else
-    {
-      std::lock_guard<std::mutex> lk(st->event_mu);
-      if (st->parent_wake) {
-        uv_async_t* w = st->parent_wake;
-        st->parent_wake = nullptr;
-        CloseAsyncHandle(w);
-      }
-    }
-#endif
   }
 }
 
@@ -1006,7 +682,6 @@ JSC::EncodedJSValue JsSpawnWorker(JSC::JSGlobalObject* global,
   auto p_parent = std::make_shared<PortState>();
   auto p_worker = std::make_shared<PortState>();
   auto st = std::make_shared<WorkerState>();
-#if defined(CORK_ENABLE_RUST)
   cork_rust_port_create_channel(&p_parent->id, &p_worker->id);
   {
     std::lock_guard<std::mutex> lk(g_registry_mu);
@@ -1017,22 +692,6 @@ JSC::EncodedJSValue JsSpawnWorker(JSC::JSGlobalObject* global,
     st->worker_port_id = p_worker->id;
     g_workers[st->thread_id] = st;
   }
-#else
-  {
-    std::lock_guard<std::mutex> lk(g_registry_mu);
-    p_parent->id = g_next_port_id++;
-    p_worker->id = g_next_port_id++;
-    p_parent->peer = p_worker;
-    p_worker->peer = p_parent;
-    g_ports[p_parent->id] = p_parent;
-    g_ports[p_worker->id] = p_worker;
-
-    st->thread_id = g_next_thread_id++;
-    st->parent_port_id = p_parent->id;
-    st->worker_port_id = p_worker->id;
-    g_workers[st->thread_id] = st;
-  }
-#endif
 
   st->filename = get_str("filename");
   st->is_eval = opts->get(global, JSC::Identifier::fromString(vm, "eval"_s)).toBoolean(global);
@@ -1090,22 +749,14 @@ JSC::EncodedJSValue JsSpawnWorker(JSC::JSGlobalObject* global,
     auto* s = static_cast<WorkerState*>(h->data);
     DrainWorkerEventsOnParent(s);
   });
-#if defined(CORK_ENABLE_RUST)
   cork_rust_worker_events_set_wake(st->rust_events, pwake);
-#else
-  st->parent_wake = pwake;
-#endif
 
   uv_thread_options_t thread_opts{};
   thread_opts.flags = UV_THREAD_HAS_STACK_SIZE;
   thread_opts.stack_size = 2u * 1024u * 1024u;  // 2 MiB x32 stack
   int rc = uv_thread_create_ex(&st->thread, &thread_opts, WorkerEntry, st.get());
   if (rc != 0) {
-#if defined(CORK_ENABLE_RUST)
     cork_rust_worker_events_take_wake(st->rust_events);
-#else
-    st->parent_wake = nullptr;
-#endif
     CloseAsyncHandle(pwake);
     Throw(global, NewSystemError(global, rc, "uv_thread_create_ex", {})); return JSC::JSValue::encode(JSC::jsUndefined());
   }
@@ -1141,18 +792,10 @@ JSC::EncodedJSValue JsRefWorker(JSC::JSGlobalObject* global,
   bool refed = call_frame->argument(1).toBoolean(global);
   auto st = LookupWorker(tid);
   if (!st) return JSC::JSValue::encode(JSC::jsUndefined());
-#if defined(CORK_ENABLE_RUST)
   if (auto* w = static_cast<uv_async_t*>(cork_rust_worker_events_get_wake(st->rust_events))) {
     if (refed) uv_ref(reinterpret_cast<uv_handle_t*>(w));
     else uv_unref(reinterpret_cast<uv_handle_t*>(w));
   }
-#else
-  std::lock_guard<std::mutex> lk(st->event_mu);
-  if (st->parent_wake) {
-    if (refed) uv_ref(reinterpret_cast<uv_handle_t*>(st->parent_wake));
-    else uv_unref(reinterpret_cast<uv_handle_t*>(st->parent_wake));
-  }
-#endif
   return JSC::JSValue::encode(JSC::jsUndefined());
 }
 

@@ -15,15 +15,13 @@ LIBUV_DIR="$REPO_ROOT/build/deps/libuv-x32"
 
 [[ -d "$LIBUV_DIR" ]] || { echo "missing $LIBUV_DIR; run scripts/build-libuv-x32.sh x32 first" >&2; exit 1; }
 
-CORK_ENABLE_RUST="${CORK_ENABLE_RUST:-ON}"
-RUST_CMAKE_ARGS="-DCORK_ENABLE_RUST=${CORK_ENABLE_RUST}"
+RUST_CMAKE_ARGS=""
 build_rust_x32() {
-  if [[ "$CORK_ENABLE_RUST" != "ON" ]]; then return 0; fi
   export PATH="${HOME}/.cargo/bin:${PATH}"
   mkdir -p "$BUILD_DIR"
   cargo build --manifest-path "$REPO_ROOT/rust/cork_rust/Cargo.toml" \
     --target-dir "$BUILD_DIR/rust-target" --release --target x86_64-unknown-linux-gnux32
-  RUST_CMAKE_ARGS="-DCORK_ENABLE_RUST=ON -DCORK_RUST_PREBUILT_LIB=/cork/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
+  RUST_CMAKE_ARGS="-DCORK_RUST_PREBUILT_LIB=/cork/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
 }
 
 target="${1:-all}"

@@ -23,7 +23,6 @@ option(CORK_ENABLE_JSC "Build the JSC engine layer" OFF)
 option(CORK_ENABLE_ASAN "Build with ASan/UBSan (host only)" OFF)
 option(CORK_STATIC_DEPS "Statically link third-party deps (ICU, OpenSSL, zlib, brotli, zstd, libstdc++, libgcc) while keeping libc dynamic for N-API dlopen" OFF)
 option(CORK_FULLY_STATIC "Produce a 100% statically linked ELF binary (-static; disables dynamic .node addon dlopen)" OFF)
-option(CORK_ENABLE_RUST "Build and link the Rust cork_rust staticlib" ON)
 
 if(CORK_FULLY_STATIC)
   set(CORK_STATIC_DEPS ON CACHE BOOL "Forced ON by CORK_FULLY_STATIC" FORCE)
@@ -415,10 +414,9 @@ endif()
 
 
 # ---------------------------------------------------------------------------
-# Optional Rust staticlib (rust/cork_rust)
+# Core Rust staticlib (rust/cork_rust)
 # ---------------------------------------------------------------------------
 set(CORK_RUST_PREBUILT_LIB "" CACHE FILEPATH "Optional prebuilt libcork_rust.a (used for cross-compiled x32 container builds)")
-if(CORK_ENABLE_RUST)
   if(CORK_ABI STREQUAL "x32")
     set(CORK_RUST_TARGET "x86_64-unknown-linux-gnux32")
   else()
@@ -456,18 +454,14 @@ if(CORK_ENABLE_RUST)
   )
   if(CORK_ENABLE_JSC)
     target_link_libraries(cork_engine PUBLIC cork_rust)
-    target_compile_definitions(cork_engine PUBLIC CORK_ENABLE_RUST=1)
   endif()
   target_link_libraries(cork_loop PUBLIC cork_rust pthread dl m)
-  target_compile_definitions(cork_loop PUBLIC CORK_ENABLE_RUST=1)
   target_link_libraries(cork PRIVATE cork_rust)
-  target_compile_definitions(cork PRIVATE CORK_ENABLE_RUST=1)
 
   add_executable(test_rust_ffi tests/unit/test_rust_ffi.cpp)
   target_link_libraries(test_rust_ffi PRIVATE cork_abi cork_rust pthread dl m)
   add_test(NAME rust_ffi COMMAND test_rust_ffi)
-  message(STATUS "Cork: Rust integration enabled (target=${CORK_RUST_TARGET})")
-endif()
+  message(STATUS "Cork: Rust core enabled (target=${CORK_RUST_TARGET})")
 
 # ---------------------------------------------------------------------------
 # Loader / bindings unit tests: pure-C++ cores, no JSC needed.
@@ -484,10 +478,7 @@ add_library(cork_stdlib STATIC
 target_include_directories(cork_stdlib PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
 target_link_libraries(cork_stdlib PUBLIC cork_compile_options)
-if(CORK_ENABLE_RUST)
-  target_link_libraries(cork_stdlib PUBLIC cork_rust pthread dl m)
-  target_compile_definitions(cork_stdlib PUBLIC CORK_ENABLE_RUST=1)
-endif()
+target_link_libraries(cork_stdlib PUBLIC cork_rust pthread dl m)
 
 add_executable(test_resolver tests/unit/test_resolver.cpp)
 target_link_libraries(test_resolver PRIVATE cork_stdlib)

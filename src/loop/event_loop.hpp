@@ -26,11 +26,9 @@
 #include "loop/microtask_checkpoint.hpp"
 #include "loop/timers.hpp"
 
-#if defined(CORK_ENABLE_RUST)
 extern "C" {
 struct CorkRustImmediateQueue;
 }
-#endif
 
 namespace cork {
 
@@ -156,18 +154,7 @@ class EventLoop {
 
   void DrainImmediateTurn();
 
-#if defined(CORK_ENABLE_RUST)
   CorkRustImmediateQueue* rust_immediates_ = nullptr;
-#else
-  struct ImmediateEntry {
-    uint64_t id;
-    Callback cb;
-  };
-  std::vector<ImmediateEntry> immediates_;
-  std::vector<ImmediateEntry> current_turn_;
-  uint64_t next_immediate_id_ = 1;
-  bool defer_checkpoint_once_ = false;
-#endif
 
   MicrotaskDrainHook drain_hook_ = nullptr;
   void* drain_ctx_ = nullptr;

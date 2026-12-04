@@ -36,9 +36,7 @@
 #include <unordered_map>
 #include <vector>
 
-#if defined(CORK_ENABLE_RUST)
 #include "cork_rust.h"
-#endif
 
 namespace cork {
 namespace bindings {
@@ -52,25 +50,8 @@ struct Timer {
   uv_timer_t handle;
   std::vector<JSC::Strong<JSC::Unknown>> callback_and_args;  // [cb, ...args]
   int64_t id = 0;
-#if !defined(CORK_ENABLE_RUST)
-  bool repeat = false;
-  bool active = true;
-  bool due = false;  // set by the uv callback; cleared by DrainTimers
-  bool refreshed_in_cb = false;
-  uint64_t deadline_ms = 0;  // uv_now() ms when the timer was started + delay
-  uint64_t created_turn = 0;  // loop drain epoch when armed/refreshed
-#endif
 };
 
-#if !defined(CORK_ENABLE_RUST)
-thread_local std::unordered_map<int64_t, Timer*> g_timers;
-thread_local int64_t g_next_id = 1;
-thread_local uint64_t g_drain_turn = 1;
-
-// setImmediate id -> EventLoop immediate id (set by js_setImmediate so
-// clearImmediate can cancel the pending EventLoop entry by its id).
-thread_local std::unordered_map<int64_t, uint64_t> g_immediate_loop_ids;
-#endif
 
 // ---------------------------------------------------------------------------
 // DrainTimers: fires due timer callbacks on the embedder stack.  The caller
@@ -90,7 +71,6 @@ thread_local std::unordered_map<int64_t, uint64_t> g_immediate_loop_ids;
 // drain is mid-iteration. The static flag makes nested drains no-ops; the
 // outer drain continues with a fresh snapshot.
 // ---------------------------------------------------------------------------
-#if defined(CORK_ENABLE_RUST)
 
 void UvTimerCb(uv_timer_t* handle) {
   auto* t = static_cast<Timer*>(handle->data);
@@ -148,112 +128,6 @@ void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
   }
 }
 
-#else
-
-thread_local bool g_draining_timers = false;
-
-// uv timer callback: flags the timer "due" for DrainTimers. Defined above
-// DrainTimers because DrainTimers re-arms gate-skipped one-shot timers.
-void UvTimerCb(uv_timer_t* handle) {
-  auto* t = static_cast<Timer*>(handle->data);
-  if (!t || !t->active) return;
-  t->due = true;
-  if (!t->repeat) {
-    // One-shot: stop the uv timer; DrainTimers will close+delete the handle.
-    uv_timer_stop(handle);
-  }
-}
-
-void DrainTimers(JSC::JSGlobalObject* global, uint64_t iter_start_ms) {
-  if (g_draining_timers) return;
-  g_draining_timers = true;
-  struct Guard {
-    bool advance;
-    ~Guard() {
-      g_draining_timers = false;
-      if (advance) ++g_drain_turn;
-    }
-  } guard{iter_start_ms != UINT64_MAX};
-
-  // Snapshot due timer IDs so that clearTimeout / clearInterval inside a
-  // callback (which erases from g_timers) does not invalidate our iterator.
-  // A timer only fires when its deadline is at or before the loop-iteration
-  // start time: a timer scheduled from top-level JS (deadline = now + 1ms)
-  // must NOT fire in the iteration that registered it — that is what keeps
-  // the check phase (setImmediate) of that iteration ahead of the timers
-  // phase of the next, matching Node's `setImmediate`-before-`setTimeout(fn,0)
-  // ordering. (uv_run's poll blocks until the 1ms deadline elapses, so the
-  // uv callback's due flag alone would fire it in the registering iteration.)
-  std::vector<Timer*> due;
-  due.reserve(g_timers.size());
-  for (const auto& [id, t] : g_timers) {
-    (void)id;
-    if (!t->active || !t->due) continue;
-    const bool past_create_turn =
-        (iter_start_ms == UINT64_MAX || t->repeat || t->created_turn < g_drain_turn);
-    if (past_create_turn && t->deadline_ms <= iter_start_ms) {
-      due.push_back(t);
-    } else if (!t->repeat) {
-      // The uv timer fired during this iteration's io_poll (deadline elapsed),
-      // but the Node ordering gate (deadline <= iteration start) defers the JS
-      // callback to the next iteration. The one-shot uv handle stopped itself
-      // in UvTimerCb, so io_poll will not wake for it again: re-arm it to fire
-      // at the deadline, guaranteeing the next iteration's timers phase sees it
-      // due (iter_start >= deadline). Without this, a timer scheduled from a
-      // callback (e.g. socket data -> setTimeout) is lost when a ref'd I/O
-      // handle keeps uv_run() blocked in io_poll.
-      const uint64_t now = uv_now(t->handle.loop);
-      const uint64_t remaining = t->deadline_ms > now ? t->deadline_ms - now : 0;
-      t->due = false;
-      uv_timer_start(&t->handle, UvTimerCb, remaining, 0);
-    }
-  }
-
-  // Node fires same-iteration timers in creation order. The unordered_map
-  // iteration order above is arbitrary, so sort by (deadline, id): id is a
-  // monotonically increasing creation sequence number.
-  std::sort(due.begin(), due.end(), [](const Timer* a, const Timer* b) {
-    if (a->deadline_ms != b->deadline_ms) return a->deadline_ms < b->deadline_ms;
-    return a->id < b->id;
-  });
-
-  JSC::VM& vm = global->vm();
-  for (Timer* t : due) {
-    auto it = g_timers.find(t->id);
-    if (it == g_timers.end()) continue;
-    if (!t->active) continue;
-
-    // Build the JS argument list from the Strong<> vector: [cb, ...args].
-    JSC::MarkedArgumentBuffer argv;
-    for (size_t i = 1; i < t->callback_and_args.size(); ++i)
-      argv.append(t->callback_and_args[i].get());
-    JSC::JSValue callback = t->callback_and_args[0].get();
-
-    const int64_t tid = t->id;
-    t->due = false;
-    t->refreshed_in_cb = false;
-
-    JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
-    JSC::CallData call_data = JSC::getCallData(callback);
-    if (call_data.type != JSC::CallData::Type::None) {
-      JSC::ArgList args(argv);
-      JSC::call(global, callback, call_data, JSC::jsUndefined(), args);
-    }
-    if (scope.exception()) (void)scope.tryClearException();
-
-    auto it2 = g_timers.find(tid);
-    if (it2 != g_timers.end()) {
-      Timer* cur = it2->second;
-      if (!cur->repeat && !cur->refreshed_in_cb && cur->active) {
-        cur->active = false;
-        uv_close(reinterpret_cast<uv_handle_t*>(&cur->handle),
-                 [](uv_handle_t* h) { delete static_cast<Timer*>(h->data); });
-        g_timers.erase(it2);
-      }
-    }
-  }
-}
-#endif
 
 namespace {
 
@@ -266,17 +140,9 @@ using JSC::jsUndefined;
 using JSC::VM;
 
 int64_t AddTimer(JSGlobalObject* global, JSC::CallFrame* frame, bool repeat, Timer** out_timer = nullptr) {
-#if defined(CORK_ENABLE_RUST)
   int64_t id = cork_rust_timers_alloc_id();
-#else
-  int64_t id = g_next_id++;
-#endif
   Timer* t = new Timer;
   t->id = id;
-#if !defined(CORK_ENABLE_RUST)
-  t->repeat = repeat;
-  t->created_turn = g_drain_turn;
-#endif
   uv_timer_init(event_loop(), &t->handle);
   t->handle.data = t;
   // Store [callback, ...args] (arg(0)=fn, arg(2)=args array).
@@ -290,17 +156,12 @@ int64_t AddTimer(JSGlobalObject* global, JSC::CallFrame* frame, bool repeat, Tim
       t->callback_and_args.emplace_back(global->vm(), v ? v : jsUndefined());
     }
   }
-#if defined(CORK_ENABLE_RUST)
   cork_rust_timers_register(id, t, repeat ? 1 : 0);
-#else
-  g_timers.emplace(id, t);
-#endif
   if (out_timer) *out_timer = t;
   return id;
 }
 
 void StopTimer(int64_t id) {
-#if defined(CORK_ENABLE_RUST)
   uint8_t was_active = 0;
   auto* t = static_cast<Timer*>(cork_rust_timers_stop(id, &was_active));
   if (t && was_active) {
@@ -308,18 +169,6 @@ void StopTimer(int64_t id) {
       delete static_cast<Timer*>(h->data);
     });
   }
-#else
-  auto it = g_timers.find(id);
-  if (it == g_timers.end()) return;
-  Timer* t = it->second;
-  if (t->active) {
-    t->active = false;
-    uv_close(reinterpret_cast<uv_handle_t*>(&t->handle), [](uv_handle_t* h) {
-      delete static_cast<Timer*>(h->data);
-    });
-  }
-  g_timers.erase(it);
-#endif
 }
 
 EncodedJSValue js_setTimeout(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -329,11 +178,7 @@ EncodedJSValue js_setTimeout(JSGlobalObject* global, JSC::CallFrame* frame) {
   if (ms < 1) ms = 1;
   uv_update_time(t->handle.loop);
   const uint64_t deadline = uv_now(t->handle.loop) + static_cast<uint64_t>(ms);
-#if defined(CORK_ENABLE_RUST)
   cork_rust_timers_set_deadline(id, deadline);
-#else
-  t->deadline_ms = deadline;
-#endif
   uv_timer_start(&t->handle, UvTimerCb, static_cast<uint64_t>(ms), 0);
   return JSValue::encode(NewNumber(global->vm(), static_cast<double>(id)));
 }
@@ -368,11 +213,7 @@ EncodedJSValue js_clearInterval(JSGlobalObject* global, JSC::CallFrame* frame) {
 // Verified against Node v24: `setImmediate` + `setTimeout(fn, 0)` from top
 // level print "imm" then "timer".
 EncodedJSValue js_setImmediate(JSGlobalObject* global, JSC::CallFrame* frame) {
-#if defined(CORK_ENABLE_RUST)
   const int64_t id = cork_rust_timers_alloc_id();
-#else
-  const int64_t id = g_next_id++;
-#endif
   JSC::VM& vm = global->vm();
 
   // Heap-allocated capture (shared_ptr): the EventLoop callback type is
@@ -422,16 +263,11 @@ EncodedJSValue js_setImmediate(JSGlobalObject* global, JSC::CallFrame* frame) {
       args->global.clear();
     });
     // Map binding id -> EventLoop immediate id so clearImmediate can cancel.
-#if defined(CORK_ENABLE_RUST)
     cork_rust_timers_register_immediate(id, loop_id);
-#else
-    g_immediate_loop_ids[id] = loop_id;
-#endif
   }
   return JSValue::encode(NewNumber(global->vm(), static_cast<double>(id)));
 }
 
-#if defined(CORK_ENABLE_RUST)
 
 EncodedJSValue js_clearImmediate(JSGlobalObject* global, JSC::CallFrame* frame) {
   int64_t id = static_cast<int64_t>(frame->argument(0).toNumber(global));
@@ -482,66 +318,6 @@ EncodedJSValue js_activeCount(JSGlobalObject* global, JSC::CallFrame* /*frame*/)
       NewNumber(global->vm(), static_cast<double>(cork_rust_timers_active_count())));
 }
 
-#else
-
-EncodedJSValue js_clearImmediate(JSGlobalObject* global, JSC::CallFrame* frame) {
-  double id_q = frame->argument(0).toNumber(global);
-  int64_t id = static_cast<int64_t>(id_q);
-  auto it = g_immediate_loop_ids.find(id);
-  if (it != g_immediate_loop_ids.end()) {
-    EventLoop* loop = static_cast<EventLoop*>(uv_loop_get_data(event_loop()));
-    if (loop) loop->ClearImmediate(it->second);
-    g_immediate_loop_ids.erase(it);
-  }
-  return JSValue::encode(jsUndefined());
-}
-
-EncodedJSValue js_refTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
-  double id_q = frame->argument(0).toNumber(global);
-  auto it = g_timers.find(static_cast<int64_t>(id_q));
-  if (it != g_timers.end())
-    uv_ref(reinterpret_cast<uv_handle_t*>(&it->second->handle));
-  return JSValue::encode(jsUndefined());
-}
-
-EncodedJSValue js_unrefTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
-  double id_q = frame->argument(0).toNumber(global);
-  auto it = g_timers.find(static_cast<int64_t>(id_q));
-  if (it != g_timers.end())
-    uv_unref(reinterpret_cast<uv_handle_t*>(&it->second->handle));
-  return JSValue::encode(jsUndefined());
-}
-
-EncodedJSValue js_refreshTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
-  double id_q = frame->argument(0).toNumber(global);
-  auto it = g_timers.find(static_cast<int64_t>(id_q));
-  if (it != g_timers.end()) {
-    Timer* t = it->second;
-    double ms = frame->argumentCount() > 1 && frame->argument(1).isNumber()
-                    ? frame->argument(1).toNumber(global)
-                    : 1.0;
-    if (ms < 1) ms = 1;
-    uv_update_time(t->handle.loop);
-    t->due = false;
-    t->active = true;
-    t->refreshed_in_cb = true;
-    t->created_turn = g_drain_turn;
-    t->deadline_ms = uv_now(t->handle.loop) + static_cast<uint64_t>(ms);
-    uv_timer_start(&t->handle, UvTimerCb, static_cast<uint64_t>(ms),
-                   t->repeat ? static_cast<uint64_t>(ms) : 0);
-  }
-  return JSValue::encode(jsUndefined());
-}
-
-EncodedJSValue js_activeCount(JSGlobalObject* global, JSC::CallFrame* frame) {
-  size_t n = 0;
-  for (const auto& [id, t] : g_timers) {
-    (void)id;
-    if (t->active) ++n;
-  }
-  return JSValue::encode(NewNumber(global->vm(), static_cast<double>(n)));
-}
-#endif
 
 EncodedJSValue js_queueMicrotask(JSGlobalObject* global,
                                    JSC::CallFrame* frame) {

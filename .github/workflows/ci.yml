@@ -702,7 +702,7 @@ jobs:
           if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
-  # Build D — Rust subsystems (-DCORK_ENABLE_RUST=ON) on x86_64 & linux-x32
+  # Build D — Rust subsystems on x86_64 & linux-x32
   # ---------------------------------------------------------------------------
   build-rust:
     name: Build D · Rust (x86_64 + linux-x32)
@@ -807,7 +807,7 @@ jobs:
           echo "host_libuv=${HOST_LIBUV}" >> "$GITHUB_OUTPUT"
           echo "webkit_src=${WEBKIT_SRC}" >> "$GITHUB_OUTPUT"
 
-      - name: Build & test Cork with -DCORK_ENABLE_RUST=ON (x86_64)
+      - name: Build & test Cork with Rust core (x86_64)
         shell: bash
         run: |
           set -euo pipefail
@@ -832,7 +832,6 @@ jobs:
           cmake -S . -B build-rust-x64 ${GEN} \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DCORK_ABI=native \
-            -DCORK_ENABLE_RUST=ON \
             -DCORK_LIBUV_BUILD_DIR="${LIBUV_DIR}" \
             -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
             ${JSC_ARGS}
@@ -884,7 +883,7 @@ jobs:
             ./build-rust-x64/cork ./tests/bench/run_benchmarks.js --json reports/rust-x64/bench.json
           fi
 
-      - name: Cross-compile Rust staticlib & test Cork with -DCORK_ENABLE_RUST=ON (linux-x32)
+      - name: Cross-compile Rust staticlib & test Cork with Rust core (linux-x32)
         shell: bash
         run: |
           set -euo pipefail
@@ -922,7 +921,6 @@ jobs:
             -v "$PWD/reports/rust-x32:/reports"
           )
           CMAKE_EXTRA=(
-            "-DCORK_ENABLE_RUST=ON"
             "-DCORK_RUST_PREBUILT_LIB=${RUST_X32_LIB}"
             "-DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32"
           )

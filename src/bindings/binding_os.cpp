@@ -4,9 +4,7 @@
 //
 // x32 ABI: int32_t/int64_t/size_t only; no `long`.
 #include "bindings/binding_common.hpp"
-#if defined(CORK_ENABLE_RUST)
 #include "cork_rust.h"
-#endif
 
 #if defined(CORK_HAS_JSC)
 
@@ -155,15 +153,6 @@ JSValue InterfaceToJs(JSGlobalObject* global, const uv_interface_address_t* ifac
 
   SetProperty(global, obj, "internal", JSC::jsBoolean(iface->is_internal));
 
-#if !defined(CORK_ENABLE_RUST)
-  auto count_prefix = [](const uint8_t* bytes, size_t n) -> int {
-    int bits = 0;
-    for (size_t i = 0; i < n; ++i) {
-      bits += __builtin_popcount(static_cast<unsigned int>(bytes[i]));
-    }
-    return bits;
-  };
-#endif
   if (iface->address.address4.sin_family == AF_INET) {
     bool has_addr = (uv_ip4_name(&iface->address.address4, host, len) == 0);
     if (has_addr) SetProperty(global, obj, "address", NewString(vm, host));
@@ -173,18 +162,11 @@ JSValue InterfaceToJs(JSGlobalObject* global, const uv_interface_address_t* ifac
         uv_ip4_name(&iface->netmask.netmask4, mask, sizeof(mask)) == 0) {
       SetProperty(global, obj, "netmask", NewString(vm, mask));
       if (has_addr) {
-#if defined(CORK_ENABLE_RUST)
         char* cidr = cork_rust_os_format_cidr(
             host, std::strlen(host),
             reinterpret_cast<const uint8_t*>(&iface->netmask.netmask4.sin_addr), 4);
         SetProperty(global, obj, "cidr", NewString(vm, cidr ? cidr : ""));
         cork_rust_string_free(cidr);
-#else
-        int prefix = count_prefix(
-            reinterpret_cast<const uint8_t*>(&iface->netmask.netmask4.sin_addr), 4);
-        SetProperty(global, obj, "cidr",
-                    NewString(vm, std::string(host) + "/" + std::to_string(prefix)));
-#endif
       }
     }
   } else if (iface->address.address4.sin_family == AF_INET6) {
@@ -198,17 +180,11 @@ JSValue InterfaceToJs(JSGlobalObject* global, const uv_interface_address_t* ifac
         uv_ip6_name(&iface->netmask.netmask6, mask, sizeof(mask)) == 0) {
       SetProperty(global, obj, "netmask", NewString(vm, mask));
       if (has_addr) {
-#if defined(CORK_ENABLE_RUST)
         char* cidr = cork_rust_os_format_cidr(
             host, std::strlen(host),
             iface->netmask.netmask6.sin6_addr.s6_addr, 16);
         SetProperty(global, obj, "cidr", NewString(vm, cidr ? cidr : ""));
         cork_rust_string_free(cidr);
-#else
-        int prefix = count_prefix(iface->netmask.netmask6.sin6_addr.s6_addr, 16);
-        SetProperty(global, obj, "cidr",
-                    NewString(vm, std::string(host) + "/" + std::to_string(prefix)));
-#endif
       }
     }
   } else {
@@ -217,19 +193,7 @@ JSValue InterfaceToJs(JSGlobalObject* global, const uv_interface_address_t* ifac
   }
 
   char mac[18] = {0};
-#if defined(CORK_ENABLE_RUST)
   cork_rust_os_format_mac(reinterpret_cast<const uint8_t*>(iface->phys_addr), mac);
-#else
-  {
-    snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
-             static_cast<unsigned char>(iface->phys_addr[0]),
-             static_cast<unsigned char>(iface->phys_addr[1]),
-             static_cast<unsigned char>(iface->phys_addr[2]),
-             static_cast<unsigned char>(iface->phys_addr[3]),
-             static_cast<unsigned char>(iface->phys_addr[4]),
-             static_cast<unsigned char>(iface->phys_addr[5]));
-  }
-#endif
   SetProperty(global, obj, "mac", NewString(vm, mac));
   return obj;
 }

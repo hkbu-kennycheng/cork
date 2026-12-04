@@ -21,9 +21,7 @@
 // x32 ABI: int32_t/int64_t/size_t only; no `long`. zlib's uInt is
 // `unsigned int` (4 bytes on x32) and matches the system libz build.
 #include "bindings/binding_common.hpp"
-#if defined(CORK_ENABLE_RUST)
 #include "cork_rust.h"
-#endif
 
 #if defined(CORK_HAS_JSC)
 
@@ -98,21 +96,12 @@ struct ZlibContext {
   }
 };
 
-#if defined(CORK_ENABLE_RUST)
 extern "C" void DropZlibContext(void* p) {
   delete static_cast<ZlibContext*>(p);
 }
 ZlibContext* FindZlibCtx(int32_t id) {
   return static_cast<ZlibContext*>(cork_rust_handle_reg_get(CORK_RUST_HANDLE_ZLIB_CTX, id));
 }
-#else
-thread_local std::unordered_map<int32_t, std::unique_ptr<ZlibContext>> g_zlib;
-thread_local int32_t g_zlib_next_id = 1;
-ZlibContext* FindZlibCtx(int32_t id) {
-  auto it = g_zlib.find(id);
-  return it == g_zlib.end() ? nullptr : it->second.get();
-}
-#endif
 
 int32_t WindowBitsForMode(int mode, int32_t override_bits) {
   if (override_bits != 0) return override_bits;
@@ -521,12 +510,7 @@ EncodedJSValue js_createContext(JSGlobalObject* global, JSC::CallFrame* frame) {
     }
   }
 #endif
-#if defined(CORK_ENABLE_RUST)
   int32_t id = cork_rust_handle_reg_insert(CORK_RUST_HANDLE_ZLIB_CTX, ctx.release(), DropZlibContext);
-#else
-  int32_t id = g_zlib_next_id++;
-  g_zlib.emplace(id, std::move(ctx));
-#endif
   return JSValue::encode(JSC::jsNumber(id));
 }
 
@@ -602,11 +586,7 @@ EncodedJSValue js_destroy(JSGlobalObject* global, JSC::CallFrame* frame) {
     else
       inflateEnd(&ctx->stream);
   }
-#if defined(CORK_ENABLE_RUST)
   cork_rust_handle_reg_destroy(CORK_RUST_HANDLE_ZLIB_CTX, id);
-#else
-  g_zlib.erase(id);
-#endif
   return JSValue::encode(jsUndefined());
 }
 

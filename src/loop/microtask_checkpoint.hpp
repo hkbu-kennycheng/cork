@@ -19,11 +19,9 @@
 
 #include "loop/cork_loop_fwd.hpp"
 
-#if defined(CORK_ENABLE_RUST)
 extern "C" {
 struct CorkRustMicrotaskQueue;
 }
-#endif
 
 namespace cork {
 
@@ -72,12 +70,7 @@ class MicrotaskCheckpoint {
   }
 
  private:
-#if defined(CORK_ENABLE_RUST)
   CorkRustMicrotaskQueue* rust_queue_ = nullptr;
-#else
-  std::deque<Callback> next_tick_;
-  std::deque<Callback> microtasks_;
-#endif
   TickCallback tick_callback_ = nullptr;
   void* tick_ctx_ = nullptr;
 };

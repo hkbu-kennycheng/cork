@@ -21,11 +21,9 @@
 
 #include "loop/cork_loop_fwd.hpp"
 
-#if defined(CORK_ENABLE_RUST)
 extern "C" {
 struct CorkRustTimerWheel;
 }
-#endif
 
 namespace cork {
 
@@ -91,14 +89,7 @@ class TimerWheel {
   uv_loop_t* loop_;
   uv_timer_t uv_timer_;
   bool initialised_ = false;
-#if defined(CORK_ENABLE_RUST)
   CorkRustTimerWheel* rust_wheel_ = nullptr;
-#else
-  TimerId next_id_ = 1;
-  uint64_t next_order_ = 0;
-  std::unordered_map<TimerId, TimerEntry> timers_;
-  std::priority_queue<TimerEntry, std::vector<TimerEntry>, TimerLater> heap_;
-#endif
   bool started_ = false;
 };
 
