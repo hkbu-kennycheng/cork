@@ -90,7 +90,7 @@ Cork implements 119 embedded Node.js v24 built-in modules (accessible with or wi
 
 ## Compatibility & CI Status (Node.js v24.22.3)
 
-Continuously verified across 5 GitHub Actions jobs (`Runner self-tests`, `Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (podman)`, `Build C · x86_64 + JIT`, and `Build D · Rust (x86_64 + linux-x32)`):
+Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (podman)`, and `Build C · x86_64 + JIT`):
 
 | Suite | Scope | `x86_64 + JIT` | `linux-x32` | `x86_64 + ASan/UBSan` |
 | :--- | :--- | :---: | :---: | :---: |
@@ -100,7 +100,7 @@ Continuously verified across 5 GitHub Actions jobs (`Runner self-tests`, `Build 
 | **Wave 4** (`parallel` + `wpt`) | `net`, `http`, `https`, `tls`, `dns`, `dgram`, `crypto`, `zlib`, `worker_threads`, WPT | 1,087/1,087 (100%) | 1,085/1,087 (99.8%) | 1,084/1,087 (99.7%) |
 | **Wave 5 N-API** (`js-native-api` + `node-api`) | Upstream Node-API v8–v10 C/C++ addon suites (non-V8) | **101/101 (100%)** | **101/101 (100%)** | **98/101 (97.0%)** |
 | **Real-World npm Matrix** | 17 pinned npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `chalk`, etc.) | **15/15 (100%)** | **15/15 (100%)** | **15/15 (100%)** |
-| **CTest & Stress** | ABI x32, `rust_ffi`, loaders, event loop, Wasm, JIT, large sparse file, HTTP keep-alive, worker churn (`+ 36/36 cargo test` in Build D) | **12/12 (100%)** | **12/12 (100%)** | **12/12 (100%)** |
+| **CTest & Stress** | ABI x32, `rust_ffi`, loaders, event loop, Wasm, JIT, large sparse file, HTTP keep-alive, worker churn (`+ 36/36 cargo test` in Build A) | **12/12 (100%)** | **12/12 (100%)** | **12/12 (100%)** |
 
 ## Current Limitations
 
