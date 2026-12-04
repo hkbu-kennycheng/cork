@@ -116,14 +116,14 @@ int AlpnSelectTrampoline(int32_t ctx_id, const uint8_t* wire, size_t wire_len,
   // JS returns the selected protocol name (string) or undefined/null.
   if (!result.isString()) return 0;
   std::string name = ToUtf8(global, result);
-  // Locate the length-prefixed entry in the wire and copy it out.
-  if (name.size() <= 255 && 1 + name.size() <= out_cap &&
+  // OpenSSL's SSL_CTX_set_alpn_select_cb expects the raw protocol name
+  // (no leading length byte) in *out / *outlen.
+  if (name.size() <= 255 && name.size() <= out_cap &&
       cork_rust_tls_alpn_wire_match(
           wire, wire_len,
           reinterpret_cast<const uint8_t*>(name.data()), name.size()) != 0) {
-    out[0] = static_cast<char>(name.size());
-    memcpy(out + 1, name.data(), name.size());
-    return 1 + static_cast<int>(name.size());
+    memcpy(out, name.data(), name.size());
+    return static_cast<int>(name.size());
   }
   return 0;
 }

@@ -475,7 +475,7 @@ pub fn is_builtin_module(specifier: &str) -> bool {
         Some(rest) => (true, rest),
         None => (false, specifier),
     };
-    if !has_prefix && (name == "test" || name == "test/reporters") {
+    if !has_prefix && (name == "test" || name == "test/reporters" || name == "sqlite" || name == "quic") {
         return false;
     }
     set.contains(name)

@@ -208,6 +208,7 @@ if(CORK_ENABLE_JSC)
     src/bindings/binding_vm.cpp
     src/wasm/wasm_engine.cpp
     src/bindings/binding_wasm.cpp
+    src/bindings/binding_sqlite.cpp
     src/napi/napi_jsc.cpp
   )
 
@@ -525,6 +526,12 @@ if(CORK_ENABLE_JSC)
     COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_event_loop_order.js)
   add_test(NAME wasm_js
     COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_wasm.js)
+  add_test(NAME http2_js
+    COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_http2.js)
+  add_test(NAME sqlite_js
+    COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_sqlite.js)
+  add_test(NAME quic_js
+    COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_quic.js)
   add_test(NAME jit_mode_js
     COMMAND cork ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_jit_mode.js)
   add_test(NAME stress_large_sparse_file_js

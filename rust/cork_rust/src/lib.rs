@@ -17,6 +17,7 @@ mod napi;
 mod net;
 mod process_os;
 mod resolver;
+mod sqlite;
 mod timers;
 mod wasm_runtime;
 mod wasm_validator;
@@ -3322,5 +3323,181 @@ pub extern "C" fn cork_rust_napi_cleanup_pop_lifo(
             1
         }
         None => 0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SQLite Embedded Engine FFI
+// ---------------------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_open(
+    path: *const c_char,
+    path_len: usize,
+    readonly: u8,
+    out_db_id: *mut i32,
+    out_err_json: *mut *mut c_char,
+) -> i32 {
+    match sqlite::api_open(str_from_raw(path, path_len), readonly != 0) {
+        Ok(id) => {
+            if !out_db_id.is_null() { unsafe { *out_db_id = id; } }
+            1
+        }
+        Err(e) => {
+            if !out_err_json.is_null() { unsafe { *out_err_json = to_c_string(e.to_json()); } }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_close(
+    db_id: i32,
+    out_err_json: *mut *mut c_char,
+) -> i32 {
+    match sqlite::api_close(db_id) {
+        Ok(()) => 1,
+        Err(e) => {
+            if !out_err_json.is_null() { unsafe { *out_err_json = to_c_string(e.to_json()); } }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_reopen(
+    db_id: i32,
+    out_err_json: *mut *mut c_char,
+) -> i32 {
+    match sqlite::api_reopen(db_id) {
+        Ok(()) => 1,
+        Err(e) => {
+            if !out_err_json.is_null() { unsafe { *out_err_json = to_c_string(e.to_json()); } }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_is_open(db_id: i32) -> u8 {
+    u8::from(sqlite::api_is_open(db_id))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_is_transaction(db_id: i32) -> u8 {
+    u8::from(sqlite::api_is_transaction(db_id))
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_location(db_id: i32) -> *mut c_char {
+    match sqlite::api_location(db_id) {
+        Some(p) => to_c_string(p),
+        None => ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_exec(
+    db_id: i32,
+    sql: *const c_char,
+    sql_len: usize,
+    out_err_json: *mut *mut c_char,
+) -> i32 {
+    match sqlite::api_exec(db_id, str_from_raw(sql, sql_len)) {
+        Ok(()) => 1,
+        Err(e) => {
+            if !out_err_json.is_null() { unsafe { *out_err_json = to_c_string(e.to_json()); } }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_prepare(
+    db_id: i32,
+    sql: *const c_char,
+    sql_len: usize,
+    out_stmt_id: *mut i32,
+    out_err_json: *mut *mut c_char,
+) -> i32 {
+    match sqlite::api_prepare(db_id, str_from_raw(sql, sql_len)) {
+        Ok(sid) => {
+            if !out_stmt_id.is_null() { unsafe { *out_stmt_id = sid; } }
+            1
+        }
+        Err(e) => {
+            if !out_err_json.is_null() { unsafe { *out_err_json = to_c_string(e.to_json()); } }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_stmt_close(stmt_id: i32) {
+    sqlite::api_stmt_close(stmt_id);
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_stmt_source_sql(
+    stmt_id: i32,
+    out_sql: *mut *mut c_char,
+    out_err_json: *mut *mut c_char,
+) -> i32 {
+    match sqlite::api_stmt_source_sql(stmt_id) {
+        Ok(s) => {
+            if !out_sql.is_null() { unsafe { *out_sql = to_c_string(s); } }
+            1
+        }
+        Err(e) => {
+            if !out_err_json.is_null() { unsafe { *out_err_json = to_c_string(e.to_json()); } }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_stmt_exec(
+    stmt_id: i32,
+    mode: i32,
+    params_json: *const c_char,
+    params_len: usize,
+    allow_bare_named: u8,
+    out_res_json: *mut *mut c_char,
+    out_err_json: *mut *mut c_char,
+) -> i32 {
+    match sqlite::api_stmt_exec(
+        stmt_id,
+        mode,
+        str_from_raw(params_json, params_len),
+        allow_bare_named != 0,
+    ) {
+        Ok(json) => {
+            if !out_res_json.is_null() { unsafe { *out_res_json = to_c_string(json); } }
+            1
+        }
+        Err(e) => {
+            if !out_err_json.is_null() { unsafe { *out_err_json = to_c_string(e.to_json()); } }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_sqlite_backup(
+    db_id: i32,
+    dest_path: *const c_char,
+    dest_len: usize,
+    out_pages: *mut i64,
+    out_err_json: *mut *mut c_char,
+) -> i32 {
+    match sqlite::api_backup(db_id, str_from_raw(dest_path, dest_len)) {
+        Ok(pages) => {
+            if !out_pages.is_null() { unsafe { *out_pages = pages; } }
+            1
+        }
+        Err(e) => {
+            if !out_err_json.is_null() { unsafe { *out_err_json = to_c_string(e.to_json()); } }
+            0
+        }
     }
 }

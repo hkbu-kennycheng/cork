@@ -58,6 +58,7 @@ Cork is a C++20 Node.js-compatible JavaScript runtime built on **WebKit JavaScri
   - **Event Loop & Timers**: `event_loop.rs` (nextTick/microtask turn checkpoint & timer wheel) and `timers.rs` (JS timers binding state machine)
   - **Core Bindings**: `buffer.rs` (all 7 Buffer codecs, bulk ops, typed numeric I/O), `worker.rs` (`worker_threads` & `MessagePort` cross-thread queues), `net.rs` (TCP/IPC, UDP, `dns`, and `c-ares` queues + `DNS_ORDER_*` sorting), `child_process.rs` (stdio parsing, signal mapping, IPC line framing, async child/IPC queues), `fs.rs` (open flags, thread-safe async completion queue, stat/timespec/watch helpers, `Dir` cursor registry), `process_os.rs` (`hrtime`, `cpuUsage`, credential parsing, MAC/CIDR formatting), and `crypto_tls_zlib.rs` (UUID v4, `randomInt` bounds, constant-time `timingSafeEqual`, ALPN wire matching, RAII thread-local handle registry)
   - **N-API**: `napi.rs` (thread-safe bounded `napi_threadsafe_function` queue & lifecycle state machine, deduplicating LIFO env cleanup-hook registry)
+  - **Storage**: `sqlite.rs` (zero-external-crate embedded SQLite-compatible SQL engine backing `node:sqlite` via `binding_sqlite.cpp`)
 
 ## Historical Phase & Track Reports
 
