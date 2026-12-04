@@ -697,3 +697,25 @@ jobs:
           name: node-compat-reports-x86_64-jit
           path: reports/
           if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # Build D: wasm-x32 two-tier Rust Wasm JIT + simdutf workspace
+  # ---------------------------------------------------------------------------
+  wasm-x32:
+    name: Build D · wasm-x32 JIT + simdutf
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify vendored simdutf SHA-256
+        shell: bash
+        run: bash wasm-x32/crates/wasm-x32-simdutf/verify-simdutf.sh
+
+      - name: Test & benchmark wasm-x32 workspace (x86_64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd wasm-x32
+          cargo test --workspace -- --nocapture
+          cargo run --release --bin wasm-x32-cli
