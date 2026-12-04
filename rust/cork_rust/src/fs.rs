@@ -7,7 +7,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::sync::{Mutex, OnceLock};
 
 // Portable open-flag bitmask returned by `parse_open_flags` and translated to
 // platform `UV_FS_O_*` constants in C++.
@@ -167,36 +166,41 @@ impl FsQueueState {
     }
 }
 
-fn global_fs_queue() -> &'static Mutex<FsQueueState> {
-    static QUEUE: OnceLock<Mutex<FsQueueState>> = OnceLock::new();
-    QUEUE.get_or_init(|| Mutex::new(FsQueueState::new()))
+thread_local! {
+    static FS_QUEUE: RefCell<FsQueueState> = RefCell::new(FsQueueState::new());
 }
 
 pub fn req_track(uv_req_key: *mut c_void, fs_req_ptr: *mut c_void) {
-    let mut state = global_fs_queue().lock().unwrap_or_else(|e| e.into_inner());
-    state.in_flight.insert(uv_req_key as usize, fs_req_ptr as usize);
+    FS_QUEUE.with(|q| {
+        q.borrow_mut()
+            .in_flight
+            .insert(uv_req_key as usize, fs_req_ptr as usize);
+    });
 }
 
 pub fn req_take(uv_req_key: *mut c_void) -> *mut c_void {
-    let mut state = global_fs_queue().lock().unwrap_or_else(|e| e.into_inner());
-    state
-        .in_flight
-        .remove(&(uv_req_key as usize))
-        .map(|p| p as *mut c_void)
-        .unwrap_or(core::ptr::null_mut())
+    FS_QUEUE.with(|q| {
+        q.borrow_mut()
+            .in_flight
+            .remove(&(uv_req_key as usize))
+            .map(|p| p as *mut c_void)
+            .unwrap_or(core::ptr::null_mut())
+    })
 }
 
 pub fn completed_push(fs_req_ptr: *mut c_void) {
-    let mut state = global_fs_queue().lock().unwrap_or_else(|e| e.into_inner());
-    state.completed.push(fs_req_ptr as usize);
+    FS_QUEUE.with(|q| {
+        q.borrow_mut().completed.push(fs_req_ptr as usize);
+    });
 }
 
 pub fn completed_drain() -> Vec<*mut c_void> {
-    let mut state = global_fs_queue().lock().unwrap_or_else(|e| e.into_inner());
-    std::mem::take(&mut state.completed)
-        .into_iter()
-        .map(|p| p as *mut c_void)
-        .collect()
+    FS_QUEUE.with(|q| {
+        std::mem::take(&mut q.borrow_mut().completed)
+            .into_iter()
+            .map(|p| p as *mut c_void)
+            .collect()
+    })
 }
 
 // ---------------------------------------------------------------------------

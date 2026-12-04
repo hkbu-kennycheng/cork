@@ -36,7 +36,16 @@ GUEST_SCRIPT="$1"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${CORK_X32_IMAGE:-docker.io/kennycheng/gentoo-stage4:x32-systemd}"
 VM_DIR="${CORK_X32_VM_DIR:-/tmp/cork-x32-vm}"
-VM_MEM="${CORK_X32_MEM:-4096M}"
+if [[ -n "${CORK_X32_MEM:-}" ]]; then
+  VM_MEM="${CORK_X32_MEM}"
+else
+  HOST_MEM_MB="$(awk '/MemTotal:/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 8192)"
+  # Give the VM up to 8192M on 16GB+ hosts while leaving ~4GB for host/QEMU overhead.
+  GUEST_MB=$(( HOST_MEM_MB - 4096 ))
+  (( GUEST_MB > 8192 )) && GUEST_MB=8192
+  (( GUEST_MB < 4096 )) && GUEST_MB=4096
+  VM_MEM="${GUEST_MB}M"
+fi
 HOST_CPUS="$(nproc 2>/dev/null || echo 2)"
 VM_CPUS="${CORK_X32_CPUS:-$(( HOST_CPUS > 4 ? 4 : HOST_CPUS ))}"
 
@@ -283,6 +292,29 @@ mkdir -p /dev/pts /dev/shm /tmp /run /cork
 mount -t devpts devpts /dev/pts 2>/dev/null || true
 mount -t tmpfs tmpfs /dev/shm 2>/dev/null || true
 chmod 1777 /tmp /dev/shm
+
+# Standard /dev/fd and /dev/std* symlinks (required by fs-readfile-pipe / realpath-pipe tests)
+ln -sfn /proc/self/fd /dev/fd 2>/dev/null || true
+ln -sfn /proc/self/fd/0 /dev/stdin 2>/dev/null || true
+ln -sfn /proc/self/fd/1 /dev/stdout 2>/dev/null || true
+ln -sfn /proc/self/fd/2 /dev/stderr 2>/dev/null || true
+
+# Deterministic localhost resolution without systemd-resolved (libnss_resolve)
+cat > /etc/hosts <<'HOSTS_EOF'
+127.0.0.1 localhost
+::1 localhost ip6-localhost ip6-loopback
+HOSTS_EOF
+cat > /etc/nsswitch.conf <<'NSS_EOF'
+passwd: files
+group: files
+shadow: files
+hosts: files dns
+networks: files
+protocols: files
+services: files
+ethers: files
+rpc: files
+NSS_EOF
 
 # Bring up loopback interface for localhost TCP/UDP/TLS/HTTP2/QUIC tests
 if command -v ip >/dev/null 2>&1; then

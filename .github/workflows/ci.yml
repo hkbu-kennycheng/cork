@@ -393,7 +393,7 @@ jobs:
           if [ ! -f /cork/build/jsc-x32/lib/libJavaScriptCore.a ]; then
             if [ "\${HAS_KVM}" = "1" ] && [ -f /cork/deps/webkit/CMakeLists.txt ]; then
               echo "=== Building static JSCOnly (x32 CLoop) under KVM ==="
-              JOBS="\${JOBS}" /cork/scripts/build-jsc-x32.sh
+              JOBS=1 /cork/scripts/build-jsc-x32.sh
               # Flatten thin static archives before pruning intermediate .o files
               for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
                 p="/cork/build/jsc-x32/lib/\${lib}"
@@ -446,9 +446,21 @@ jobs:
             python3 /cork/scripts/build-upstream-napi-addons.py --arch-mode x32 \
               --out-root /tmp/x32-napi-addons --jobs "\${JOBS}"
             export CORK_NAPI_ADDON_ROOT=/tmp/x32-napi-addons
+            export CORK_NC_TMPDIR=/tmp/cork-nc-tmp
+            mkdir -p "\${CORK_NC_TMPDIR}"
+            id -u corkci >/dev/null 2>&1 || useradd -m -s /bin/bash corkci
+            chown -R corkci:corkci "\${CORK_NC_TMPDIR}"
+            chmod -R a+rX /tmp/cork-build-x32 /tmp/x32-napi-addons
+            chmod -R a+rwX /cork/reports/x32
             run_compat() {
-              python3 /cork/tests/node-compat/run.py --arch-mode x32 --binary /tmp/cork-build-x32/cork \
-                --no-strict --jobs "\${JOBS}" "\$@"
+              local cmd=""
+              local arg
+              for arg in env CORK_NAPI_ADDON_ROOT=/tmp/x32-napi-addons CORK_NC_TMPDIR=/tmp/cork-nc-tmp \
+                python3 /cork/tests/node-compat/run.py --arch-mode x32 --binary /tmp/cork-build-x32/cork \
+                --no-strict --jobs "\${JOBS}" "\$@"; do
+                cmd+="\$(printf '%q ' "\${arg}")"
+              done
+              su -s /bin/bash corkci -c "\${cmd}"
             }
             run_compat --suite parallel --wave wave1-primitives --report-dir /cork/reports/x32/w1
             run_compat --suite parallel --wave wave2-core-loop --report-dir /cork/reports/x32/w2p

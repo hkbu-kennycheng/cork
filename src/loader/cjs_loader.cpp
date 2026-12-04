@@ -368,6 +368,11 @@ JSC_DEFINE_HOST_FUNCTION(HostRequire, (JSC::JSGlobalObject* global,
   }
   std::string request = FromWtfStr(frame->argument(0).toWTFString(global));
   RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
+  if (request.find('\0') != std::string::npos) {
+    ResolverError err("MODULE_NOT_FOUND", "Cannot find module '" + request + "'");
+    JSC::throwVMError(global, scope, MakeModuleError(global, err, request));
+    return JSC::encodedJSUndefined();
+  }
   std::string parent;
   if (frame->argumentCount() > 1 && frame->argument(1).isString()) {
     parent = FromWtfStr(frame->argument(1).toWTFString(global));
@@ -395,6 +400,11 @@ JSC_DEFINE_HOST_FUNCTION(HostResolveFilename, (JSC::JSGlobalObject* global,
   if (!self) return JSC::encodedJSUndefined();
   std::string request = FromWtfStr(frame->argument(0).toWTFString(global));
   RETURN_IF_EXCEPTION(scope, JSC::encodedJSUndefined());
+  if (request.find('\0') != std::string::npos) {
+    ResolverError err("MODULE_NOT_FOUND", "Cannot find module '" + request + "'");
+    JSC::throwVMError(global, scope, MakeModuleError(global, err, request));
+    return JSC::encodedJSUndefined();
+  }
   std::string parent;
   if (frame->argumentCount() > 1 && frame->argument(1).isString()) {
     parent = FromWtfStr(frame->argument(1).toWTFString(global));
