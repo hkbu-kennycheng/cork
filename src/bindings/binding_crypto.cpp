@@ -22,9 +22,7 @@
 //
 // x32 ABI: int32_t/int64_t/size_t only; no `long`.
 #include "bindings/binding_common.hpp"
-#if defined(CORK_ENABLE_RUST)
 #include "cork_rust.h"
-#endif
 
 #if defined(CORK_HAS_JSC)
 
@@ -163,22 +161,8 @@ EncodedJSValue js_randomUUID(JSGlobalObject* global, JSC::CallFrame* frame) {
     return JSValue::encode(jsUndefined());
   }
   char out[37];
-#if defined(CORK_ENABLE_RUST)
   cork_rust_crypto_format_uuid_v4(b, out);
   return JSValue::encode(NewString(global->vm(), std::string(out, 36)));
-#else
-  b[6] = static_cast<uint8_t>((b[6] & 0x0F) | 0x40);  // version 4
-  b[8] = static_cast<uint8_t>((b[8] & 0x3F) | 0x80);  // variant 10
-  static const char* hexd = "0123456789abcdef";
-  size_t o = 0;
-  for (int i = 0; i < 16; ++i) {
-    if (i == 4 || i == 6 || i == 8 || i == 10) out[o++] = '-';
-    out[o++] = hexd[b[i] >> 4];
-    out[o++] = hexd[b[i] & 0x0F];
-  }
-  out[o] = '\0';
-  return JSValue::encode(NewString(global->vm(), std::string(out, o)));
-#endif
 }
 
 EncodedJSValue js_randomInt(JSGlobalObject* global, JSC::CallFrame* frame) {
@@ -201,11 +185,7 @@ EncodedJSValue js_randomInt(JSGlobalObject* global, JSC::CallFrame* frame) {
   }
   uint32_t span = static_cast<uint32_t>(max - min);
   // Rejection sampling to keep the distribution uniform.
-#if defined(CORK_ENABLE_RUST)
   uint32_t limit = cork_rust_crypto_random_int_limit(span);
-#else
-  uint32_t limit = UINT32_MAX - (UINT32_MAX % span);
-#endif
   uint32_t r = 0;
   do {
     if (RAND_bytes(reinterpret_cast<unsigned char*>(&r), 4) != 1) {
@@ -277,21 +257,12 @@ struct HashCtxDeleter {
     delete ctx;
   }
 };
-#if defined(CORK_ENABLE_RUST)
 extern "C" void DropHashCtx(void* p) {
   HashCtxDeleter{}(static_cast<HashCtx*>(p));
 }
 HashCtx* FindHashCtx(int32_t id) {
   return static_cast<HashCtx*>(cork_rust_handle_reg_get(CORK_RUST_HANDLE_CRYPTO_HASH, id));
 }
-#else
-thread_local std::unordered_map<int32_t, std::unique_ptr<HashCtx, HashCtxDeleter>> g_hashes;
-thread_local int32_t g_hash_next_id = 1;
-HashCtx* FindHashCtx(int32_t id) {
-  auto it = g_hashes.find(id);
-  return it == g_hashes.end() ? nullptr : it->second.get();
-}
-#endif
 
 EncodedJSValue js_createHash(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string algo = ToUtf8(global, frame->argument(0));
@@ -307,12 +278,7 @@ EncodedJSValue js_createHash(JSGlobalObject* global, JSC::CallFrame* frame) {
     Throw(global, OpenSSLError(global, "createHash"));
     return JSValue::encode(jsUndefined());
   }
-#if defined(CORK_ENABLE_RUST)
   int32_t id = cork_rust_handle_reg_insert(CORK_RUST_HANDLE_CRYPTO_HASH, ctx.release(), DropHashCtx);
-#else
-  int32_t id = g_hash_next_id++;
-  g_hashes.emplace(id, std::move(ctx));
-#endif
   return JSValue::encode(JSC::jsNumber(id));
 }
 
@@ -351,11 +317,7 @@ EncodedJSValue js_hashDigest(JSGlobalObject* global, JSC::CallFrame* frame) {
 
 EncodedJSValue js_hashDestroy(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t id = static_cast<int32_t>(frame->argument(0).toNumber(global));
-#if defined(CORK_ENABLE_RUST)
   cork_rust_handle_reg_destroy(CORK_RUST_HANDLE_CRYPTO_HASH, id);
-#else
-  g_hashes.erase(id);
-#endif
   return JSValue::encode(jsUndefined());
 }
 
@@ -383,21 +345,12 @@ void HmacCtxCleanup(HmacCtx& ctx) {
 struct HmacCtxDeleter {
   void operator()(HmacCtx* ctx) const { HmacCtxCleanup(*ctx); delete ctx; }
 };
-#if defined(CORK_ENABLE_RUST)
 extern "C" void DropHmacCtx(void* p) {
   HmacCtxDeleter{}(static_cast<HmacCtx*>(p));
 }
 HmacCtx* FindHmacCtx(int32_t id) {
   return static_cast<HmacCtx*>(cork_rust_handle_reg_get(CORK_RUST_HANDLE_CRYPTO_HMAC, id));
 }
-#else
-thread_local std::unordered_map<int32_t, std::unique_ptr<HmacCtx, HmacCtxDeleter>> g_hmacs;
-thread_local int32_t g_hmac_next_id = 1;
-HmacCtx* FindHmacCtx(int32_t id) {
-  auto it = g_hmacs.find(id);
-  return it == g_hmacs.end() ? nullptr : it->second.get();
-}
-#endif
 
 bool HmacInit(HmacCtx* ctx, JSGlobalObject* global, const std::string& algo,
               std::vector<uint8_t> key) {
@@ -432,12 +385,7 @@ EncodedJSValue js_createHmac(JSGlobalObject* global, JSC::CallFrame* frame) {
   }
   auto ctx = std::unique_ptr<HmacCtx, HmacCtxDeleter>(new HmacCtx());
   if (!HmacInit(ctx.get(), global, algo, std::move(key))) return JSValue::encode(jsUndefined());
-#if defined(CORK_ENABLE_RUST)
   int32_t id = cork_rust_handle_reg_insert(CORK_RUST_HANDLE_CRYPTO_HMAC, ctx.release(), DropHmacCtx);
-#else
-  int32_t id = g_hmac_next_id++;
-  g_hmacs.emplace(id, std::move(ctx));
-#endif
   return JSValue::encode(JSC::jsNumber(id));
 }
 
@@ -492,11 +440,7 @@ EncodedJSValue js_hmacDigest(JSGlobalObject* global, JSC::CallFrame* frame) {
 
 EncodedJSValue js_hmacDestroy(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t id = static_cast<int32_t>(frame->argument(0).toNumber(global));
-#if defined(CORK_ENABLE_RUST)
   cork_rust_handle_reg_destroy(CORK_RUST_HANDLE_CRYPTO_HMAC, id);
-#else
-  g_hmacs.erase(id);
-#endif
   return JSValue::encode(jsUndefined());
 }
 
@@ -592,12 +536,7 @@ EncodedJSValue js_timingSafeEqual(JSGlobalObject* global, JSC::CallFrame* frame)
     Throw(global, NewError(global, "Input buffers must have the same byte length"));
     return JSValue::encode(JSC::jsBoolean(false));
   }
-#if defined(CORK_ENABLE_RUST)
   return JSValue::encode(JSC::jsBoolean(cork_rust_crypto_timing_safe_equal(a, b, a_len) != 0));
-#else
-  // CRYPTO_memcmp is the constant-time comparison.
-  return JSValue::encode(JSC::jsBoolean(a_len == 0 || CRYPTO_memcmp(a, b, a_len) == 0));
-#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -620,21 +559,12 @@ struct CipherCtxDeleter {
     delete ctx;
   }
 };
-#if defined(CORK_ENABLE_RUST)
 extern "C" void DropCipherCtx(void* p) {
   CipherCtxDeleter{}(static_cast<CipherCtx*>(p));
 }
 CipherCtx* FindCipherCtx(int32_t id) {
   return static_cast<CipherCtx*>(cork_rust_handle_reg_get(CORK_RUST_HANDLE_CRYPTO_CIPHER, id));
 }
-#else
-thread_local std::unordered_map<int32_t, std::unique_ptr<CipherCtx, CipherCtxDeleter>> g_ciphers;
-thread_local int32_t g_cipher_next_id = 1;
-CipherCtx* FindCipherCtx(int32_t id) {
-  auto it = g_ciphers.find(id);
-  return it == g_ciphers.end() ? nullptr : it->second.get();
-}
-#endif
 
 bool IsGcm(const EVP_CIPHER* c) {
   int mode = EVP_CIPHER_get_mode(c);
@@ -728,12 +658,7 @@ EncodedJSValue InitCipher(JSGlobalObject* global, JSC::CallFrame* frame, bool en
       Throw(global, OpenSSLError(global, "decipher init")); return JSValue::encode(jsUndefined());
     }
   }
-#if defined(CORK_ENABLE_RUST)
   int32_t id = cork_rust_handle_reg_insert(CORK_RUST_HANDLE_CRYPTO_CIPHER, ctx.release(), DropCipherCtx);
-#else
-  int32_t id = g_cipher_next_id++;
-  g_ciphers.emplace(id, std::move(ctx));
-#endif
   return JSValue::encode(JSC::jsNumber(id));
 }
 
@@ -865,11 +790,7 @@ EncodedJSValue js_cipherGetAuthTag(JSGlobalObject* global, JSC::CallFrame* frame
 
 EncodedJSValue js_cipherDestroy(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t id = static_cast<int32_t>(frame->argument(0).toNumber(global));
-#if defined(CORK_ENABLE_RUST)
   cork_rust_handle_reg_destroy(CORK_RUST_HANDLE_CRYPTO_CIPHER, id);
-#else
-  g_ciphers.erase(id);
-#endif
   return JSValue::encode(jsUndefined());
 }
 

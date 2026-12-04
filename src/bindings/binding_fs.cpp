@@ -10,9 +10,7 @@
 // bytes pins the JSC ArrayBuffer via PinBuffer (Strong) in the request; the
 // pin is released on completion. A raw uint8_t* NEVER crosses a tick.
 #include "bindings/binding_common.hpp"
-#if defined(CORK_ENABLE_RUST)
 #include "cork_rust.h"
-#endif
 
 #if defined(CORK_HAS_JSC)
 
@@ -110,7 +108,6 @@ FsOptions DecodeOptions(JSGlobalObject* global, JSValue opts) {
 }
 
 int ParseOpenFlags(const std::string& f) {
-#if defined(CORK_ENABLE_RUST)
   uint32_t bits = cork_rust_fs_parse_open_flags(f.data(), f.size());
   int out = 0;
   if (bits & CORK_RUST_FS_O_WRONLY) out |= UV_FS_O_WRONLY;
@@ -122,23 +119,6 @@ int ParseOpenFlags(const std::string& f) {
   if (bits & CORK_RUST_FS_O_APPEND) out |= UV_FS_O_APPEND;
   if (bits & CORK_RUST_FS_O_SYNC) out |= UV_FS_O_SYNC;
   return out;
-#else
-  if (f == "r") return UV_FS_O_RDONLY;
-  if (f == "rs" || f == "sr") return UV_FS_O_RDONLY | UV_FS_O_SYNC;
-  if (f == "r+") return UV_FS_O_RDWR;
-  if (f == "rs+" || f == "sr+") return UV_FS_O_RDWR | UV_FS_O_SYNC;
-  if (f == "w") return UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY;
-  if (f == "wx" || f == "xw") return UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_EXCL;
-  if (f == "w+") return UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_RDWR;
-  if (f == "wx+" || f == "xw+") return UV_FS_O_TRUNC | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_EXCL;
-  if (f == "a") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY;
-  if (f == "ax" || f == "xa") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_EXCL;
-  if (f == "as" || f == "sa") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_WRONLY | UV_FS_O_SYNC;
-  if (f == "a+") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR;
-  if (f == "ax+" || f == "xa+") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_EXCL;
-  if (f == "as+" || f == "sa+") return UV_FS_O_APPEND | UV_FS_O_CREAT | UV_FS_O_RDWR | UV_FS_O_SYNC;
-  return UV_FS_O_RDONLY;
-#endif
 }
 
 bool PropBool(JSGlobalObject* global, JSValue opts, const char* name) {
@@ -188,31 +168,14 @@ struct FsRequest {
 
 using FsRequestPtr = std::unique_ptr<FsRequest>;
 
-#if !defined(CORK_ENABLE_RUST)
-// g_requests/g_completed are touched from libuv threadpool threads (FsAfter),
-// so all access is under g_fs_mutex (std::mutex, JSC-free).
-std::unordered_map<uv_fs_t*, FsRequestPtr> g_requests;
-std::vector<FsRequestPtr> g_completed;
-std::mutex g_fs_mutex;
-#endif
 
 // uv completion (libuv threadpool thread): snapshot the result, release pins,
 // and hand off to DrainFs via the completion queue.
 void FsAfter(uv_fs_t* req) {
   FsRequestPtr owned;
-#if defined(CORK_ENABLE_RUST)
   auto* raw_req = static_cast<FsRequest*>(cork_rust_fs_req_take(req));
   if (!raw_req) return;
   owned.reset(raw_req);
-#else
-  {
-    std::lock_guard<std::mutex> lock(g_fs_mutex);
-    auto it = g_requests.find(req);
-    if (it == g_requests.end()) return;
-    owned = std::move(it->second);
-    g_requests.erase(it);
-  }
-#endif
   // Snapshot the result BEFORE uv_fs_req_cleanup frees req.ptr storage.
   int32_t rc = static_cast<int32_t>(req->result);
   owned->error = rc < 0 ? rc : 0;
@@ -242,14 +205,7 @@ void FsAfter(uv_fs_t* req) {
   }
   for (void* p : owned->extra_pins) UnpinBuffer(p);
   owned->extra_pins.clear();
-#if defined(CORK_ENABLE_RUST)
   cork_rust_fs_completed_push(owned.release());
-#else
-  {
-    std::lock_guard<std::mutex> lock(g_fs_mutex);
-    g_completed.push_back(std::move(owned));
-  }
-#endif
   // Wake the loop so DrainFs runs promptly (loop may be idle in epoll).
   KickTick();
 }
@@ -260,12 +216,7 @@ void FsAfter(uv_fs_t* req) {
 FsRequest* TrackRequest(FsRequestPtr r) {
   FsRequest* raw = r.get();
   raw->req.data = raw;
-#if defined(CORK_ENABLE_RUST)
   cork_rust_fs_req_track(&raw->req, r.release());
-#else
-  std::lock_guard<std::mutex> lock(g_fs_mutex);
-  g_requests.emplace(&raw->req, std::move(r));
-#endif
   return raw;
 }
 
@@ -310,7 +261,6 @@ JSValue MakeDirent(JSGlobalObject* global, const std::string& name,
 // ---------------------------------------------------------------------------
 void DrainFsImpl(JSC::JSGlobalObject* global) {
   std::vector<FsRequestPtr> batch;
-#if defined(CORK_ENABLE_RUST)
   {
     void** raw_batch = nullptr;
     size_t raw_count = 0;
@@ -321,12 +271,6 @@ void DrainFsImpl(JSC::JSGlobalObject* global) {
     }
     cork_rust_ptr_list_free(raw_batch, raw_count);
   }
-#else
-  {
-    std::lock_guard<std::mutex> lock(g_fs_mutex);
-    batch.swap(g_completed);
-  }
-#endif
   for (FsRequestPtr& rq : batch) {
     FsRequest* r = rq.get();
     JSValue cb = r->callback ? r->callback->get() : jsUndefined();
@@ -466,7 +410,6 @@ JSValue StatsToJs(JSGlobalObject* global, const uv_stat_t* st, bool bigint, cons
   integer("size", st->st_size);
   integer("blksize", st->st_blksize);
   integer("blocks", st->st_blocks);
-#if defined(CORK_ENABLE_RUST)
   CorkRustStatTimes times = cork_rust_fs_compute_stat_times(
       static_cast<int64_t>(st->st_atim.tv_sec), static_cast<int64_t>(st->st_atim.tv_nsec),
       static_cast<int64_t>(st->st_mtim.tv_sec), static_cast<int64_t>(st->st_mtim.tv_nsec),
@@ -487,25 +430,6 @@ JSValue StatsToJs(JSGlobalObject* global, const uv_stat_t* st, bool bigint, cons
   integer("mtimeNs", times.mtime_ns);
   integer("ctimeNs", times.ctime_ns);
   integer("birthtimeNs", times.birthtime_ns);
-#else
-  const int64_t atime_sec = posix_st ? static_cast<int64_t>(posix_st->st_atim.tv_sec) : static_cast<int64_t>(st->st_atim.tv_sec);
-  const int64_t atime_nsec = posix_st ? static_cast<int64_t>(posix_st->st_atim.tv_nsec) : static_cast<int64_t>(st->st_atim.tv_nsec);
-  const int64_t mtime_sec = posix_st ? static_cast<int64_t>(posix_st->st_mtim.tv_sec) : static_cast<int64_t>(st->st_mtim.tv_sec);
-  const int64_t mtime_nsec = posix_st ? static_cast<int64_t>(posix_st->st_mtim.tv_nsec) : static_cast<int64_t>(st->st_mtim.tv_nsec);
-  const int64_t ctime_sec = posix_st ? static_cast<int64_t>(posix_st->st_ctim.tv_sec) : static_cast<int64_t>(st->st_ctim.tv_sec);
-  const int64_t ctime_nsec = posix_st ? static_cast<int64_t>(posix_st->st_ctim.tv_nsec) : static_cast<int64_t>(st->st_ctim.tv_nsec);
-  const bool birth_is_ctime = posix_st && st->st_birthtim.tv_sec == st->st_ctim.tv_sec && st->st_birthtim.tv_nsec == st->st_ctim.tv_nsec;
-  const int64_t btime_sec = birth_is_ctime ? ctime_sec : static_cast<int64_t>(st->st_birthtim.tv_sec);
-  const int64_t btime_nsec = birth_is_ctime ? ctime_nsec : static_cast<int64_t>(st->st_birthtim.tv_nsec);
-  num("atimeMs", atime_sec * 1e3 + atime_nsec / 1e6);
-  num("mtimeMs", mtime_sec * 1e3 + mtime_nsec / 1e6);
-  num("ctimeMs", ctime_sec * 1e3 + ctime_nsec / 1e6);
-  num("birthtimeMs", btime_sec * 1e3 + btime_nsec / 1e6);
-  integer("atimeNs", atime_sec * 1000000000LL + atime_nsec);
-  integer("mtimeNs", mtime_sec * 1000000000LL + mtime_nsec);
-  integer("ctimeNs", ctime_sec * 1000000000LL + ctime_nsec);
-  integer("birthtimeNs", btime_sec * 1000000000LL + btime_nsec);
-#endif
   return obj;
 }
 
@@ -1596,16 +1520,7 @@ EncodedJSValue js_ftruncateSync(JSGlobalObject* global, JSC::CallFrame* frame) {
 struct timespec SecondsToTimespec(double sec) {
   int64_t s = 0;
   int64_t ns = 0;
-#if defined(CORK_ENABLE_RUST)
   cork_rust_fs_seconds_to_timespec(sec, &s, &ns);
-#else
-  double ipart = 0.0;
-  double fpart = std::modf(sec, &ipart);
-  s = static_cast<int64_t>(ipart);
-  ns = static_cast<int64_t>(std::llround(fpart * 1e9));
-  if (ns < 0) { s -= 1; ns += 1000000000LL; }
-  if (ns >= 1000000000LL) { s += 1; ns -= 1000000000LL; }
-#endif
   struct timespec ts;
   ts.tv_sec = static_cast<time_t>(s);
   ts.tv_nsec = static_cast<decltype(ts.tv_nsec)>(ns);
@@ -1845,10 +1760,6 @@ EncodedJSValue js_writevSync(JSGlobalObject* global, JSC::CallFrame* frame) {
 // Native state (scandir results + cursor) lives in g_dirs, keyed by id;
 // the JS Dir class (lib/fs.js) owns the user-facing shape.
 // ---------------------------------------------------------------------------
-#if !defined(CORK_ENABLE_RUST)
-std::unordered_map<int32_t, DirState> g_dirs;  // main thread only
-int32_t g_next_dir_id = 1;
-#endif
 
 // The JS Dirent constructor (registered via binding.initialize(DirentClass)).
 std::unordered_map<JSGlobalObject*, JSC::Strong<JSC::Unknown>> g_dirent_ctor;
@@ -1911,15 +1822,10 @@ EncodedJSValue js_opendir(JSGlobalObject* global, JSC::CallFrame* frame) {
 JSValue BuildDirObject(JSGlobalObject* global, DirState&& st) {
   std::string path = st.path;
   std::string encoding = st.encoding;
-#if defined(CORK_ENABLE_RUST)
   int32_t id = cork_rust_fs_dir_open(path.data(), path.size(), encoding.data(), encoding.size());
   for (const auto& [name, type] : st.entries) {
     cork_rust_fs_dir_push_entry(id, name.data(), name.size(), type);
   }
-#else
-  int32_t id = g_next_dir_id++;
-  g_dirs.emplace(id, std::move(st));
-#endif
   VM& vm = global->vm();
   JSObject* obj = dynamicDowncast<JSC::JSObject>(NewPlainObject(global));
   SetProperty(global, obj, "id", NewNumber(vm, id));
@@ -1955,7 +1861,6 @@ EncodedJSValue js_readDirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t id = static_cast<int32_t>(frame->argument(0).toNumber(global));
   bool validate = frame->argumentCount() > 1 && frame->argument(1).toNumber(global) != 0;
   (void)validate;
-#if defined(CORK_ENABLE_RUST)
   CorkRustDirEntry ent{};
   int32_t rc = cork_rust_fs_dir_read_next(id, &ent);
   if (rc < 0) {
@@ -1973,27 +1878,11 @@ EncodedJSValue js_readDirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t type = ent.entry_type;
   cork_rust_fs_dir_entry_free(&ent);
   return JSValue::encode(MakeDirent(global, name, parent_path, type, encoding));
-#else
-  auto it = g_dirs.find(id);
-  if (it == g_dirs.end()) {
-    JSValue err = NewError(global, "Directory handle was closed");
-    if (err.isObject())
-      SetProperty(global, dynamicDowncast<JSC::JSObject>(err), "code",
-                  NewString(global->vm(), "ERR_DIR_CLOSED"));
-    Throw(global, err);
-    return JSValue::encode(jsUndefined());
-  }
-  DirState& st = it->second;
-  if (st.index >= st.entries.size()) return JSValue::encode(JSC::jsNull());
-  auto& [name, type] = st.entries[st.index++];
-  return JSValue::encode(MakeDirent(global, name, st.path, type, st.encoding));
-#endif
 }
 
 // binding.closeDirSync(id): Node throws ERR_DIR_CLOSED on double close.
 EncodedJSValue js_closeDirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
   int32_t id = static_cast<int32_t>(frame->argument(0).toNumber(global));
-#if defined(CORK_ENABLE_RUST)
   if (cork_rust_fs_dir_close(id) < 0) {
     JSValue err = NewError(global, "Directory handle was closed");
     if (err.isObject())
@@ -2003,19 +1892,6 @@ EncodedJSValue js_closeDirSync(JSGlobalObject* global, JSC::CallFrame* frame) {
     return JSValue::encode(jsUndefined());
   }
   return JSValue::encode(jsUndefined());
-#else
-  auto it = g_dirs.find(id);
-  if (it == g_dirs.end()) {
-    JSValue err = NewError(global, "Directory handle was closed");
-    if (err.isObject())
-      SetProperty(global, dynamicDowncast<JSC::JSObject>(err), "code",
-                  NewString(global->vm(), "ERR_DIR_CLOSED"));
-    Throw(global, err);
-    return JSValue::encode(jsUndefined());
-  }
-  g_dirs.erase(it);
-  return JSValue::encode(jsUndefined());
-#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -2080,7 +1956,6 @@ void UvWatchTick(uv_timer_t* handle) {
     p.prev = slot->prev;
     // Node compares mtimeMs/size; a file that did not exist before counts
     // as a change (prev is all-zero).
-#if defined(CORK_ENABLE_RUST)
     changed = cork_rust_fs_watch_stat_changed(
         slot->has_prev ? 1 : 0, slot->prev_existed ? 1 : 0,
         static_cast<int64_t>(slot->prev.st_mtim.tv_sec),
@@ -2091,13 +1966,6 @@ void UvWatchTick(uv_timer_t* handle) {
         static_cast<int64_t>(p.stat.st_mtim.tv_nsec),
         static_cast<uint64_t>(p.stat.st_size),
         static_cast<uint64_t>(p.stat.st_ino)) != 0;
-#else
-    changed = !slot->has_prev || !slot->prev_existed ||
-              p.stat.st_mtim.tv_sec != slot->prev.st_mtim.tv_sec ||
-              p.stat.st_mtim.tv_nsec != slot->prev.st_mtim.tv_nsec ||
-              p.stat.st_size != slot->prev.st_size ||
-              p.stat.st_ino != slot->prev.st_ino;
-#endif
     if (changed) {
       slot->prev = p.stat;
       slot->has_prev = true;

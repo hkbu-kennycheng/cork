@@ -3,9 +3,7 @@
 // in C++ under -mx32).
 // x32 ABI: int32_t/int64_t/size_t/uint64_t only; no raw `long`.
 #include "bindings/binding_common.hpp"
-#if defined(CORK_ENABLE_RUST)
 #include "cork_rust.h"
-#endif
 
 #include "binding_tls_capi.h"
 
@@ -59,14 +57,9 @@ struct JsCallback {
   JSC::Strong<JSC::JSGlobalObject> global;
 };
 
-#if defined(CORK_ENABLE_RUST)
 extern "C" void DropTlsJsCallback(void* p) {
   delete static_cast<JsCallback*>(p);
 }
-#else
-thread_local std::unordered_map<int32_t, std::unique_ptr<JsCallback>> g_js_cb;
-thread_local int32_t g_next_cb_id = 1;
-#endif
 
 JsCallback* RegisterCallback(JSGlobalObject* global, JSValue value) {
   if (!value.isObject()) return nullptr;
@@ -75,23 +68,13 @@ JsCallback* RegisterCallback(JSGlobalObject* global, JSValue value) {
   if (!fn_obj) return nullptr;
   cb->fn = JSC::Strong<JSC::JSObject>(global->vm(), fn_obj);
   cb->global = JSC::Strong<JSC::JSGlobalObject>(global->vm(), global);
-#if defined(CORK_ENABLE_RUST)
   JsCallback* raw = cb.release();
   (void)cork_rust_handle_reg_insert(CORK_RUST_HANDLE_TLS_CALLBACK, raw, DropTlsJsCallback);
   return raw;
-#else
-  int32_t id = g_next_cb_id++;
-  g_js_cb.emplace(id, std::move(cb));
-  return g_js_cb[id].get();
-#endif
 }
 
 void UnregisterCallback(int32_t id) {
-#if defined(CORK_ENABLE_RUST)
   cork_rust_handle_reg_destroy(CORK_RUST_HANDLE_TLS_CALLBACK, id);
-#else
-  g_js_cb.erase(id);
-#endif
 }
 
 JSValue CallJs(JSGlobalObject* global, JsCallback* cb,
@@ -134,7 +117,6 @@ int AlpnSelectTrampoline(int32_t ctx_id, const uint8_t* wire, size_t wire_len,
   if (!result.isString()) return 0;
   std::string name = ToUtf8(global, result);
   // Locate the length-prefixed entry in the wire and copy it out.
-#if defined(CORK_ENABLE_RUST)
   if (name.size() <= 255 && 1 + name.size() <= out_cap &&
       cork_rust_tls_alpn_wire_match(
           wire, wire_len,
@@ -144,22 +126,6 @@ int AlpnSelectTrampoline(int32_t ctx_id, const uint8_t* wire, size_t wire_len,
     return 1 + static_cast<int>(name.size());
   }
   return 0;
-#else
-  size_t offset = 0;
-  while (offset < wire_len) {
-    uint8_t len = wire[offset];
-    if (offset + 1 + len > wire_len) break;
-    if (len == name.size() &&
-        memcmp(name.data(), wire + offset + 1, len) == 0) {
-      if (1 + len > out_cap) return 0;
-      out[0] = static_cast<char>(len);
-      memcpy(out + 1, name.data(), len);
-      return 1 + static_cast<int>(len);
-    }
-    offset += 1 + len;
-  }
-  return 0;
-#endif
 }
 
 void SessionTrampoline(int32_t ctx_id, const uint8_t* session_id, size_t id_len,

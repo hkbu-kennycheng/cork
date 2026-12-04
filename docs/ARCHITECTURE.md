@@ -15,7 +15,7 @@ Cork is a C++20 Node.js-compatible JavaScript runtime built on **WebKit JavaScri
 - `src/bindings/` — Native C++20 bindings exposed via `internalBinding()` (`fs`, `net`, `tls`, `http`, `dns`, `dgram`, `crypto`, `zlib`/brotli/zstd, `buffer` with WebKit `simdutf` Base64/Base64url, `process`, `vm`, `worker_threads`, `child_process`, `os`, `wasm`)
 - `src/wasm/` — Portable C++20 WebAssembly 1.0 (+ Post-MVP) decoder, validator & interpreter (zero-JIT, x32-safe)
 - `src/napi/` — N-API v8–v10 C compatibility shim (`js_native_api.h`, `node_api.h`, `napi_jsc.cpp`)
-- `rust/cork_rust/` — Zero-external-crate (`std`-only) Rust `staticlib` and C FFI header (`include/cork_rust.h`) backing runtime subsystems by default (`-DCORK_ENABLE_RUST=ON`)
+- `rust/cork_rust/` — Zero-external-crate (`std`-only) Rust `staticlib` and C FFI header (`include/cork_rust.h`) unconditionally backing Cork's core runtime subsystems
 - `lib/` — 119 embedded JavaScript implementations of `node:*` standard library modules (bundled into C++ by `scripts/bundle_stdlib.py`)
 - `scripts/` — Build, stdlib bundling, ABI linting (`check-no-long.py`), upstream N-API addon builder (`build-upstream-napi-addons.py`), memory profiling, and upstream test sync helpers
 - `tests/` — x32 ABI tests, C++ unit tests, C/C++20 N-API addon tests, 17-package real-world npm matrix (`tests/npm-smoke/packages/`), stress tests (`tests/stress/`), benchmarks (`tests/bench/`), and the upstream `nodejs/node` compatibility runner (`tests/node-compat/`)
@@ -50,10 +50,9 @@ Cork is a C++20 Node.js-compatible JavaScript runtime built on **WebKit JavaScri
 - `-DCORK_STATIC_DEPS=ON` statically links all third-party libraries (JSC, WTF, bmalloc, libuv, ICU, OpenSSL, zlib, brotli, zstd, `libstdc++`, `libgcc`) while keeping `libc` dynamic so `.node` N-API addons and glibc NSS work across Linux distributions.
 - `-DCORK_FULLY_STATIC=ON` adds `-static` (and disables `ENABLE_EXPORTS`) to produce a 100% statically linked, single-file ELF executable (~61 MiB stripped) with zero dynamic library dependencies.
 
-### 7. Rust Core (`rust/cork_rust/`, `-DCORK_ENABLE_RUST=ON` by default)
-- Compiled as a `std`-only `staticlib` (`lto = true`, `panic = "abort"`, zero third-party crates) targeting both `x86_64-unknown-linux-gnu` and `x86_64-unknown-linux-gnux32`.
+### 7. Rust Core (`rust/cork_rust/`)
+- Compiled unconditionally as a `std`-only `staticlib` (`lto = true`, `panic = "abort"`, zero third-party crates) targeting both `x86_64-unknown-linux-gnu` and `x86_64-unknown-linux-gnux32`.
 - Exposed to C++ via fixed-width C ABI declarations in `rust/cork_rust/include/cork_rust.h` (zero raw `long` types, preserving `x32` ABI safety).
-- Enabled by default (`-DCORK_ENABLE_RUST=ON`); pass `-DCORK_ENABLE_RUST=OFF` to build the pure-C++20 fallback paths.
 - Migrated Rust modules under `rust/cork_rust/src/`:
   - **WebAssembly**: `wasm_validator.rs` (binary structural validator) and `wasm_runtime.rs` (Wasm 1.0 + Post-MVP decoder, instantiator, and stack-machine interpreter)
   - **Module Loader & CLI**: `resolver.rs` (unified CJS/ESM resolver & path/URL helpers), `esm_loader.rs` (data URL & `import.meta` helpers), `cjs_lexer.rs` (CJS named-export lexer, ESM detector, TLA scanner, wrapper builder), and `cli.rs` (CLI argument & `NODE_OPTIONS` parser)
