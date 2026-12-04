@@ -219,7 +219,11 @@ bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
           int bc = static_cast<int>(berr);
           if (strncmp(bstr, "ERR_", 4) == 0) {
             ctx->err_code_str = std::string(bstr);
+          } else if (bstr[0] == '_') {
+            // Brotli >= 1.1 returns prefixed names such as "_ERROR_FORMAT_PADDING_2".
+            ctx->err_code_str = std::string("ERR_") + bstr;
           } else if (bc <= -1 && bc >= -17) {
+            // Brotli 1.0.x returns bare names such as "PADDING_2".
             ctx->err_code_str = std::string("ERR__ERROR_FORMAT_") + bstr;
           } else {
             ctx->err_code_str = std::string("ERR_") + bstr;

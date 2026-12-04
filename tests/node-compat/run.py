@@ -233,7 +233,8 @@ def run_one(
     # Isolated temp dir both for TMPDIR (os.tmpdir) and upstream's tmpdir.js.
     # Place under repo build/.tmp-nc when writable (in case /tmp is noexec),
     # falling back to tempfile.gettempdir() when the repo is mounted read-only (e.g. podman CI).
-    base_tmp = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "build", ".tmp-nc")
+    env_tmp = os.environ.get("CORK_NC_TMPDIR")
+    base_tmp = env_tmp if env_tmp else os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "build", ".tmp-nc")
     try:
         os.makedirs(base_tmp, exist_ok=True)
     except OSError:
@@ -257,28 +258,35 @@ def run_one(
         duration = int((time.monotonic() - start) * 1000)
         out = proc.stdout.decode("utf-8", "replace")
         err = proc.stderr.decode("utf-8", "replace")
+        reason = ""
         if proc.returncode == 0:
             status = PASS
         else:
             status = FAIL
+            if not err.strip():
+                reason = f"exit {proc.returncode}"
         # Upstream convention: exit code 4 == skipped by the test itself.
         if proc.returncode == 4:
             status = SKIP
+            reason = ""
     except subprocess.TimeoutExpired as exc:
         duration = int((time.monotonic() - start) * 1000)
         out = (exc.stdout or b"").decode("utf-8", "replace") if exc.stdout else ""
         err = (exc.stderr or b"").decode("utf-8", "replace") if exc.stderr else ""
         status = TIMEOUT
+        reason = "timeout"
     except (FileNotFoundError, PermissionError) as exc:
         duration = int((time.monotonic() - start) * 1000)
         out, err = "", f"failed to launch '{binary}': {exc}"
         status = ERROR
+        reason = str(exc)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
     return Result(
         test=test.rel,
         status=status,
+        reason=reason,
         duration_ms=duration,
         flags=mapped,
         stdout=_trim(out),

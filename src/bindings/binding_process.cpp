@@ -286,12 +286,22 @@ EncodedJSValue js_getgroups(JSGlobalObject* global, JSC::CallFrame*) {
   if (n > 65536) n = 65536;
   std::vector<gid_t> groups(static_cast<size_t>(n));
   int got = n > 0 ? getgroups(n, groups.data()) : 0;
+  if (got < 0) got = 0;
+  groups.resize(static_cast<size_t>(got));
+  // Match Node.js (src/node_credentials.cc) and `id -G`: POSIX getgroups(2)
+  // may omit the effective group ID (notably PID 1 / minimal init environments).
+  gid_t egid = getegid();
+  bool has_egid = false;
+  for (gid_t g : groups) {
+    if (g == egid) { has_egid = true; break; }
+  }
+  if (!has_egid) groups.push_back(egid);
   JSC::JSArray* arr = JSC::constructEmptyArray(
       global, static_cast<JSC::ArrayAllocationProfile*>(nullptr),
-      static_cast<uint32_t>(got));
-  for (int i = 0; i < got; ++i) {
+      static_cast<uint32_t>(groups.size()));
+  for (size_t i = 0; i < groups.size(); ++i) {
     arr->putDirectIndex(global, static_cast<uint32_t>(i),
-                        NewNumber(vm, static_cast<int32_t>(groups[static_cast<size_t>(i)])));
+                        NewNumber(vm, static_cast<int32_t>(groups[i])));
   }
   return JSValue::encode(arr);
 }

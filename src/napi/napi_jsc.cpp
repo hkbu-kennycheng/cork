@@ -166,6 +166,7 @@ struct napi_async_context__ {
 struct napi_callback_scope__ {
   napi_env env = nullptr;
   napi_async_context async_ctx = nullptr;
+  int32_t async_id = 0;
 };
 
 struct CleanupHook {
@@ -3230,8 +3231,8 @@ static void CallAsyncHooksBefore(napi_env env, napi_async_context ctx,
   if (scope.exception()) (void)scope.tryClearException();
 }
 
-static void CallAsyncHooksAfter(napi_env env, napi_async_context ctx) {
-  if (!env || !env->global || !ctx || ctx->async_id <= 0) return;
+static void CallAsyncHooksAfterById(napi_env env, int32_t async_id) {
+  if (!env || !env->global || async_id <= 0) return;
   JSC::VM& vm = env->global->vm();
   JSC::JSLockHolder lock(vm);
   JSC::JSObject* bridge = GetNapiAsyncHooksBridge(env);
@@ -3243,7 +3244,7 @@ static void CallAsyncHooksAfter(napi_env env, napi_async_context ctx) {
     return;
   }
   JSC::MarkedArgumentBuffer args;
-  args.append(JSC::jsNumber(ctx->async_id));
+  args.append(JSC::jsNumber(async_id));
   JSC::call(env->global, fn, JSC::getCallData(fn), bridge, args);
   if (scope.exception()) (void)scope.tryClearException();
 }
@@ -3252,7 +3253,8 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_open_callback_scope(
     napi_env env, napi_value resource_object, napi_async_context context,
     napi_callback_scope* result) {
   if (!env || !result) return SetStatus(env, napi_invalid_arg);
-  auto* sc = new napi_callback_scope__{env, context};
+  int32_t saved_async_id = context ? context->async_id : 0;
+  auto* sc = new napi_callback_scope__{env, context, saved_async_id};
   CallAsyncHooksBefore(env, context, resource_object ? ToJS(resource_object) : JSC::JSValue());
   *result = sc;
   return SetStatus(env, napi_ok);
@@ -3261,8 +3263,9 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_open_callback_scope(
 NAPI_EXTERN napi_status NAPI_CDECL napi_close_callback_scope(
     napi_env env, napi_callback_scope scope) {
   if (!env || !scope) return SetStatus(env, napi_invalid_arg);
-  CallAsyncHooksAfter(env, scope->async_ctx);
+  int32_t saved_async_id = scope->async_id;
   delete scope;
+  CallAsyncHooksAfterById(env, saved_async_id);
   return SetStatus(env, napi_ok);
 }
 
@@ -3300,9 +3303,12 @@ NAPI_EXTERN napi_status NAPI_CDECL napi_make_callback(
                         JSC::GCRequest(JSC::CollectionScope::Full));
     cork::napi_impl::DrainPendingFinalizers(env->global);
   }
+  // Snapshot async_id before invoking JS: the callback (or a finalizer run
+  // during it) may call napi_async_destroy(env, context), freeing `context`.
+  int32_t saved_async_id = context ? context->async_id : 0;
   CallAsyncHooksBefore(env, context);
   napi_status st = napi_call_function(env, recv, func, argc, argv, result);
-  CallAsyncHooksAfter(env, context);
+  CallAsyncHooksAfterById(env, saved_async_id);
 
   if (dom_obj && st == napi_ok) {
     auto cs = DECLARE_CATCH_SCOPE(vm);

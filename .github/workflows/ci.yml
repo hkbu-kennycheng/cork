@@ -393,7 +393,9 @@ jobs:
           if [ ! -f /cork/build/jsc-x32/lib/libJavaScriptCore.a ]; then
             if [ "\${HAS_KVM}" = "1" ] && [ -f /cork/deps/webkit/CMakeLists.txt ]; then
               echo "=== Building static JSCOnly (x32 CLoop) under KVM ==="
-              JOBS="\${JOBS}" /cork/scripts/build-jsc-x32.sh
+              JSC_JOBS="\${JOBS}"
+              [ "\${JSC_JOBS}" -gt 2 ] && JSC_JOBS=2
+              JOBS="\${JSC_JOBS}" /cork/scripts/build-jsc-x32.sh
               # Flatten thin static archives before pruning intermediate .o files
               for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
                 p="/cork/build/jsc-x32/lib/\${lib}"
@@ -446,6 +448,8 @@ jobs:
             python3 /cork/scripts/build-upstream-napi-addons.py --arch-mode x32 \
               --out-root /tmp/x32-napi-addons --jobs "\${JOBS}"
             export CORK_NAPI_ADDON_ROOT=/tmp/x32-napi-addons
+            export CORK_NC_TMPDIR=/tmp/cork-nc-tmp
+            mkdir -p "\${CORK_NC_TMPDIR}"
             run_compat() {
               python3 /cork/tests/node-compat/run.py --arch-mode x32 --binary /tmp/cork-build-x32/cork \
                 --no-strict --jobs "\${JOBS}" "\$@"
