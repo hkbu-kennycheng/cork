@@ -19,7 +19,6 @@ Cork is a C++20 Node.js-compatible JavaScript runtime built on **WebKit JavaScri
 - `lib/` — 119 embedded JavaScript implementations of `node:*` standard library modules (bundled into C++ by `scripts/bundle_stdlib.py`)
 - `scripts/` — Build, stdlib bundling, ABI linting (`check-no-long.py`), upstream N-API addon builder (`build-upstream-napi-addons.py`), memory profiling, and upstream test sync helpers
 - `tests/` — x32 ABI tests, C++ unit tests, C/C++20 N-API addon tests, 17-package real-world npm matrix (`tests/npm-smoke/packages/`), stress tests (`tests/stress/`), benchmarks (`tests/bench/`), and the upstream `nodejs/node` compatibility runner (`tests/node-compat/`)
-- `reports/` — Recorded Node.js compatibility and benchmark reports per architecture
 
 ## Core Design Principles
 

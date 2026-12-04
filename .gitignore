@@ -17,3 +17,4 @@ deps/.cache/
 deps/*.tar.gz
 tests/npm-smoke/packages/node_modules/
 rust/*/target/
+reports/

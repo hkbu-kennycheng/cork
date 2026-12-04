@@ -243,6 +243,11 @@ jobs:
           ./build/cork ./tests/stress/test_stress_worker_churn.js
           ./build/cork ./tests/bench/run_benchmarks.js --json reports/x86_64/bench.json
 
+      - name: Publish test report summary
+        if: always()
+        shell: bash
+        run: python3 scripts/ci-report-summary.py "Build A · x86_64 + ASan/UBSan" reports/x86_64
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -481,6 +486,11 @@ jobs:
             run_compat --suite parallel --filter test-os --report-dir /reports/os
           "
 
+      - name: Publish test report summary
+        if: always()
+        shell: bash
+        run: python3 scripts/ci-report-summary.py "Build B · linux-x32 (podman)" reports/x32
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -696,6 +706,11 @@ jobs:
             ./build-jit/cork "$PWD/tests/npm-smoke/packages/run_matrix.js"
           fi
           ./build-jit/cork ./tests/bench/run_benchmarks.js --json reports/x86_64-jit/bench.json
+
+      - name: Publish test report summary
+        if: always()
+        shell: bash
+        run: python3 scripts/ci-report-summary.py "Build C · x86_64 + JIT" reports/x86_64-jit
 
       - name: Upload reports
         if: always()
