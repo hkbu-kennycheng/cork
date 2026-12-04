@@ -810,6 +810,31 @@ uint8_t cork_rust_napi_cleanup_add(CorkRustCleanupHooks* h, void* fun, void* arg
 uint8_t cork_rust_napi_cleanup_remove(CorkRustCleanupHooks* h, void* fun, void* arg);
 uint8_t cork_rust_napi_cleanup_pop_lifo(CorkRustCleanupHooks* h, void** out_fun, void** out_arg);
 
+
+/* -------------------------------------------------------------------------
+ * SQLite Embedded Engine FFI
+ * ------------------------------------------------------------------------- */
+int32_t cork_rust_sqlite_open(const char* path, size_t path_len, uint8_t readonly,
+                              int32_t* out_db_id, char** out_err_json);
+int32_t cork_rust_sqlite_close(int32_t db_id, char** out_err_json);
+int32_t cork_rust_sqlite_reopen(int32_t db_id, char** out_err_json);
+uint8_t cork_rust_sqlite_is_open(int32_t db_id);
+uint8_t cork_rust_sqlite_is_transaction(int32_t db_id);
+char* cork_rust_sqlite_location(int32_t db_id);
+int32_t cork_rust_sqlite_exec(int32_t db_id, const char* sql, size_t sql_len,
+                              char** out_err_json);
+int32_t cork_rust_sqlite_prepare(int32_t db_id, const char* sql, size_t sql_len,
+                                 int32_t* out_stmt_id, char** out_err_json);
+void cork_rust_sqlite_stmt_close(int32_t stmt_id);
+int32_t cork_rust_sqlite_stmt_source_sql(int32_t stmt_id, char** out_sql,
+                                         char** out_err_json);
+int32_t cork_rust_sqlite_stmt_exec(int32_t stmt_id, int32_t mode,
+                                   const char* params_json, size_t params_len,
+                                   uint8_t allow_bare_named,
+                                   char** out_res_json, char** out_err_json);
+int32_t cork_rust_sqlite_backup(int32_t db_id, const char* dest_path, size_t dest_len,
+                                int64_t* out_pages, char** out_err_json);
+
 #ifdef __cplusplus
 }
 #endif

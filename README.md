@@ -83,8 +83,8 @@ Cork implements 119 embedded Node.js v24 built-in modules (accessible with or wi
 | **Core & Utilities** | `assert`, `assert/strict`, `buffer` (`simdutf` Base64/Base64url), `console`, `constants`, `events`, `process`, `punycode`, `querystring`, `string_decoder`, `timers`, `timers/promises`, `url`, `util`, `util/types` |
 | **Modules & Execution** | `module` (CommonJS & ESM, `require(esm)`, `exports`/`imports`, dual-package `dist/package.json`), `vm`, `worker_threads`, `child_process`, `cluster` |
 | **Filesystem & Streams** | `fs`, `fs/promises`, `path`, `readline`, `readline/promises`, `stream`, `stream/promises`, `stream/web`, `zlib` (gzip, deflate, brotli, zstd) |
-| **Networking & Security** | `crypto`, `dgram`, `dns`, `dns/promises`, `http`, `https`, `http2` (constants/settings compat), `net`, `tls` |
-| **Diagnostics & Testing** | `async_hooks`, `diagnostics_channel`, `perf_hooks`, `test` (`node:test`), `os`, `tty` |
+| **Networking & Security** | `crypto`, `dgram`, `dns`, `dns/promises`, `http`, `https`, `http2` (h2c & h2/TLS, HPACK, multiplexing, compat API), `net`, `quic` (`node:quic`, encrypted UDP streams & datagrams), `tls` |
+| **Storage & Diagnostics** | `sqlite` (`node:sqlite`, embedded Rust SQLite engine), `async_hooks`, `diagnostics_channel`, `perf_hooks`, `test` (`node:test`), `os`, `tty` |
 | **Native Addons** | **N-API v8–v10** (`process.dlopen`, `require('./addon.node')`, public `include/node/` headers, C++20 addon support) |
 | **Web Standard Globals** | `fetch`, `Headers`, `Request`, `Response`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `crypto.subtle` (WebCrypto), `ReadableStream` / `WritableStream` / `TransformStream`, `EventTarget`, `AbortController`, `structuredClone`, `MessageChannel`, `WebAssembly` (Wasm 1.0 + Bulk Memory, Sign-Extension, Non-Trapping Float-to-Int, Reference Types, Streaming API) |
 
@@ -105,7 +105,6 @@ Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `Build 
 ## Current Limitations
 
 - **No V8-specific APIs**: V8 heap snapshots, inspector protocol (`node:inspector`), and V8 native C++ addons are not supported (use N-API addons instead).
-- **Selected Node.js modules not yet fully implemented**: `node:http2` (currently exports constants/settings for ecosystem compatibility; HTTP/2 transport not yet implemented), `node:sqlite`, and `node:quic`.
 - **100% static ELF (`-DCORK_FULLY_STATIC=ON`)**: Disables dynamic `dlopen()` of `.node` native addons; use the standard `cork-linux-x86_64.tar.gz` or `cork-linux-x32.tar.gz` archive if your application loads native `.node` addons.
 
 ## Documentation
