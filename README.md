@@ -1,6 +1,6 @@
 # Cork
 
-[![CI](https://github.com/hkbu-kennycheng/cork/actions/workflows/ci.yml/badge.svg)](https://github.com/hkbu-kennycheng/cork/actions/workflows/ci.yml)
+[![ci](https://github.com/hkbu-kennycheng/cork/actions/workflows/ci.yml/badge.svg)](https://github.com/hkbu-kennycheng/cork/actions/workflows/ci.yml)
 
 Cork is a lightweight, Node.js-compatible JavaScript runtime powered by **JavaScriptCore** (`JSCOnly`) and **libuv**, built for the **Linux x32 ABI** (`x86_64` instruction set with 32-bit `ILP32` pointers) and standard `x86_64` Linux.
 
