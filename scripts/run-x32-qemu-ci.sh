@@ -147,7 +147,7 @@ if [[ ! -f "${INITRD}" ]]; then
   # Extracted .deb kernels do not ship a pre-built modules.dep; generate it via depmod.
   if [[ ! -f "${MOD_DIR}/modules.dep" ]]; then
     KREL_NAME="$(basename "${MOD_DIR}")"
-    BASE_DIR="$(dirname "$(dirname "${MOD_DIR}")")"
+    BASE_DIR="$(dirname "$(dirname "$(dirname "${MOD_DIR}")")")"
     echo "[x32-qemu] Running depmod -b ${BASE_DIR} ${KREL_NAME}..."
     PATH="/usr/sbin:/sbin:${PATH}" depmod -b "${BASE_DIR}" "${KREL_NAME}"
   fi
