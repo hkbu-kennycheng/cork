@@ -497,7 +497,7 @@ jobs:
       - name: Publish test report summary
         if: always()
         shell: bash
-        run: python3 scripts/ci-report-summary.py "Build B · linux-x32 (podman)" reports/x32
+        run: python3 scripts/ci-report-summary.py "Build B · linux-x32 (QEMU)" reports/x32
 
       - name: Upload reports
         if: always()
