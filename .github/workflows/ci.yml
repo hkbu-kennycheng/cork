@@ -205,6 +205,7 @@ jobs:
           run_compat --suite js-native-api --wave wave5-napi --report-dir reports/x86_64/w5-napi
           run_compat --suite node-api --wave wave5-napi --report-dir reports/x86_64/w5-napi
           run_compat --suite parallel --wave wave6-diagnostics-streams-web --report-dir reports/x86_64/w6
+          run_compat --suite parallel --wave wave7-http2 --report-dir reports/x86_64/w7
           run_compat --suite parallel --filter test-os --report-dir reports/x86_64/os
           g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include" \
             tests/napi/addon_cpp_codec.cpp -o build/addon_cpp_codec.node
@@ -478,6 +479,7 @@ jobs:
             run_compat --suite js-native-api --wave wave5-napi --report-dir /cork/reports/x32/w5-napi
             run_compat --suite node-api --wave wave5-napi --report-dir /cork/reports/x32/w5-napi
             run_compat --suite parallel --wave wave6-diagnostics-streams-web --report-dir /cork/reports/x32/w6
+            run_compat --suite parallel --wave wave7-http2 --report-dir /cork/reports/x32/w7
             run_compat --suite parallel --filter test-os --report-dir /cork/reports/x32/os
             /tmp/cork-build-x32/cork /cork/tests/bench/run_benchmarks.js --json /cork/reports/x32/bench.json
           fi
@@ -684,6 +686,7 @@ jobs:
           run_compat --suite js-native-api --wave wave5-napi --report-dir reports/x86_64-jit/w5-napi
           run_compat --suite node-api --wave wave5-napi --report-dir reports/x86_64-jit/w5-napi
           run_compat --suite parallel --wave wave6-diagnostics-streams-web --report-dir reports/x86_64-jit/w6
+          run_compat --suite parallel --wave wave7-http2 --report-dir reports/x86_64-jit/w7
           run_compat --suite parallel --filter test-os --report-dir reports/x86_64-jit/os
           ./build-jit/cork ./tests/npm-smoke/run_smoke.js
           bash ./tests/npm-smoke/test_npm_cli.sh "$PWD/build-jit/cork"
