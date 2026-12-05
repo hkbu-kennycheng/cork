@@ -118,9 +118,10 @@ Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `Build 
 | **Wave 3** (`parallel` + `es-module` + `sequential`) | CJS/ESM loader, `fs`, `path`, `stream`, `readline` | **631/631 (100%)** | **631/631 (100%)** | **631/631 (100%)** |
 | **Wave 4** (`parallel` + `wpt`) | `net`, `http`, `https`, `tls`, `dns`, `dgram`, `crypto`, `zlib`, `worker_threads`, WPT | **1,088/1,088 (100%)** | **1,088/1,088 (100%)** | **1,088/1,088 (100%)** |
 | **Wave 5 N-API** (`js-native-api` + `node-api`) | Upstream Node-API v8–v10 C/C++ addon suites (non-V8) | **101/101 (100%)** | **101/101 (100%)** | **101/101 (100%)** |
-| **Wave 6** (`parallel`) | `diagnostics_channel`, `stream2`, WebStreams, `vm`, `async_hooks`, `domain`, `zlib`, `util`, `child_process`, `worker_threads`, `cluster`, `stdio`/`tty`/`repl` | **313/313 (100%)** | **313/313 (100%)** | **313/313 (100%)** |
+| **Wave 6** (`parallel`) | `diagnostics_channel`, `stream2`, WebStreams, `vm`, `async_hooks`, `domain`, `zlib`, `util`, `child_process`, `worker_threads`, `cluster`, `stdio`/`tty`/`repl` | **370/370 (100%)** | **370/370 (100%)** | **370/370 (100%)** |
+| **Wave 7** (`parallel`) | `http2` (client, server, compat API, streams, h2/h2c) | **56/56 (100%)** | **56/56 (100%)** | **56/56 (100%)** |
 | **`os` Suite** (`parallel`) | Platform & OS bindings (`test-os-*`) | **6/6 (100%)** | **6/6 (100%)** | **6/6 (100%)** |
-| **Node-Compat Total** | All executed Node.js v24.22.3 suites | **2,340/2,340 (100%)** | **2,340/2,340 (100%)** | **2,340/2,340 (100%)** |
+| **Node-Compat Total** | All executed Node.js v24.22.3 suites | **2,453/2,453 (100%)** | **2,453/2,453 (100%)** | **2,453/2,453 (100%)** |
 | **Real-World npm Matrix** | 17 pinned npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `chalk`, etc.) | **15/15 (100%)** | **15/15 (100%)** | **15/15 (100%)** |
 | **CTest & Rust Unit Tests** | ABI guards, `rust_ffi`, loaders, event loop, Wasm, JIT, HTTP/2, SQLite, QUIC (`+ 39/39 cargo test` in Build A) | **15/15 (100%)** | **16/16 (100%)** | **15/15 (100%)** |
 

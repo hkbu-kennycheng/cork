@@ -220,14 +220,21 @@ def run_one(
     config: dict,
     timeout_ms: int,
     preload: Optional[Path],
+    wave_env: Optional[dict] = None,
 ) -> Result:
     flags, envs = parse_directives(test.path)
     mapped = map_flags(flags, config.get("flagMap", {}))
     start = time.monotonic()
 
-    # Environment: defaults <- config defaults <- per-test // Env: directive.
+    # Environment: defaults <- config defaults <- per-wave env <- per-test // Env: directive.
     env = dict(os.environ)
     env.update({str(k): str(v) for k, v in config.get("defaults", {}).get("env", {}).items()})
+    if wave_env:
+        for k, v in wave_env.items():
+            if v is None:
+                env.pop(str(k), None)
+            else:
+                env[str(k)] = str(v)
     env.update(envs)
 
     # Isolated temp dir both for TMPDIR (os.tmpdir) and upstream's tmpdir.js.
@@ -495,12 +502,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if workers <= 1:
         for t in selected:
             results.append(run_one(t, binary=binary, root=root, config=config,
-                                   timeout_ms=timeout_ms, preload=preload))
+                                   timeout_ms=timeout_ms, preload=preload,
+                                   wave_env=(wave.get("env") if wave else None)))
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {
                 pool.submit(run_one, t, binary=binary, root=root, config=config,
-                            timeout_ms=timeout_ms, preload=preload): t
+                            timeout_ms=timeout_ms, preload=preload,
+                            wave_env=(wave.get("env") if wave else None)): t
                 for t in selected
             }
             for fut in as_completed(futures):
