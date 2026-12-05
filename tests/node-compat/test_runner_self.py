@@ -92,9 +92,9 @@ class FlagHandlingTests(unittest.TestCase):
         mapped = nc.map_flags(["--expose-gc", "--no-warnings"], CONFIG["flagMap"])
         self.assertEqual(mapped, ["--expose-gc", "--no-warnings"])
 
-    def test_legacy_expose_gc_alias_dropped(self):
+    def test_legacy_expose_gc_alias_mapped(self):
         mapped = nc.map_flags(["--expose_gc", "--no-warnings"], CONFIG["flagMap"])
-        self.assertEqual(mapped, ["--no-warnings"])
+        self.assertEqual(mapped, ["--expose-gc", "--no-warnings"])
 
 
 class SkipRuleTests(unittest.TestCase):
