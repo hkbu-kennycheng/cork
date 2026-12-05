@@ -204,6 +204,7 @@ jobs:
           run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir reports/x86_64/w4w
           run_compat --suite js-native-api --wave wave5-napi --report-dir reports/x86_64/w5-napi
           run_compat --suite node-api --wave wave5-napi --report-dir reports/x86_64/w5-napi
+          run_compat --suite parallel --wave wave6-diagnostics-streams-web --report-dir reports/x86_64/w6
           run_compat --suite parallel --filter test-os --report-dir reports/x86_64/os
           g++ -std=c++20 -O2 -fPIC -shared -Iinclude/node -I"${LIBUV_DIR}/include" \
             tests/napi/addon_cpp_codec.cpp -o build/addon_cpp_codec.node
@@ -211,6 +212,7 @@ jobs:
             tests/napi/addon_cpp_kv.cpp -o build/addon_cpp_kv.node
           CORK_CPP_ADDON_DIR="$PWD/build" ./build/cork ./tests/napi/test_cpp_addons.js
           ./build/cork ./tests/npm-smoke/run_smoke.js
+          bash ./tests/npm-smoke/test_npm_cli.sh "$PWD/build/cork"
           if command -v npm >/dev/null 2>&1; then
             npm --prefix tests/npm-smoke/packages ci --no-audit --no-fund
             ./build/cork "$PWD/tests/npm-smoke/packages/run_matrix.js"
@@ -351,6 +353,8 @@ jobs:
             || [ "$(cat tests/vendor/node/UPSTREAM_VERSION)" != "${NODE_TEST_VERSION}" ]; then
             scripts/sync-node-tests.sh "${NODE_TEST_VERSION}"
           fi
+          mkdir -p deps/.cache
+          [ -f deps/.cache/npm-10.9.2.tgz ] || curl -fsSL "https://registry.npmjs.org/npm/-/npm-10.9.2.tgz" -o deps/.cache/npm-10.9.2.tgz
           if command -v npm >/dev/null 2>&1; then
             npm --prefix tests/npm-smoke/packages ci --no-audit --no-fund
           fi
@@ -439,10 +443,11 @@ jobs:
           if [ "\${HAS_JSC}" = "1" ]; then
             echo "=== Running x32 N-API, npm smoke & Node-compat suites ==="
             /tmp/cork-build-x32/cork /cork/tests/npm-smoke/run_smoke.js
+            NPM_TARBALL_PATH=/cork/deps/.cache/npm-10.9.2.tgz bash /cork/tests/npm-smoke/test_npm_cli.sh /tmp/cork-build-x32/cork
             if [ -d /cork/tests/npm-smoke/packages/node_modules ]; then
               /tmp/cork-build-x32/cork /cork/tests/npm-smoke/packages/run_matrix.js
             fi
-            mkdir -p /cork/reports/x32/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,os} /tmp/x32-napi-addons
+            mkdir -p /cork/reports/x32/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,w6,os} /tmp/x32-napi-addons
             python3 /cork/scripts/build-upstream-napi-addons.py --arch-mode x32 \
               --out-root /tmp/x32-napi-addons --jobs "\${JOBS}"
             export CORK_NAPI_ADDON_ROOT=/tmp/x32-napi-addons
@@ -472,6 +477,7 @@ jobs:
             run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir /cork/reports/x32/w4w
             run_compat --suite js-native-api --wave wave5-napi --report-dir /cork/reports/x32/w5-napi
             run_compat --suite node-api --wave wave5-napi --report-dir /cork/reports/x32/w5-napi
+            run_compat --suite parallel --wave wave6-diagnostics-streams-web --report-dir /cork/reports/x32/w6
             run_compat --suite parallel --filter test-os --report-dir /cork/reports/x32/os
             /tmp/cork-build-x32/cork /cork/tests/bench/run_benchmarks.js --json /cork/reports/x32/bench.json
           fi
@@ -677,8 +683,10 @@ jobs:
           run_compat --suite wpt --wave wave4-net-crypto-wpt --report-dir reports/x86_64-jit/w4w
           run_compat --suite js-native-api --wave wave5-napi --report-dir reports/x86_64-jit/w5-napi
           run_compat --suite node-api --wave wave5-napi --report-dir reports/x86_64-jit/w5-napi
+          run_compat --suite parallel --wave wave6-diagnostics-streams-web --report-dir reports/x86_64-jit/w6
           run_compat --suite parallel --filter test-os --report-dir reports/x86_64-jit/os
           ./build-jit/cork ./tests/npm-smoke/run_smoke.js
+          bash ./tests/npm-smoke/test_npm_cli.sh "$PWD/build-jit/cork"
           if command -v npm >/dev/null 2>&1; then
             npm --prefix tests/npm-smoke/packages ci --no-audit --no-fund
             ./build-jit/cork "$PWD/tests/npm-smoke/packages/run_matrix.js"

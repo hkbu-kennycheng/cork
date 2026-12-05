@@ -2,14 +2,15 @@
 
 Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32 (`ILP32`, QEMU)**, **native `x86_64` (`LP64` + ASan/UBSan)**, and **native `x86_64` + JSC JIT**.
 
-## Executed Suite Baseline (Waves 1–5 + `os` + npm Matrix)
+## Executed Suite Baseline (Waves 1–6 + `os` + npm Matrix)
 
-- **Total Node.js v24.22.3 compatibility**: **2,027/2,027 (100%)** across all 3 CI builds (`Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (QEMU)`, and `Build C · x86_64 + JIT`):
+- **Total Node.js v24.22.3 compatibility**: **2,109/2,109 (100%)** across all 3 CI builds (`Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (QEMU)`, and `Build C · x86_64 + JIT`):
   - **Wave 1 (`w1`)**: **30/30 (100%)**
   - **Wave 2 (`w2p` + `w2s`)**: **171/171 (100%)** (`w2p` 169, `w2s` 2)
   - **Wave 3 (`w3p` + `w3e` + `w3s`)**: **631/631 (100%)** (`w3p` 551, `w3e` 78, `w3s` 2)
   - **Wave 4 (`w4p` + `w4w`)**: **1,088/1,088 (100%)** (`w4p` 1,065, `w4w` 23)
   - **Wave 5 N-API (`js-native-api` + `node-api`)**: **101/101 (100%)** (`js-native-api` **56/56**, `node-api` **45/45**; 1 V8 diagnostic report test skipped) — including `x86_64 + ASan/UBSan` with zero ASan/UBSan errors.
+  - **Wave 6 (`w6`)**: **82/82 (100%)** (`diagnostics_channel` + `TracingChannel`, `stream2`, WHATWG Encoding/Events/URL/WebStreams, extended `Buffer`, `console`, and `performance`)
   - **`os` Suite**: **6/6 (100%)**
 - **CTest & Rust unit tests**: **15/15 (100%)** on `x86_64`, **16/16 (100%)** on `linux-x32 (QEMU)` (adds x32 ABI guard), and **39/39 (100%)** `cargo test` in `rust/cork_rust/`.
 - **Real-world npm ecosystem matrix (`tests/npm-smoke/packages/run_matrix.js`)**: **15/15 (100%)** passing across 17 pinned npm packages (`lodash`, `semver`, `zod`, `commander`, `yargs`, `chalk` ESM, `cookie`, `acorn`, `terser`, `yaml`, `marked`, `typescript`, `express`, `body-parser`, `axios`, `koa`, `ws`).

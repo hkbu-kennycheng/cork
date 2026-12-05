@@ -103,6 +103,7 @@ if [ ! -f "${PREFIX}/lib/libicui18n.a" ] || [ ! -f "${PREFIX}/lib/libicuuc.a" ] 
         --disable-tests \
         --disable-samples \
         --disable-extras \
+        --disable-renaming \
         --with-data-packaging=static
     make -j"${JOBS}"
     make install
