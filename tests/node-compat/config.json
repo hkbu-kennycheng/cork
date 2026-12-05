@@ -587,7 +587,8 @@
         "test/parallel/test-utf8-scripts.js",
         "test/parallel/test-websocket.js",
         "test/parallel/test-webstream-string-tag.js",
-        "test/parallel/test-worker.js"
+        "test/parallel/test-worker.js",
+        "test/parallel/test-runner-aliases.js"
       ]
     },
     "wave7-http2": {
@@ -658,7 +659,7 @@
       ]
     },
     "wave8-openssl-crypto-tls": {
-      "description": "Real-OpenSSL crypto, TLS, and HTTPS compatibility tests (runs with NODE_SKIP_CRYPTO unset)",
+      "description": "Real-OpenSSL crypto, WebCrypto (SubtleCrypto/CryptoKey), TLS, and HTTPS compatibility tests (runs with NODE_SKIP_CRYPTO unset)",
       "env": {
         "NODE_SKIP_CRYPTO": null
       },
@@ -767,7 +768,30 @@
         "test/parallel/test-tls-tlswrap-segfault-2.js",
         "test/parallel/test-tls-transport-destroy-after-own-gc.js",
         "test/parallel/test-tls-use-after-free-regression.js",
-        "test/parallel/test-tls-zero-clear-in.js"
+        "test/parallel/test-tls-zero-clear-in.js",
+        "test/parallel/test-webcrypto-cryptokey-no-own-symbols.js",
+        "test/parallel/test-webcrypto-cryptokey-workers.js",
+        "test/parallel/test-webcrypto-random.js"
+      ]
+    },
+    "wave9-sequential": {
+      "description": "Expanded Node.js v24 sequential suite (net, http, dgram, fs, child_process, nextTick, stream2)",
+      "suites": [
+        "sequential"
+      ],
+      "patterns": [
+        "test/sequential/test-child-process-exit.js",
+        "test/sequential/test-dgram-pingpong.js",
+        "test/sequential/test-fs-stat-sync-overflow.js",
+        "test/sequential/test-fs-watch.js",
+        "test/sequential/test-http-econnrefused.js",
+        "test/sequential/test-http-keepalive-maxsockets.js",
+        "test/sequential/test-http-server-request-timeouts-mixed.js",
+        "test/sequential/test-net-better-error-messages-port.js",
+        "test/sequential/test-net-connect-econnrefused.js",
+        "test/sequential/test-net-connect-handle-econnrefused.js",
+        "test/sequential/test-net-localport.js",
+        "test/sequential/test-stream2-fs.js"
       ]
     }
   }
