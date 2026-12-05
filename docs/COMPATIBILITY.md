@@ -12,7 +12,7 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
   - **Wave 5 N-API (`js-native-api` + `node-api`)**: **101/101 (100%)** (`js-native-api` **56/56**, `node-api` **45/45**; 1 V8 diagnostic report test skipped) — including `x86_64 + ASan/UBSan` with zero ASan/UBSan errors.
   - **Wave 6 (`w6`)**: **370/370 (100%)** (`diagnostics_channel` + `TracingChannel`, `stream2`, WHATWG Encoding/Events/URL/WebStreams, extended `Buffer`, `console`, `performance`, `vm`, `async_hooks`/`AsyncLocalStorage`, `util`, `zlib`, `domain`, `child_process`, `worker_threads`, `cluster`, `stdio`/`tty`, signals, promises, `repl`, and `events`)
   - **Wave 7 (`w7`)**: **56/56 (100%)** (`http2` client/server/compat API, framing, streams, and h2/h2c with OpenSSL enabled)
-  - **Wave 8 (`w8`, real OpenSSL)**: **97/97 (100%)** (`crypto`, `tls`, and `https` tests executed with `NODE_SKIP_CRYPTO` unset against Cork's OpenSSL binding)
+  - **Wave 8 (`w8`, real OpenSSL)**: **102/102 (100%)** (`crypto`, `tls`, and `https` tests executed with `NODE_SKIP_CRYPTO` unset against Cork's OpenSSL binding)
   - **`os` Suite**: **6/6 (100%)**
 - **CTest & Rust unit tests**: **15/15 (100%)** on `x86_64`, **16/16 (100%)** on `linux-x32 (QEMU)` (adds x32 ABI guard), and **39/39 (100%)** `cargo test` in `rust/cork_rust/`.
 - **Real-world npm ecosystem matrix (`tests/npm-smoke/packages/run_matrix.js`)**: **15/15 (100%)** passing across 17 pinned npm packages (`lodash`, `semver`, `zod`, `commander`, `yargs`, `chalk` ESM, `cookie`, `acorn`, `terser`, `yaml`, `marked`, `typescript`, `express`, `body-parser`, `axios`, `koa`, `ws`).
