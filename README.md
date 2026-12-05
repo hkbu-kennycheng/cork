@@ -8,13 +8,13 @@ Cork is a lightweight, Node.js-compatible JavaScript runtime powered by **JavaSc
 
 - **Compact memory footprint**: Runs real-world HTTP, crypto, WebAssembly, and worker workloads in **~54 MiB RSS** on Linux x32 (enforced `<= 64 MiB` CI budget, ~5% of the 4 GiB x32 virtual address space).
 - **Dual-mode execution**: Uses JavaScriptCore's portable CLoop interpreter (`JSVALUE32_64`, zero `PROT_EXEC` pages) on Linux x32, and supports full JSC JIT (`LLInt` + Baseline + DFG, with `--jitless` runtime toggle) on native `x86_64`.
-- **High Node.js v24 & npm ecosystem compatibility**: Implements CommonJS, ES Modules (`import`/`export`, `require(esm)`), `node:*` built-ins, Web APIs, portable WebAssembly, `worker_threads`, **N-API v8–v10** native C/C++20 addons (`.node`), `simdutf`-accelerated Base64/Base64url codecs, and real-world npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `yargs`, `commander`, `chalk`, `lodash`, `yaml`, `marked`, `acorn`, `semver`, `cookie`, `body-parser`) plus the `npm` CLI.
+- **High Node.js v24 & zero-setup npm compatibility**: Implements CommonJS, ES Modules (`import`/`export`, `require(esm)`), `node:*` built-ins, Web APIs, portable WebAssembly, `worker_threads`, **N-API v8–v10** native C/C++20 addons (`.node`), `simdutf`-accelerated Base64/Base64url codecs, and real-world npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `yargs`, `commander`, `chalk`, `lodash`, `yaml`, `marked`, `acorn`, `semver`, `cookie`, `body-parser`) — with `npm` and `npx` bundled out of the box in release archives.
 - **Standalone static binaries**: Supports 100% statically linked ELF executables (`-DCORK_FULLY_STATIC=ON`, zero `.so` dependencies) as well as static-deps standalone builds (`-DCORK_STATIC_DEPS=ON`, dynamic `libc` for N-API `.node` addon loading).
 - **Rust core (`rust/cork_rust/`)**: Ships a zero-external-crate (`std`-only) Rust `staticlib` unconditionally backing the WebAssembly runtime & validator, module resolver, CJS/ESM lexers, CLI parser, event loop state machines, Buffer codecs, and native binding/N-API queues for both `x86_64` and `linux-x32`.
 
 ## Installation (GitHub Releases)
 
-Download a prebuilt standalone release archive from [GitHub Releases](https://github.com/hkbu-kennycheng/cork/releases):
+Download a prebuilt standalone release archive from [GitHub Releases](https://github.com/hkbu-kennycheng/cork/releases) (latest: [`v0.1.0`](https://github.com/hkbu-kennycheng/cork/releases/tag/v0.1.0)):
 
 | Archive | Target | Linking | Best For |
 | :--- | :--- | :--- | :--- |
@@ -23,11 +23,13 @@ Download a prebuilt standalone release archive from [GitHub Releases](https://gi
 | `cork-linux-x32.tar.gz` | Linux `x32` (`ILP32`) | Static third-party deps + dynamic x32 `libc` | Low-memory Linux x32 environments with x32 `.node` addon support |
 
 ```bash
-tar -xzf cork-linux-x86_64-static.tar.gz
-./cork-linux-x86_64-static/bin/cork --version
+tar -xzf cork-linux-x86_64.tar.gz
+export PATH="$PWD/cork-linux-x86_64/bin:$PATH"
+cork --version
+npm --version
 ```
 
-Each archive includes `bin/cork`, public N-API headers under `include/node/`, and `README.md`. Verify downloads against `SHA256SUMS.txt`.
+Each archive includes `bin/cork`, bundled `npm` & `npx` (`bin/npm`, `bin/npx`, and `lib/node_modules/npm/`), public N-API headers under `include/node/`, and `README.md`. Verify downloads against `SHA256SUMS.txt`.
 
 ## Quick Start
 
@@ -37,6 +39,18 @@ Run a JavaScript file (CommonJS or ES module) or pipe from stdin:
 cork app.js
 cork app.mjs
 echo "console.log('hello from stdin')" | cork
+```
+
+Use bundled `npm` and `npx` directly (either via the `bin/npm` & `bin/npx` wrappers on `PATH` or through `cork npm` / `cork npx`):
+
+```bash
+npm --version
+npm install express
+npx tsc --version
+
+# Equivalent built-in subcommands:
+cork npm install express
+cork npx tsc --version
 ```
 
 Evaluate inline code or check syntax:
@@ -59,8 +73,10 @@ cork --jitless app.js
 
 ### Common CLI Options
 
-| Flag | Description |
+| Flag / Subcommand | Description |
 | :--- | :--- |
+| `npm [args...]` | Run the bundled `npm` CLI directly through Cork |
+| `npx [args...]` | Run the bundled `npx` CLI directly through Cork |
 | `-v`, `--version` | Print Cork/Node version and exit |
 | `-h`, `--help` | Print CLI help and exit |
 | `-c`, `--check` | Syntax-check script without executing |
@@ -92,17 +108,19 @@ Cork implements 119 embedded Node.js v24 built-in modules (accessible with or wi
 
 ## Compatibility & CI Status (Node.js v24.22.3)
 
-Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (podman)`, and `Build C · x86_64 + JIT`). Per-run test and benchmark reports are published in each [GitHub Actions](https://github.com/hkbu-kennycheng/cork/actions/workflows/ci.yml) job summary and workflow artifacts:
+Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (QEMU)`, and `Build C · x86_64 + JIT`) on `ubuntu-latest`. Per-run test and benchmark reports are published in each [GitHub Actions](https://github.com/hkbu-kennycheng/cork/actions/workflows/ci.yml) job summary and workflow artifacts:
 
-| Suite | Scope | `x86_64 + JIT` | `linux-x32` | `x86_64 + ASan/UBSan` |
+| Suite | Scope | `x86_64 + JIT` | `linux-x32 (QEMU)` | `x86_64 + ASan/UBSan` |
 | :--- | :--- | :---: | :---: | :---: |
-| **Wave 1** (`parallel`) | Core primitives (`assert`, `buffer`, `util`, `url`, `events`) | 30/30 (100%) | 30/30 (100%) | 30/30 (100%) |
-| **Wave 2** (`parallel` + `sequential`) | Event loop, timers, `process`, `nextTick` | 167/167 (100%) | 167/167 (100%) | 167/167 (100%) |
-| **Wave 3** (`parallel` + `es-module` + `sequential`) | CJS/ESM loader, `fs`, `path`, `stream`, `readline` | 629/630 (99.8%) | 628/630 (99.7%) | 629/630 (99.8%) |
-| **Wave 4** (`parallel` + `wpt`) | `net`, `http`, `https`, `tls`, `dns`, `dgram`, `crypto`, `zlib`, `worker_threads`, WPT | 1,087/1,087 (100%) | 1,085/1,087 (99.8%) | 1,084/1,087 (99.7%) |
-| **Wave 5 N-API** (`js-native-api` + `node-api`) | Upstream Node-API v8–v10 C/C++ addon suites (non-V8) | **101/101 (100%)** | **101/101 (100%)** | **98/101 (97.0%)** |
+| **Wave 1** (`parallel`) | Core primitives (`assert`, `buffer`, `util`, `url`, `events`) | **30/30 (100%)** | **30/30 (100%)** | **30/30 (100%)** |
+| **Wave 2** (`parallel` + `sequential`) | Event loop, timers, `process`, `nextTick` | **167/167 (100%)** | **167/167 (100%)** | **167/167 (100%)** |
+| **Wave 3** (`parallel` + `es-module` + `sequential`) | CJS/ESM loader, `fs`, `path`, `stream`, `readline` | **630/630 (100%)** | **630/630 (100%)** | **630/630 (100%)** |
+| **Wave 4** (`parallel` + `wpt`) | `net`, `http`, `https`, `tls`, `dns`, `dgram`, `crypto`, `zlib`, `worker_threads`, WPT | **1,087/1,087 (100%)** | **1,087/1,087 (100%)** | **1,087/1,087 (100%)** |
+| **Wave 5 N-API** (`js-native-api` + `node-api`) | Upstream Node-API v8–v10 C/C++ addon suites (non-V8) | **101/101 (100%)** | **101/101 (100%)** | **101/101 (100%)** |
+| **`os` Suite** (`parallel`) | Platform & OS bindings (`test-os-*`) | **6/6 (100%)** | **6/6 (100%)** | **6/6 (100%)** |
+| **Node-Compat Total** | All executed Node.js v24.22.3 suites | **2,021/2,021 (100%)** | **2,021/2,021 (100%)** | **2,021/2,021 (100%)** |
 | **Real-World npm Matrix** | 17 pinned npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `chalk`, etc.) | **15/15 (100%)** | **15/15 (100%)** | **15/15 (100%)** |
-| **CTest & Stress** | ABI x32, `rust_ffi`, loaders, event loop, Wasm, JIT, large sparse file, HTTP keep-alive, worker churn (`+ 36/36 cargo test` in Build A) | **12/12 (100%)** | **12/12 (100%)** | **12/12 (100%)** |
+| **CTest & Rust Unit Tests** | ABI guards, `rust_ffi`, loaders, event loop, Wasm, JIT, HTTP/2, SQLite, QUIC (`+ 39/39 cargo test` in Build A) | **15/15 (100%)** | **16/16 (100%)** | **15/15 (100%)** |
 
 ## Current Limitations
 

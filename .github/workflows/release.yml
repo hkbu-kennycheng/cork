@@ -19,9 +19,15 @@ on:
 permissions:
   contents: write
 
+env:
+  NPM_VERSION: '10.9.2'
+
 jobs:
-  package-and-release:
-    name: Build & Publish Standalone Cork Releases (x86_64 Static, x86_64)
+  # ---------------------------------------------------------------------------
+  # Job 1 — Linux x86_64 standalone releases (dynamic libc + 100% static ELF)
+  # ---------------------------------------------------------------------------
+  build-x86_64:
+    name: Build x86_64 Releases (Dynamic libc & Static ELF)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -37,11 +43,11 @@ jobs:
             ruby perl bison flex gperf
           sudo apt-get install -y --no-install-recommends libjitterentropy-dev || true
 
-      - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
+      - name: Ensure Rust toolchain (x86_64)
         shell: bash
         run: |
           set -euo pipefail
-          rustup target add x86_64-unknown-linux-gnu x86_64-unknown-linux-gnux32
+          rustup target add x86_64-unknown-linux-gnu
           rustc --version
           cargo --version
 
@@ -78,7 +84,6 @@ jobs:
           set -euo pipefail
           sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
           CC=gcc CXX=g++ scripts/build-jsc-host.sh --jit --build-dir "$PWD/build/jsc-host-jit" -j "$(nproc)"
-          # Convert WebKit thin static archives into self-contained archives before pruning .o files.
           for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
             p="$PWD/build/jsc-host-jit/lib/${lib}"
             if [ -f "${p}" ] && head -c 7 "${p}" | grep -q "!<thin>"; then
@@ -89,7 +94,15 @@ jobs:
           find "$PWD/build/jsc-host-jit/Source" -name '*.o' -delete 2>/dev/null || true
           rm -rf "$PWD/build/jsc-host-jit/bin"
 
-      - name: Build & verify cork-linux-x86_64.tar.gz (N-API dlopen enabled)
+      - name: Download pinned npm tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          curl -fsSL "https://registry.npmjs.org/npm/-/npm-${NPM_VERSION}.tgz" \
+            -o "build/npm-${NPM_VERSION}.tgz"
+
+      - name: Build & verify cork-linux-x86_64.tar.gz (N-API dlopen + bundled npm)
         shell: bash
         run: |
           set -euo pipefail
@@ -112,9 +125,11 @@ jobs:
           cp -r include/node dist/cork-linux-x86_64/include/node
           cp README.md dist/cork-linux-x86_64/
           [ -f LICENSE ] && cp LICENSE dist/cork-linux-x86_64/ || true
+          NPM_TARBALL_PATH="$PWD/build/npm-${NPM_VERSION}.tgz" \
+            bash scripts/bundle-npm.sh "$PWD/dist/cork-linux-x86_64"
           tar -C dist -czf dist/cork-linux-x86_64.tar.gz cork-linux-x86_64
 
-      - name: Build & verify cork-linux-x86_64-static.tar.gz (if static system libs available)
+      - name: Build & verify cork-linux-x86_64-static.tar.gz (100% static ELF + bundled npm)
         shell: bash
         run: |
           set -euo pipefail
@@ -135,19 +150,274 @@ jobs:
             cp -r include/node dist/cork-linux-x86_64-static/include/node
             cp README.md dist/cork-linux-x86_64-static/
             [ -f LICENSE ] && cp LICENSE dist/cork-linux-x86_64-static/ || true
+            NPM_TARBALL_PATH="$PWD/build/npm-${NPM_VERSION}.tgz" \
+              bash scripts/bundle-npm.sh "$PWD/dist/cork-linux-x86_64-static"
             tar -C dist -czf dist/cork-linux-x86_64-static.tar.gz cork-linux-x86_64-static
           else
             echo "::notice::Skipping fully-static x86_64 binary (static libc/ICU libs not installed on runner)."
           fi
+
+      - name: Upload x86_64 tarballs
+        uses: actions/upload-artifact@v4
+        with:
+          name: cork-tarballs-x86_64
+          path: dist/*.tar.gz
+
+  # ---------------------------------------------------------------------------
+  # Job 2 — Linux x32 (ILP32) standalone release via Gentoo x32 QEMU VM
+  # ---------------------------------------------------------------------------
+  build-x32:
+    name: Build linux-x32 Release (QEMU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free Disk Space (Ubuntu)
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Install QEMU & rootfs tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 qemu-utils busybox-static cpio gzip xz-utils zstd e2fsprogs
+
+      - name: Ensure Rust toolchain (linux-x32 target)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-unknown-linux-gnux32
+          rustc --version
+          cargo --version
+
+      - name: Build Rust cork_rust for linux-x32 (x86_64-unknown-linux-gnux32)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-x32
+          cargo build \
+            --manifest-path rust/cork_rust/Cargo.toml \
+            --target-dir "$PWD/build-x32/rust-target" \
+            --release \
+            --target x86_64-unknown-linux-gnux32
+          LIB="$PWD/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
+          test -s "${LIB}"
+          FIRST_OBJ="$(ar t "${LIB}" | grep -m1 '\.o$')"
+          ar p "${LIB}" "${FIRST_OBJ}" > /tmp/cork_x32_member.o
+          file /tmp/cork_x32_member.o | grep -q "ELF 32-bit LSB relocatable, x86-64"
+          rm -f /tmp/cork_x32_member.o
+
+      - name: Restore QEMU x32 VM cache
+        id: vm-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /tmp/cork-x32-vm/vmlinuz
+            /tmp/cork-x32-vm/initrd.img
+            /tmp/cork-x32-vm/rootfs.img
+          key: x32-qemu-vm-v2-${{ hashFiles('scripts/run-x32-qemu-ci.sh') }}
+
+      - name: Restore libuv-x32 cache
+        id: libuv-x32-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/deps/libuv-x32
+          key: libuv-x32-v1-${{ hashFiles('deps/libuv.pin', 'scripts/build-libuv-x32.sh') }}
+
+      - name: Restore WebKit headers & JSCOnly (linux-x32 CLoop) cache
+        id: jsc-x32-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/jsc-x32
+            deps/webkit/Source/JavaScriptCore
+            deps/webkit/Source/WTF
+            deps/webkit/Source/bmalloc
+          key: jsc-x32-v1-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-x32.sh') }}
+
+      - name: Pre-fetch sources & pinned npm on host
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p deps/.cache
+          curl -fsSL "https://registry.npmjs.org/npm/-/npm-${NPM_VERSION}.tgz" \
+            -o "deps/.cache/npm-${NPM_VERSION}.tgz"
+          if [ ! -f build/deps/libuv-x32/libuv.a ]; then
+            source deps/libuv.pin
+            curl -fsSL "$LIBUV_URL" -o "deps/.cache/libuv-$LIBUV_TAG.tar.gz"
+            echo "$LIBUV_SHA256  deps/.cache/libuv-$LIBUV_TAG.tar.gz" | sha256sum -c -
+            tar -xzf "deps/.cache/libuv-$LIBUV_TAG.tar.gz" -C deps/
+          fi
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm 2>/dev/null || true
+          fi
+          if [ ! -f build/jsc-x32/lib/libJavaScriptCore.a ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            REF="$(awk '/^ref:/{print $2}' deps/webkit.pin)"
+            echo "==> Shallow-cloning WebKit ${REF} on host for x32 JSC build"
+            rm -rf deps/webkit
+            git clone --depth 1 --branch "${REF##refs/tags/}" \
+              "$(awk '/^repo:/{print $2}' deps/webkit.pin)" deps/webkit
+          fi
+
+      - name: Build & verify cork-linux-x32.tar.gz inside Gentoo x32 QEMU VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          HAS_KVM="0"
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then HAS_KVM="1"; fi
+          cat > /tmp/cork-x32-release-guest.sh <<GUEST_EOF
+          #!/bin/bash
+          set -euo pipefail
+          HAS_KVM="${HAS_KVM}"
+          NPM_VERSION="${NPM_VERSION}"
+          echo "=== Guest x32 release build ==="
+          uname -a
+          gcc -dumpmachine
+          file /bin/bash | grep -q "ELF 32-bit LSB"
+          git config --global --add safe.directory '*'
+          JOBS="\$(nproc)"
+
+          if [ ! -f /cork/build/deps/libuv-x32/libuv.a ]; then
+            source /cork/deps/libuv.pin
+            UV_SRC="/cork/deps/libuv-\${LIBUV_TAG#v}"
+            cmake -S "\${UV_SRC}" -B /tmp/libuv-x32-build -G Ninja \
+              -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DLIBUV_BUILD_SHARED=OFF -DBUILD_TESTING=OFF \
+              -DCMAKE_C_FLAGS="-mx32 -O2 -g -fPIC -D_GNU_SOURCE" \
+              -DCMAKE_EXE_LINKER_FLAGS="-mx32"
+            cmake --build /tmp/libuv-x32-build --target uv_a -j "\${JOBS}"
+            mkdir -p /cork/build/deps/libuv-x32/include
+            cp /tmp/libuv-x32-build/libuv.a /cork/build/deps/libuv-x32/libuv.a
+            cp -r "\${UV_SRC}/include/"* /cork/build/deps/libuv-x32/include/
+          fi
+
+          if [ ! -f /cork/build/jsc-x32/lib/libJavaScriptCore.a ]; then
+            if [ "\${HAS_KVM}" = "1" ] && [ -f /cork/deps/webkit/CMakeLists.txt ]; then
+              echo "=== Building static JSCOnly (x32 CLoop) under KVM (JOBS=1) ==="
+              JOBS=1 /cork/scripts/build-jsc-x32.sh
+              for lib in libJavaScriptCore.a libWTF.a libbmalloc.a; do
+                p="/cork/build/jsc-x32/lib/\${lib}"
+                if [ -f "\${p}" ] && head -c 7 "\${p}" | grep -q "!<thin>"; then
+                  printf "CREATE %s.fat\nADDLIB %s\nSAVE\nEND\n" "\${p}" "\${p}" | ar -M
+                  mv "\${p}.fat" "\${p}"
+                fi
+              done
+              find /cork/build/jsc-x32/Source -name '*.o' -delete 2>/dev/null || true
+              rm -rf /cork/build/jsc-x32/bin
+            else
+              echo "error: jsc-x32 cache missing and KVM unavailable" >&2
+              exit 1
+            fi
+          fi
+
+          RUST_X32_LIB="/cork/build-x32/rust-target/x86_64-unknown-linux-gnux32/release/libcork_rust.a"
+          cmake -S /cork -B /tmp/cork-rel-x32 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+            -DCMAKE_C_FLAGS="-mx32 -O2" \
+            -DCMAKE_CXX_FLAGS="-mx32 -O2" \
+            -DCMAKE_EXE_LINKER_FLAGS="-mx32" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-mx32" \
+            -DCMAKE_MODULE_LINKER_FLAGS="-mx32" \
+            -DCORK_ABI=x32 \
+            -DCORK_ENABLE_JSC=ON \
+            -DCORK_STATIC_DEPS=ON \
+            -DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32 \
+            -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32 \
+            -DCORK_RUST_PREBUILT_LIB="\${RUST_X32_LIB}"
+          cmake --build /tmp/cork-rel-x32 -j "\${JOBS}" --target cork
+          strip /tmp/cork-rel-x32/cork
+          file /tmp/cork-rel-x32/cork
+          file /tmp/cork-rel-x32/cork | grep -q "ELF 32-bit LSB"
+          readelf -d /tmp/cork-rel-x32/cork | grep NEEDED || true
+          /tmp/cork-rel-x32/cork --version
+          /tmp/cork-rel-x32/cork /cork/tests/npm-smoke/run_smoke.js
+
+          rm -rf /cork/dist/cork-linux-x32
+          mkdir -p /cork/dist/cork-linux-x32/bin /cork/dist/cork-linux-x32/include
+          cp /tmp/cork-rel-x32/cork /cork/dist/cork-linux-x32/bin/cork
+          cp -r /cork/include/node /cork/dist/cork-linux-x32/include/node
+          cp /cork/README.md /cork/dist/cork-linux-x32/
+          [ -f /cork/LICENSE ] && cp /cork/LICENSE /cork/dist/cork-linux-x32/ || true
+          NPM_VERSION="\${NPM_VERSION}" \
+            NPM_TARBALL_PATH="/cork/deps/.cache/npm-\${NPM_VERSION}.tgz" \
+            bash /cork/scripts/bundle-npm.sh /cork/dist/cork-linux-x32
+          tar -C /cork/dist -czf /cork/dist/cork-linux-x32.tar.gz cork-linux-x32
+          ls -lh /cork/dist/cork-linux-x32.tar.gz
+          GUEST_EOF
+          scripts/run-x32-qemu-ci.sh /tmp/cork-x32-release-guest.sh
+
+      - name: Save QEMU x32 VM cache
+        if: always() && steps.vm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /tmp/cork-x32-vm/vmlinuz
+            /tmp/cork-x32-vm/initrd.img
+            /tmp/cork-x32-vm/rootfs.img
+          key: x32-qemu-vm-v2-${{ hashFiles('scripts/run-x32-qemu-ci.sh') }}
+
+      - name: Save libuv-x32 cache
+        if: always() && steps.libuv-x32-cache.outputs.cache-hit != 'true' && hashFiles('build/deps/libuv-x32/libuv.a') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: build/deps/libuv-x32
+          key: libuv-x32-v1-${{ hashFiles('deps/libuv.pin', 'scripts/build-libuv-x32.sh') }}
+
+      - name: Save WebKit headers & JSCOnly (linux-x32 CLoop) cache
+        if: always() && steps.jsc-x32-cache.outputs.cache-hit != 'true' && hashFiles('build/jsc-x32/lib/libJavaScriptCore.a') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/jsc-x32
+            deps/webkit/Source/JavaScriptCore
+            deps/webkit/Source/WTF
+            deps/webkit/Source/bmalloc
+          key: jsc-x32-v1-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-x32.sh') }}
+
+      - name: Upload x32 tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: cork-tarballs-x32
+          path: dist/cork-linux-x32.tar.gz
+
+  # ---------------------------------------------------------------------------
+  # Job 3 — Combine tarballs, generate SHA256SUMS.txt, and publish Release
+  # ---------------------------------------------------------------------------
+  publish-release:
+    name: Publish Release & SHA256SUMS
+    needs: [build-x86_64, build-x32]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cork-tarballs-x86_64
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cork-tarballs-x32
+          path: dist
 
       - name: Generate SHA256SUMS.txt
         shell: bash
         run: |
           set -euo pipefail
           ( cd dist && sha256sum *.tar.gz > SHA256SUMS.txt )
+          ls -lh dist/
           cat dist/SHA256SUMS.txt
 
-      - name: Upload workflow artifacts
+      - name: Upload combined release artifact
         uses: actions/upload-artifact@v4
         with:
           name: cork-release-tarballs

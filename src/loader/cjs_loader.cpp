@@ -1842,6 +1842,22 @@ JSC::JSValue CjsLoader::EvaluateCommonJS(JSC::JSGlobalObject* global,
     return JSC::jsUndefined();
   }
 
+  // Publish module.exports into cache_ before draining microtasks/nextTicks so
+  // concurrent dynamic import()s (e.g. Promise.all([import('chalk'), ...]))
+  // resuming inside drain_hook_() observe the module's real exports instead of
+  // the empty provisional object.
+  {
+    JSC::JSValue cur_exports =
+        module->get(global, JSC::Identifier::fromString(vm, "exports"_s));
+    if (scope.exception()) {
+      (void)scope.tryClearException();
+    } else if (!cur_exports.isUndefined() && !cur_exports.isEmpty()) {
+      if (cache_.find(id) != cache_.end()) {
+        cache_[id] = JSC::Strong<JSC::Unknown>(vm, cur_exports);
+      }
+    }
+  }
+
   // Module evaluation is one "turn" of the Node event loop: drain the
   // nextTick + microtask checkpoint now so a module that schedules
   // nextTicks has them run before the loader returns (Node semantics).
