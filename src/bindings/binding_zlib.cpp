@@ -350,6 +350,12 @@ bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
     if (flush == Z_NO_FLUSH) break;  // consumed all input, deflate/inflate done
     if (consumed && (rc == Z_OK || rc == Z_BUF_ERROR)) break;
   }
+  if (!ctx->is_deflate && flush == Z_FINISH && !ctx->stream_end && s->total_in > 0) {
+    out->resize(out_base);
+    *err_code = Z_BUF_ERROR;
+    *err_op = 2;
+    return false;
+  }
   out->resize(out_base + (out->size() - out_base - s->avail_out));
   return true;
 }
