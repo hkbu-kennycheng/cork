@@ -120,10 +120,10 @@ Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `Build 
 | **Wave 5 N-API** (`js-native-api` + `node-api`) | Upstream Node-API v8–v10 C/C++ addon suites (non-V8) | **101/101 (100%)** | **101/101 (100%)** | **101/101 (100%)** |
 | **Wave 6** (`parallel`) | `diagnostics_channel`, `stream2`, WebStreams, `vm`, `async_hooks`, `domain`, `zlib`, `util`, `child_process`, `worker_threads`, `cluster`, `stdio`/`tty`/`repl` | **371/371 (100%)** | **371/371 (100%)** | **371/371 (100%)** |
 | **Wave 7** (`parallel`) | `http2` (client, server, compat API, streams, h2/h2c) | **56/56 (100%)** | **56/56 (100%)** | **56/56 (100%)** |
-| **Wave 8** (`parallel`, real OpenSSL) | `crypto`, `webcrypto`, `tls`, `https` (`NODE_SKIP_CRYPTO` unset) | **105/105 (100%)** | **105/105 (100%)** | **105/105 (100%)** |
+| **Wave 8** (`parallel`, real OpenSSL) | `crypto`, `webcrypto`, `tls`, `https` (`NODE_SKIP_CRYPTO` unset) | **106/106 (100%)** | **106/106 (100%)** | **106/106 (100%)** |
 | **Wave 9** (`sequential`) | `net`, `http`, `dgram`, `fs`, `child_process`, `nextTick`, `stream2` | **12/12 (100%)** | **12/12 (100%)** | **12/12 (100%)** |
 | **`os` Suite** (`parallel`) | Platform & OS bindings (`test-os-*`) | **6/6 (100%)** | **6/6 (100%)** | **6/6 (100%)** |
-| **Node-Compat Total** | All executed Node.js v24.22.3 suites | **2,469/2,469 (100%)** | **2,469/2,469 (100%)** | **2,469/2,469 (100%)** |
+| **Node-Compat Total** | All executed Node.js v24.22.3 suites | **2,470/2,470 (100%)** | **2,470/2,470 (100%)** | **2,470/2,470 (100%)** |
 | **Real-World npm Matrix** | 17 pinned npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `chalk`, etc.) | **12/12 (100%)** | **12/12 (100%)** | **12/12 (100%)** |
 | **CTest & Rust Unit Tests** | ABI guards, `rust_ffi`, loaders, event loop, Wasm, JIT, HTTP/2, SQLite, QUIC (`+ 39/39 cargo test` in Build A) | **12/12 (100%)** | **16/16 (100%)** | **12/12 (100%)** |
 

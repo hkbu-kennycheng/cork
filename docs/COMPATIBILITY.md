@@ -4,7 +4,7 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
 
 ## Executed Suite Baseline (Waves 1–6 + `os` + npm Matrix)
 
-- **Total Node.js v24.22.3 compatibility**: **2,469/2,469 (100%)** across all 3 CI builds (`Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (QEMU)`, and `Build C · x86_64 + JIT`):
+- **Total Node.js v24.22.3 compatibility**: **2,470/2,470 (100%)** across all 3 CI builds (`Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (QEMU)`, and `Build C · x86_64 + JIT`):
   - **Wave 1 (`w1`)**: **30/30 (100%)**
   - **Wave 2 (`w2p` + `w2s`)**: **171/171 (100%)** (`w2p` 169, `w2s` 2)
   - **Wave 3 (`w3p` + `w3e` + `w3s`)**: **631/631 (100%)** (`w3p` 551, `w3e` 78, `w3s` 2)
@@ -12,7 +12,7 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
   - **Wave 5 N-API (`js-native-api` + `node-api`)**: **101/101 (100%)** (`js-native-api` **56/56**, `node-api` **45/45**; 1 V8 diagnostic report test skipped) — including `x86_64 + ASan/UBSan` with zero ASan/UBSan errors.
   - **Wave 6 (`w6`)**: **371/371 (100%)** (`diagnostics_channel` + `TracingChannel`, `stream2`, WHATWG Encoding/Events/URL/WebStreams, extended `Buffer`, `console`, `performance`, `vm`, `async_hooks`/`AsyncLocalStorage`, `util`, `zlib`, `domain`, `child_process`, `worker_threads`, `cluster`, `stdio`/`tty`, signals, promises, `repl`, and `events`)
   - **Wave 7 (`w7`)**: **56/56 (100%)** (`http2` client/server/compat API, framing, streams, and h2/h2c with OpenSSL enabled)
-  - **Wave 8 (`w8`, real OpenSSL)**: **105/105 (100%)** (`crypto`, `webcrypto`, `tls`, and `https` tests executed with `NODE_SKIP_CRYPTO` unset against Cork's OpenSSL binding)
+  - **Wave 8 (`w8`, real OpenSSL)**: **106/106 (100%)** (`crypto`, `webcrypto`, `tls`, and `https` tests executed with `NODE_SKIP_CRYPTO` unset against Cork's OpenSSL binding)
   - **Wave 9 (`w9`, `sequential`)**: **12/12 (100%)** (`net`, `http`, `dgram`, `fs`, `child_process`, `nextTick`, and `stream2`)
   - **`os` Suite**: **6/6 (100%)**
 - **CTest & Rust unit tests**: **12/12 (100%)** on `x86_64`, **16/16 (100%)** on `linux-x32 (QEMU)` (adds x32 ABI guard), and **39/39 (100%)** `cargo test` in `rust/cork_rust/`.
