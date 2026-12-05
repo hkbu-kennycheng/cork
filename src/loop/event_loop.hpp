@@ -78,6 +78,7 @@ class EventLoop {
   // Returns an opaque id for clearImmediate.
   uint64_t SetImmediate(Callback cb);
   void ClearImmediate(uint64_t id);
+  void SetImmediateRef(uint64_t id, bool refed);
   void DeferCheckpointOnce();
 
   // Run the loop. Returns the process exit code (set via SetExitCode).
@@ -116,6 +117,7 @@ class EventLoop {
 
   // Number of setImmediate callbacks still queued (not yet run).
   size_t ImmediateCount() const;
+  size_t RefedImmediateCount() const;
 
   // The loop's nextTick kick (uv_async_t): lib/process.js requestTick
   // signals it via bindings::SetTickKick to wake uv__io_poll.

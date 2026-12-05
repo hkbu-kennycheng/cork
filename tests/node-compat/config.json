@@ -32,7 +32,8 @@
     "--experimental-loader"
   ],
   "flagMap": {
-    "--expose-gc": "--expose-gc"
+    "--expose-gc": "--expose-gc",
+    "--expose_gc": "--expose-gc"
   },
   "skip": {
     "x32-va-limit": {
@@ -66,13 +67,11 @@
         "test/parallel/test-assert-deep.js",
         "test/parallel/test-buffer-alloc.js",
         "test/parallel/test-util-format.js",
-        "test/parallel/test-process-exit-code-validation.js",
         "test/parallel/test-process-uncaught-exception-monitor.js",
         "test/es-module/test-disable-require-module-with-detection.js",
         "test/es-module/test-require-module-dont-detect-cjs.js",
         "test/es-module/test-require-module-errors.js",
         "test/es-module/test-require-module-warning.js",
-        "test/es-module/test-require-module-error-catching.js",
         "test/parallel/test-fs-readdir-stack-overflow.js",
         "test/node-api/test_fatal/test_threads_report.js"
       ]
@@ -91,7 +90,6 @@
       "reason": "Wall-clock / scheduling assumptions are too strict under emulated x32 and the shared CI runner (scaled timeouts still flaky).",
       "patterns": [
         "test/parallel/test-timers-*slow*",
-        "test/parallel/test-timers-immediate-unref*",
         "test/parallel/test-performance-gc*",
         "test/sequential/test-timers-immediate*",
         "test/parallel/test-eventloop-*",
@@ -120,7 +118,6 @@
         "test/parallel/test-stream-writable-destroy.js",
         "test/parallel/test-http-client-leaky-with-double-response.js",
         "test/parallel/test-http-server-keepalive-req-gc.js",
-        "test/parallel/test-http-parser-bad-ref.js",
         "test/parallel/test-net-connect-memleak.js",
         "test/es-module/test-wasm-web-api.js",
         "test/es-module/test-esm-import-attributes-errors.js"

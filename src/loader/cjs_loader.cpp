@@ -1018,7 +1018,30 @@ JSC::JSValue CjsLoader::LoadEsmSync(JSC::JSGlobalObject* global,
     return JSC::jsUndefined();
   }
   if (status == JSC::JSPromise::Status::Rejected) {
-    scope.throwException(global, promise->result());
+    JSC::JSValue err_val = promise->result();
+    if (err_val.isObject()) {
+      auto cscope = DECLARE_CATCH_SCOPE(vm);
+      JSC::JSObject* err_obj = err_val.getObject();
+      JSC::JSValue name_v = err_obj->get(global, vm.propertyNames->name);
+      JSC::JSValue msg_v = err_obj->get(global, vm.propertyNames->message);
+      if (!cscope.exception() && name_v.isString() && msg_v.isString()) {
+        std::string ename = FromWtfStr(name_v.toWTFString(global));
+        std::string emsg = FromWtfStr(msg_v.toWTFString(global));
+        static constexpr const char kPrefix[] = "Can't find variable: ";
+        if (ename == "ReferenceError" && emsg.rfind(kPrefix, 0) == 0) {
+          std::string var = emsg.substr(sizeof(kPrefix) - 1);
+          if (var == "exports" || var == "require" || var == "module" ||
+              var == "__filename" || var == "__dirname") {
+            std::string nmsg = var + " is not defined in ES module scope";
+            if (var == "require") nmsg += ", you can use import instead";
+            err_obj->putDirect(vm, vm.propertyNames->message,
+                               JSC::jsString(vm, ToWtfStr(nmsg)));
+          }
+        }
+      }
+      if (cscope.exception()) (void)cscope.tryClearException();
+    }
+    scope.throwException(global, err_val);
     return JSC::jsUndefined();
   }
   if (is_main) return JSC::jsUndefined();
@@ -1469,11 +1492,31 @@ JSC::JSValue CjsLoader::RequireInternal(JSC::JSGlobalObject* global,
     if (JSC::JSObject* mc = module_cache_obj_.get()) {
       mc->deleteProperty(global, JSC::Identifier::fromString(vm, ToWtfStr(id)));
     }
-    if (is_syntax_err && ContainsEsmSyntax(source->source) && !is_main && allow_require_esm_ &&
+    bool is_cjs_wrapper_redecl = false;
+    if (is_syntax_err && ex_val.isObject()) {
+      auto cs = DECLARE_CATCH_SCOPE(vm);
+      JSC::JSValue msg_v = ex_val.getObject()->get(global, vm.propertyNames->message);
+      if (!cs.exception() && msg_v.isString()) {
+        std::string msg = FromWtfStr(msg_v.toWTFString(global));
+        if (msg.find("Cannot declare a") != std::string::npos &&
+            (msg.find("'require'") != std::string::npos ||
+             msg.find("'exports'") != std::string::npos ||
+             msg.find("'module'") != std::string::npos ||
+             msg.find("'__filename'") != std::string::npos ||
+             msg.find("'__dirname'") != std::string::npos)) {
+          is_cjs_wrapper_redecl = true;
+        }
+      }
+      if (cs.exception()) (void)cs.tryClearException();
+    }
+    if (is_syntax_err && (ContainsEsmSyntax(source->source) || is_cjs_wrapper_redecl) && !is_main && allow_require_esm_ &&
         (resolved_fmt == ModuleFormat::kCommonJS || resolved_fmt == ModuleFormat::kUnknown) &&
         is_js_or_noext(id)) {
       auto pkg = resolver_.get_package_json_config(file_url);
       if (!pkg || pkg->type.empty()) {
+        if (is_cjs_wrapper_redecl) {
+          forced_esm_urls_.insert(file_url);
+        }
         std::string p_url = parent.empty()
             ? file_url
             : (parent.rfind("file://", 0) == 0 ? parent : path_to_file_url(parent));

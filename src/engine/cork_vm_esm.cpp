@@ -54,7 +54,9 @@ bool CorkVM::EsmFetch(const std::string& url, std::string* source,
     result.url = url;
     result.format = (url.rfind("node:", 0) == 0)
                         ? loader::ModuleFormat::kBuiltins
-                        : res->detect_format_for_url(url);
+                        : (cjs_loader() && cjs_loader()->IsForcedEsm(url)
+                               ? loader::ModuleFormat::kModule
+                               : res->detect_format_for_url(url));
     loader::EsmSource fetched = esm->core().Fetch(result);
     if (fetched.format == loader::ModuleFormat::kJson && !expect_json) {
       if (error) *error = "[ERR_IMPORT_ATTRIBUTE_MISSING]\nModule \"" + url + "\" needs an import attribute of \"type: json\"";

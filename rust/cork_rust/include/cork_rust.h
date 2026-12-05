@@ -401,6 +401,8 @@ void cork_rust_immediate_clear(CorkRustImmediateQueue* iq,
                                uint64_t id,
                                CorkRustCbDropFn drop_cb);
 size_t cork_rust_immediate_size(const CorkRustImmediateQueue* iq);
+size_t cork_rust_immediate_refed_count(const CorkRustImmediateQueue* iq);
+void cork_rust_immediate_set_ref(CorkRustImmediateQueue* iq, uint64_t id, uint8_t refed);
 void cork_rust_immediate_defer_checkpoint_once(CorkRustImmediateQueue* iq);
 void cork_rust_immediate_drain_turn(CorkRustImmediateQueue* iq,
                                     CorkRustCbInvokeFn invoke_cb,
@@ -561,6 +563,7 @@ void* cork_rust_timers_refresh(int64_t id, uint64_t now_ms, uint64_t delay_ms,
 size_t cork_rust_timers_active_count(void);
 void cork_rust_timers_register_immediate(int64_t id, uint64_t loop_id);
 uint8_t cork_rust_timers_take_immediate(int64_t id, uint64_t* out_loop_id);
+uint8_t cork_rust_timers_lookup_immediate(int64_t id, uint64_t* out_loop_id);
 void cork_rust_timers_begin_drain(uint64_t iter_start_ms, uint64_t now_ms,
                                   CorkRustTimerDrainPlan* out_plan);
 void cork_rust_timers_drain_plan_free(CorkRustTimerDrainPlan* plan);

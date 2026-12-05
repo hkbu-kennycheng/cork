@@ -240,7 +240,8 @@ EncodedJSValue js_setImmediate(JSGlobalObject* global, JSC::CallFrame* frame) {
 
   EventLoop* loop = static_cast<EventLoop*>(uv_loop_get_data(event_loop()));
   if (loop) {
-    const uint64_t loop_id = loop->SetImmediate([args]() {
+    const uint64_t loop_id = loop->SetImmediate([args, id]() {
+      cork_rust_timers_take_immediate(id, nullptr);
       // The check phase runs without the JSC lock; acquire it here.
       JSC::JSGlobalObject* global_obj = args->global.get();
       JSC::VM& vm2 = global_obj->vm();
@@ -283,6 +284,13 @@ EncodedJSValue js_refTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
   int64_t id = static_cast<int64_t>(frame->argument(0).toNumber(global));
   if (auto* t = static_cast<Timer*>(cork_rust_timers_lookup(id))) {
     uv_ref(reinterpret_cast<uv_handle_t*>(&t->handle));
+  } else {
+    uint64_t loop_id = 0;
+    if (cork_rust_timers_lookup_immediate(id, &loop_id)) {
+      if (auto* loop = static_cast<EventLoop*>(uv_loop_get_data(event_loop()))) {
+        loop->SetImmediateRef(loop_id, true);
+      }
+    }
   }
   return JSValue::encode(jsUndefined());
 }
@@ -291,6 +299,13 @@ EncodedJSValue js_unrefTimer(JSGlobalObject* global, JSC::CallFrame* frame) {
   int64_t id = static_cast<int64_t>(frame->argument(0).toNumber(global));
   if (auto* t = static_cast<Timer*>(cork_rust_timers_lookup(id))) {
     uv_unref(reinterpret_cast<uv_handle_t*>(&t->handle));
+  } else {
+    uint64_t loop_id = 0;
+    if (cork_rust_timers_lookup_immediate(id, &loop_id)) {
+      if (auto* loop = static_cast<EventLoop*>(uv_loop_get_data(event_loop()))) {
+        loop->SetImmediateRef(loop_id, false);
+      }
+    }
   }
   return JSValue::encode(jsUndefined());
 }

@@ -204,6 +204,9 @@ class CjsLoader {
   // synchronous checkpoint boundary. Set once at bootstrap.
   using DrainHook = std::function<void()>;
   void SetDrainHook(DrainHook hook) { drain_hook_ = std::move(hook); }
+  bool IsForcedEsm(const std::string& file_url) const {
+    return forced_esm_urls_.count(file_url) > 0;
+  }
   void EnterEsmEval(const std::string& file_url);
   void LeaveEsmEval(const std::string& file_url);
   void MarkAsyncImportInFlight(const std::string& file_url);
@@ -241,6 +244,7 @@ class CjsLoader {
   std::unordered_map<std::string, std::string> esm_require_parent_;
   std::unordered_set<std::string> evaluating_cjs_;
   std::unordered_set<std::string> async_import_in_flight_;
+  std::unordered_set<std::string> forced_esm_urls_;
   DrainHook drain_hook_;
 };
 

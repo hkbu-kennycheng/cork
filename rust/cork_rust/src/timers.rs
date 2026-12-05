@@ -156,6 +156,10 @@ pub fn take_immediate(id: i64) -> Option<u64> {
     REG.with(|r| r.borrow_mut().immediate_loop_ids.remove(&id))
 }
 
+pub fn lookup_immediate(id: i64) -> Option<u64> {
+    REG.with(|r| r.borrow().immediate_loop_ids.get(&id).copied())
+}
+
 pub struct DrainPlan {
     pub entered: bool,
     pub ready_ids: Vec<i64>,
