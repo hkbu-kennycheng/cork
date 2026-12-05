@@ -429,6 +429,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
@@ -436,12 +437,12 @@ jobs:
           if [ -z "${TAG}" ]; then
             TAG="${GITHUB_REF_NAME}"
           fi
-          FLAGS=(--generate-notes --title "Cork ${TAG}")
+          FLAGS=(--repo "${GITHUB_REPOSITORY}" --generate-notes --title "Cork ${TAG}")
           if [ "${{ inputs.prerelease }}" = "true" ]; then
             FLAGS+=(--prerelease)
           fi
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" dist/*.tar.gz dist/SHA256SUMS.txt --clobber
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/*.tar.gz dist/SHA256SUMS.txt --repo "${GITHUB_REPOSITORY}" --clobber
           else
             gh release create "${TAG}" dist/*.tar.gz dist/SHA256SUMS.txt "${FLAGS[@]}"
           fi
