@@ -120,7 +120,7 @@ Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `Build 
 | **Wave 5 N-API** (`js-native-api` + `node-api`) | Upstream Node-API v8–v10 C/C++ addon suites (non-V8) | **101/101 (100%)** | **101/101 (100%)** | **101/101 (100%)** |
 | **Wave 6** (`parallel`) | `diagnostics_channel`, `stream2`, WebStreams, `vm`, `async_hooks`, `domain`, `zlib`, `util`, `child_process`, `worker_threads`, `cluster`, `stdio`/`tty`/`repl` | **370/370 (100%)** | **370/370 (100%)** | **370/370 (100%)** |
 | **Wave 7** (`parallel`) | `http2` (client, server, compat API, streams, h2/h2c) | **56/56 (100%)** | **56/56 (100%)** | **56/56 (100%)** |
-| **Wave 8** (`parallel`, real OpenSSL) | `crypto`, `tls`, `https` (`NODE_SKIP_CRYPTO` unset) | **62/62 (100%)** | **62/62 (100%)** | **62/62 (100%)** |
+| **Wave 8** (`parallel`, real OpenSSL) | `crypto`, `tls`, `https` (`NODE_SKIP_CRYPTO` unset) | **97/97 (100%)** | **97/97 (100%)** | **97/97 (100%)** |
 | **`os` Suite** (`parallel`) | Platform & OS bindings (`test-os-*`) | **6/6 (100%)** | **6/6 (100%)** | **6/6 (100%)** |
 | **Node-Compat Total** | All executed Node.js v24.22.3 suites | **2,453/2,453 (100%)** | **2,453/2,453 (100%)** | **2,453/2,453 (100%)** |
 | **Real-World npm Matrix** | 17 pinned npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `chalk`, etc.) | **15/15 (100%)** | **15/15 (100%)** | **15/15 (100%)** |
