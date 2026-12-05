@@ -5,6 +5,8 @@
 //   cork [options] -e "<code>" [args...]
 //   cork [options] --require <module> <script>
 //   cork [options] -r <module> <script>
+//   cork npm [args...]
+//   cork npx [args...]
 //
 // Options:
 //   -e, --eval <code>    Evaluate code as a top-level program.
@@ -46,10 +48,42 @@ std::string ReadSelfExe() {
   return std::string(buf, static_cast<size_t>(n));
 }
 
+std::string ResolveBundledNpmCli(const std::string& exec_path,
+                                 const std::string& tool,
+                                 std::string* expected_out) {
+  const char* env_name = (tool == "npx") ? "CORK_NPX_CLI" : "CORK_NPM_CLI";
+  if (const char* env_cli = std::getenv(env_name); env_cli && env_cli[0]) {
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(env_cli, ec)) {
+      return std::string(env_cli);
+    }
+  }
+  const std::string rel_name = tool + "-cli.js";
+  const std::filesystem::path exe_dir =
+      exec_path.empty() ? std::filesystem::current_path()
+                        : std::filesystem::path(exec_path).parent_path();
+  const std::filesystem::path candidates[] = {
+      (exe_dir / ".." / "lib" / "node_modules" / "npm" / "bin" / rel_name)
+          .lexically_normal(),
+      (exe_dir / "lib" / "node_modules" / "npm" / "bin" / rel_name)
+          .lexically_normal(),
+  };
+  if (expected_out) *expected_out = candidates[0].string();
+  for (const auto& p : candidates) {
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(p, ec)) {
+      return p.string();
+    }
+  }
+  return {};
+}
+
 void PrintUsage(const char* argv0, FILE* out = stderr) {
   std::fprintf(out,
                "Usage: %s [options] <script> [args...]\n"
                "       %s [options] -e \"<code>\" [args...]\n"
+               "       %s npm [args...]\n"
+               "       %s npx [args...]\n"
                "\nOptions:\n"
                "  -v, --version                Print Cork/Node version and exit.\n"
                "  -h, --help                   Print this help message and exit.\n"
@@ -64,7 +98,7 @@ void PrintUsage(const char* argv0, FILE* out = stderr) {
                "  --jitless                    Disable JSC JIT at runtime (x86_64 JIT builds).\n"
                "  --no-warnings                Suppress runtime warnings.\n"
                "  --                           Stop processing options.\n",
-               argv0, argv0);
+               argv0, argv0, argv0, argv0);
 }
 
 }  // namespace
@@ -106,7 +140,34 @@ int main(int argc, char** argv) {
   // Runtime flags forwarded verbatim to process.execArgv.
   std::vector<std::string> net_flags;
 
-  {
+  bool handled_subcommand = false;
+  if (argc >= 2 &&
+      (std::strcmp(argv[1], "npm") == 0 || std::strcmp(argv[1], "npx") == 0)) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(argv[1], ec)) {
+      const std::string tool(argv[1]);
+      std::string expected_path;
+      const std::string cli_path =
+          ResolveBundledNpmCli(exec, tool, &expected_path);
+      if (cli_path.empty()) {
+        std::fprintf(
+            stderr,
+            "error: bundled %s CLI not found (expected %s).\n"
+            "hint: use a Cork release archive (which bundles npm), run "
+            "scripts/bundle-npm.sh, or set %s to %s-cli.js.\n",
+            tool.c_str(), expected_path.c_str(),
+            tool == "npx" ? "CORK_NPX_CLI" : "CORK_NPM_CLI", tool.c_str());
+        return 1;
+      }
+      script = cli_path;
+      for (int k = 2; k < argc; ++k) {
+        script_args.emplace_back(argv[k]);
+      }
+      handled_subcommand = true;
+    }
+  }
+
+  if (!handled_subcommand) {
     std::vector<const char*> a_ptrs;
     std::vector<size_t> a_lens;
     a_ptrs.reserve(argc > 1 ? static_cast<size_t>(argc - 1) : 0);
