@@ -113,12 +113,12 @@ Continuously verified across 4 GitHub Actions jobs (`Runner self-tests`, `Build 
 | Suite | Scope | `x86_64 + JIT` | `linux-x32 (QEMU)` | `x86_64 + ASan/UBSan` |
 | :--- | :--- | :---: | :---: | :---: |
 | **Wave 1** (`parallel`) | Core primitives (`assert`, `buffer`, `util`, `url`, `events`) | **30/30 (100%)** | **30/30 (100%)** | **30/30 (100%)** |
-| **Wave 2** (`parallel` + `sequential`) | Event loop, timers, `process`, `nextTick` | **167/167 (100%)** | **167/167 (100%)** | **167/167 (100%)** |
-| **Wave 3** (`parallel` + `es-module` + `sequential`) | CJS/ESM loader, `fs`, `path`, `stream`, `readline` | **630/630 (100%)** | **630/630 (100%)** | **630/630 (100%)** |
-| **Wave 4** (`parallel` + `wpt`) | `net`, `http`, `https`, `tls`, `dns`, `dgram`, `crypto`, `zlib`, `worker_threads`, WPT | **1,087/1,087 (100%)** | **1,087/1,087 (100%)** | **1,087/1,087 (100%)** |
+| **Wave 2** (`parallel` + `sequential`) | Event loop, timers, `process`, `nextTick` | **171/171 (100%)** | **171/171 (100%)** | **171/171 (100%)** |
+| **Wave 3** (`parallel` + `es-module` + `sequential`) | CJS/ESM loader, `fs`, `path`, `stream`, `readline` | **631/631 (100%)** | **631/631 (100%)** | **631/631 (100%)** |
+| **Wave 4** (`parallel` + `wpt`) | `net`, `http`, `https`, `tls`, `dns`, `dgram`, `crypto`, `zlib`, `worker_threads`, WPT | **1,088/1,088 (100%)** | **1,088/1,088 (100%)** | **1,088/1,088 (100%)** |
 | **Wave 5 N-API** (`js-native-api` + `node-api`) | Upstream Node-API v8–v10 C/C++ addon suites (non-V8) | **101/101 (100%)** | **101/101 (100%)** | **101/101 (100%)** |
 | **`os` Suite** (`parallel`) | Platform & OS bindings (`test-os-*`) | **6/6 (100%)** | **6/6 (100%)** | **6/6 (100%)** |
-| **Node-Compat Total** | All executed Node.js v24.22.3 suites | **2,021/2,021 (100%)** | **2,021/2,021 (100%)** | **2,021/2,021 (100%)** |
+| **Node-Compat Total** | All executed Node.js v24.22.3 suites | **2,027/2,027 (100%)** | **2,027/2,027 (100%)** | **2,027/2,027 (100%)** |
 | **Real-World npm Matrix** | 17 pinned npm packages (`express`, `koa`, `ws`, `axios`, `typescript`, `terser`, `zod`, `chalk`, etc.) | **15/15 (100%)** | **15/15 (100%)** | **15/15 (100%)** |
 | **CTest & Rust Unit Tests** | ABI guards, `rust_ffi`, loaders, event loop, Wasm, JIT, HTTP/2, SQLite, QUIC (`+ 39/39 cargo test` in Build A) | **15/15 (100%)** | **16/16 (100%)** | **15/15 (100%)** |
 

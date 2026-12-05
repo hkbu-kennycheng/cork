@@ -104,6 +104,25 @@ uint64_t EventLoop::SetImmediate(Callback cb) {
 
 void EventLoop::ClearImmediate(uint64_t id) {
   cork_rust_immediate_clear(rust_immediates_, id, DeleteImmediateCb);
+  if (RefedImmediateCount() == 0 && check_armed_) {
+    uv_check_stop(&check_handle_);
+    uv_timer_stop(&kick_timer_);
+    check_armed_ = false;
+  }
+}
+
+void EventLoop::SetImmediateRef(uint64_t id, bool refed) {
+  cork_rust_immediate_set_ref(rust_immediates_, id, refed ? 1 : 0);
+  const size_t refed_cnt = RefedImmediateCount();
+  if (refed_cnt == 0 && check_armed_) {
+    uv_check_stop(&check_handle_);
+    uv_timer_stop(&kick_timer_);
+    check_armed_ = false;
+  } else if (refed_cnt > 0 && !check_armed_) {
+    uv_check_start(&check_handle_, OnCheck);
+    uv_timer_start(&kick_timer_, OnKickTimer, 0, 0);
+    check_armed_ = true;
+  }
 }
 
 void EventLoop::DeferCheckpointOnce() {
@@ -112,6 +131,10 @@ void EventLoop::DeferCheckpointOnce() {
 
 size_t EventLoop::ImmediateCount() const {
   return cork_rust_immediate_size(rust_immediates_);
+}
+
+size_t EventLoop::RefedImmediateCount() const {
+  return cork_rust_immediate_refed_count(rust_immediates_);
 }
 
 void EventLoop::RunCheckpoint() {
@@ -134,7 +157,7 @@ void EventLoop::OnKickTimer(uv_timer_t* handle) {
   // the loop itself owns, like process.stdout writes) may have armed new
   // immediates after OnCheck already ran; re-arm the check handle so the
   // next loop iteration drains them instead of letting the loop die.
-  if (self->ImmediateCount() > 0 && !self->check_armed_) {
+  if (self->RefedImmediateCount() > 0 && !self->check_armed_) {
     uv_check_start(&self->check_handle_, OnCheck);
     uv_timer_start(&self->kick_timer_, OnKickTimer, 0, 0);
     self->check_armed_ = true;
@@ -177,6 +200,34 @@ int EventLoop::Run() {
   // enters its phases. Drain once up front so a top-level process.nextTick
   // and Promise microtasks run before any setImmediate/timer.
   RunCheckpoint();
+
+  // If no ref'd libuv handles and no ref'd immediates exist after top-level
+  // evaluation (e.g. only `setImmediate(fn).unref()` was scheduled), skip
+  // entering the loop and run beforeExit/exit directly (Node semantics).
+  if (exit_requested_) {
+    exit_emitted_ = true;
+    if (callbacks_.exit) callbacks_.exit();
+    return exit_code_;
+  }
+  if (!uv_loop_alive(&loop_) && RefedImmediateCount() == 0) {
+    if (!exit_emitted_ && callbacks_.before_exit) {
+      const bool keep_going = callbacks_.before_exit();
+      RunCheckpoint();
+      if (!keep_going || (!uv_loop_alive(&loop_) && RefedImmediateCount() == 0)) {
+        if (!exit_emitted_) {
+          exit_emitted_ = true;
+          if (callbacks_.exit) callbacks_.exit();
+        }
+        return exit_code_;
+      }
+    } else {
+      if (!exit_emitted_) {
+        exit_emitted_ = true;
+        if (callbacks_.exit) callbacks_.exit();
+      }
+      return exit_code_;
+    }
+  }
 
   // Main loop. Each iteration:
   //   1. Run one uv loop turn (UV_RUN_ONCE). This fires timers, pending I/O,
@@ -288,7 +339,7 @@ int EventLoop::Run() {
     // checkpoint enqueued a new immediate; re-arm so the next iteration's
     // while-loop picks it up (or OnCheck runs it if uv_run gets there
     // first — both paths drain).
-    if (ImmediateCount() > 0 && !check_armed_) {
+    if (RefedImmediateCount() > 0 && !check_armed_) {
       uv_check_start(&check_handle_, OnCheck);
       uv_timer_start(&kick_timer_, OnKickTimer, 0, 0);
       check_armed_ = true;
@@ -302,7 +353,7 @@ int EventLoop::Run() {
       break;
     }
 
-    const bool alive = uv_loop_alive(&loop_) || ImmediateCount() > 0;
+    const bool alive = uv_loop_alive(&loop_) || RefedImmediateCount() > 0;
     if (!alive) {
       // The timer wheel holds JS-level timers whose deadlines are checked in
       // DrainTimers against the iteration-start timestamp. A timer whose
@@ -328,14 +379,14 @@ int EventLoop::Run() {
         callbacks_.pending();
         RunCheckpoint();
       }
-      if (uv_loop_alive(&loop_) || ImmediateCount() > 0) continue;
+      if (uv_loop_alive(&loop_) || RefedImmediateCount() > 0) continue;
     }
-    if (!uv_loop_alive(&loop_) && ImmediateCount() == 0) {
+    if (!uv_loop_alive(&loop_) && RefedImmediateCount() == 0) {
       // beforeExit: give JS one last chance to schedule work.
       if (!exit_emitted_ && callbacks_.before_exit) {
         const bool keep_going = callbacks_.before_exit();
         RunCheckpoint();
-        if (keep_going && (uv_loop_alive(&loop_) || ImmediateCount() > 0)) {
+        if (keep_going && (uv_loop_alive(&loop_) || RefedImmediateCount() > 0)) {
           continue;  // new work was scheduled; keep looping
         }
       }

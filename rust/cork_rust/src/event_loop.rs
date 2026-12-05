@@ -333,6 +333,7 @@ impl TimerWheel {
 struct ImmediateEntry {
     id: u64,
     cb: *mut c_void,
+    refed: bool,
 }
 
 struct ImmediateInner {
@@ -362,7 +363,7 @@ impl ImmediateQueue {
         let mut g = self.inner.borrow_mut();
         let id = g.next_id;
         g.next_id += 1;
-        g.immediates.push(ImmediateEntry { id, cb });
+        g.immediates.push(ImmediateEntry { id, cb, refed: true });
         id
     }
 
@@ -395,6 +396,25 @@ impl ImmediateQueue {
 
     pub fn size(&self) -> usize {
         self.inner.borrow().immediates.len()
+    }
+
+    pub fn refed_size(&self) -> usize {
+        self.inner
+            .borrow()
+            .immediates
+            .iter()
+            .filter(|e| e.refed && !e.cb.is_null())
+            .count()
+    }
+
+    pub fn set_ref(&self, id: u64, refed: bool) {
+        let mut g = self.inner.borrow_mut();
+        for entry in &mut g.immediates {
+            if entry.id == id {
+                entry.refed = refed;
+                return;
+            }
+        }
     }
 
     pub fn defer_checkpoint_once(&self) {

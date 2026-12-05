@@ -1476,6 +1476,25 @@ pub extern "C" fn cork_rust_immediate_size(iq: *const CorkRustImmediateQueue) ->
 }
 
 #[no_mangle]
+pub extern "C" fn cork_rust_immediate_refed_count(iq: *const CorkRustImmediateQueue) -> usize {
+    if iq.is_null() {
+        return 0;
+    }
+    unsafe { (*iq).0.refed_size() }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_immediate_set_ref(
+    iq: *mut CorkRustImmediateQueue,
+    id: u64,
+    refed: u8,
+) {
+    if !iq.is_null() {
+        unsafe { (*iq).0.set_ref(id, refed != 0); }
+    }
+}
+
+#[no_mangle]
 pub extern "C" fn cork_rust_immediate_defer_checkpoint_once(iq: *mut CorkRustImmediateQueue) {
     if !iq.is_null() {
         unsafe { (*iq).0.defer_checkpoint_once(); }
@@ -2227,6 +2246,19 @@ pub extern "C" fn cork_rust_timers_register_immediate(id: i64, loop_id: u64) {
 #[no_mangle]
 pub extern "C" fn cork_rust_timers_take_immediate(id: i64, out_loop_id: *mut u64) -> u8 {
     match timers::take_immediate(id) {
+        Some(lid) => {
+            if !out_loop_id.is_null() {
+                unsafe { *out_loop_id = lid; }
+            }
+            1
+        }
+        None => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cork_rust_timers_lookup_immediate(id: i64, out_loop_id: *mut u64) -> u8 {
+    match timers::lookup_immediate(id) {
         Some(lid) => {
             if !out_loop_id.is_null() {
                 unsafe { *out_loop_id = lid; }

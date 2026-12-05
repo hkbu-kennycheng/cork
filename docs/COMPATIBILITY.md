@@ -4,11 +4,11 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
 
 ## Executed Suite Baseline (Waves 1–5 + `os` + npm Matrix)
 
-- **Total Node.js v24.22.3 compatibility**: **2,021/2,021 (100%)** across all 3 CI builds (`Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (QEMU)`, and `Build C · x86_64 + JIT`):
+- **Total Node.js v24.22.3 compatibility**: **2,027/2,027 (100%)** across all 3 CI builds (`Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (QEMU)`, and `Build C · x86_64 + JIT`):
   - **Wave 1 (`w1`)**: **30/30 (100%)**
-  - **Wave 2 (`w2p` + `w2s`)**: **167/167 (100%)** (`w2p` 165, `w2s` 2)
-  - **Wave 3 (`w3p` + `w3e` + `w3s`)**: **630/630 (100%)** (`w3p` 551, `w3e` 77, `w3s` 2)
-  - **Wave 4 (`w4p` + `w4w`)**: **1,087/1,087 (100%)** (`w4p` 1,064, `w4w` 23)
+  - **Wave 2 (`w2p` + `w2s`)**: **171/171 (100%)** (`w2p` 169, `w2s` 2)
+  - **Wave 3 (`w3p` + `w3e` + `w3s`)**: **631/631 (100%)** (`w3p` 551, `w3e` 78, `w3s` 2)
+  - **Wave 4 (`w4p` + `w4w`)**: **1,088/1,088 (100%)** (`w4p` 1,065, `w4w` 23)
   - **Wave 5 N-API (`js-native-api` + `node-api`)**: **101/101 (100%)** (`js-native-api` **56/56**, `node-api` **45/45**; 1 V8 diagnostic report test skipped) — including `x86_64 + ASan/UBSan` with zero ASan/UBSan errors.
   - **`os` Suite**: **6/6 (100%)**
 - **CTest & Rust unit tests**: **15/15 (100%)** on `x86_64`, **16/16 (100%)** on `linux-x32 (QEMU)` (adds x32 ABI guard), and **39/39 (100%)** `cargo test` in `rust/cork_rust/`.
@@ -24,11 +24,11 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
 | Category | Pattern Count | Classification | Reason |
 | :--- | :---: | :--- | :--- |
 | `x32-va-limit` | 10 | Permanent (x32 ABI) | Relies on large contiguous virtual allocations / AddressSpace exhaustion semantics that are not meaningful on the x32 (ILP32) 2–3 GiB user VA, or that would silently pass due to a different VA size. |
-| `v8-only` | 22 | Permanent (V8 engine) | Depends on V8 internals, diagnostic reports, optimizations, or exact V8 error messages that have no JavaScriptCore equivalent. |
+| `v8-only` | 20 | Permanent (V8 engine) | Depends on V8 internals, diagnostic reports, optimizations, or exact V8 error messages that have no JavaScriptCore equivalent. |
 | `unimplemented-inspector` | 5 | Out of scope (JSCOnly) | Inspector / debugger protocol is out of scope for the JSCOnly host; `process.features.inspector` is false. |
-| `timing-sensitive` | 7 | Environment (emulated/CI timing) | Wall-clock / scheduling assumptions are too strict under emulated x32 and the shared CI runner (scaled timeouts still flaky). |
+| `timing-sensitive` | 6 | Environment (emulated/CI timing) | Wall-clock / scheduling assumptions are too strict under emulated x32 and the shared CI runner (scaled timeouts still flaky). |
 | `sparse-checkout` | 3 | Test fixture scope | Requires files outside the sparse-cloned `tests/vendor/node` tree (e.g. `test/addons`, `deps/acorn`, or `lib/`). |
-| `jsc-engine-limits` | 14 | Engine / recoverable subset | Requires ES explicit resource management (`using` / `await using`), deterministic V8 `onGC` collection, incremental streaming `fetch()` body abort for `WebAssembly.compileStreaming`, or custom import-attribute error codes rejected inside JSC's `ScriptFetchParameters`/`JSModuleLoader` before host loader hooks. |
+| `jsc-engine-limits` | 13 | Engine / recoverable subset | Requires ES explicit resource management (`using` / `await using`), deterministic V8 `onGC` collection, incremental streaming `fetch()` body abort for `WebAssembly.compileStreaming`, or custom import-attribute error codes rejected inside JSC's `ScriptFetchParameters`/`JSModuleLoader` before host loader hooks. |
 
 ### Detailed Skip Patterns
 
@@ -44,7 +44,7 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
 - `test/parallel/test-free-memory*`
 - `test/parallel/test-fs-write-buffer-large.js`
 
-#### `v8-only` (22 patterns)
+#### `v8-only` (20 patterns)
 - `test/parallel/test-v8-*`
 - `test/parallel/test-cpu-prof-*`
 - `test/parallel/test-heap-prof-*`
@@ -58,13 +58,11 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
 - `test/parallel/test-assert-deep.js`
 - `test/parallel/test-buffer-alloc.js`
 - `test/parallel/test-util-format.js`
-- `test/parallel/test-process-exit-code-validation.js`
 - `test/parallel/test-process-uncaught-exception-monitor.js`
 - `test/es-module/test-disable-require-module-with-detection.js`
 - `test/es-module/test-require-module-dont-detect-cjs.js`
 - `test/es-module/test-require-module-errors.js`
 - `test/es-module/test-require-module-warning.js`
-- `test/es-module/test-require-module-error-catching.js`
 - `test/parallel/test-fs-readdir-stack-overflow.js`
 - `test/node-api/test_fatal_exception/test_report.js` (V8 diagnostic report)
 
@@ -75,9 +73,8 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
 - `test/parallel/test-debug-*`
 - `test/parallel/test-heapdump*`
 
-#### `timing-sensitive` (7 patterns)
+#### `timing-sensitive` (6 patterns)
 - `test/parallel/test-timers-*slow*`
-- `test/parallel/test-timers-immediate-unref*`
 - `test/parallel/test-performance-gc*`
 - `test/sequential/test-timers-immediate*`
 - `test/parallel/test-eventloop-*`
@@ -89,7 +86,7 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
 - `test/parallel/test-process-versions.js`
 - `test/parallel/test-process-load-env-file.js`
 
-#### `jsc-engine-limits` (14 patterns)
+#### `jsc-engine-limits` (13 patterns)
 - `test/parallel/test-fs-promises-file-handle-dispose.js`
 - `test/parallel/test-fs-promises-file-handle-writer.js`
 - `test/parallel/test-fs-read-empty-buffer.js`
@@ -100,7 +97,6 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
 - `test/parallel/test-stream-writable-destroy.js`
 - `test/parallel/test-http-client-leaky-with-double-response.js`
 - `test/parallel/test-http-server-keepalive-req-gc.js`
-- `test/parallel/test-http-parser-bad-ref.js`
 - `test/parallel/test-net-connect-memleak.js`
 - `test/es-module/test-wasm-web-api.js`
 - `test/es-module/test-esm-import-attributes-errors.js`
