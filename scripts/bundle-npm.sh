@@ -37,7 +37,7 @@ fi
 
 rm -rf "${DIST_DIR}/lib/node_modules/npm"
 mkdir -p "${DIST_DIR}/lib/node_modules/npm"
-tar -xzmf "${TARBALL}" --strip-components=1 -C "${DIST_DIR}/lib/node_modules/npm"
+tar -xzmf "${TARBALL}" --no-same-owner --strip-components=1 -C "${DIST_DIR}/lib/node_modules/npm"
 
 if [ ! -f "${DIST_DIR}/lib/node_modules/npm/bin/npm-cli.js" ] || \
    [ ! -f "${DIST_DIR}/lib/node_modules/npm/bin/npx-cli.js" ]; then
