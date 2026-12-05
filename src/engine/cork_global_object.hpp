@@ -143,7 +143,10 @@ class CorkGlobalObject final : public JSC::JSGlobalObject {
   static void reportUncaughtExceptionAtEventLoop(JSC::JSGlobalObject*,
                                                  JSC::Exception*);
 
+  void installErrorStackFormatting(JSC::VM& vm);
+
   CorkVM* cork_ = nullptr;
+  JSC::JSObject* pending_error_proto_ = nullptr;
 };
 
 }  // namespace cork

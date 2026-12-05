@@ -42,6 +42,7 @@
 #include <JavaScriptCore/SourceTaintedOrigin.h>
 #include <JavaScriptCore/StructureInlines.h>
 #include <JavaScriptCore/ErrorInstance.h>
+#include <JavaScriptCore/LazyClassStructureInlines.h>
 #include <JavaScriptCore/ThrowScope.h>
 #include <JavaScriptCore/CatchScope.h>
 #include <JavaScriptCore/VM.h>
@@ -278,12 +279,25 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
       }
       std::string suffix = code.empty() ? std::string() : ("\n{\n  code: '" + code + "'\n}");
       if (!stack.empty()) {
-        if (!req_mod.empty() || !req_stack_str.empty()) {
-          return tla_prefix + label + (msg.empty() ? std::string() : ": " + msg) + req_stack_str + "\n" + stack + suffix;
+        std::string plain_header =
+            (nm.empty() ? std::string("Error") : nm) +
+            (msg.empty() ? std::string() : ": " + msg);
+        std::string stack_body = stack;
+        if (stack == plain_header) {
+          stack_body.clear();
+        } else if (stack.rfind(plain_header + "\n", 0) == 0) {
+          stack_body = stack.substr(plain_header.size() + 1);
         }
-        if (stack.rfind(label + ":", 0) == 0 || stack.rfind(label + " [", 0) == 0)
+        if (!req_mod.empty() || !req_stack_str.empty()) {
+          return tla_prefix + label + (msg.empty() ? std::string() : ": " + msg) +
+                 req_stack_str +
+                 (stack_body.empty() ? std::string() : "\n" + stack_body) + suffix;
+        }
+        if (stack == label || stack.rfind(label + "\n", 0) == 0 ||
+            stack.rfind(label + ":", 0) == 0 || stack.rfind(label + " [", 0) == 0)
           return stack + suffix;
-        return label + (msg.empty() ? std::string() : ": " + msg) + "\n" + stack + suffix;
+        return label + (msg.empty() ? std::string() : ": " + msg) +
+               (stack_body.empty() ? std::string() : "\n" + stack_body) + suffix;
       }
       return label + (msg.empty() ? std::string() : ": " + msg) + suffix;
     }
@@ -334,6 +348,187 @@ JSC_DEFINE_HOST_FUNCTION(InternalBindingTrampoline, (JSC::JSGlobalObject* global
 // `cork` so the macro expands correctly here.
 namespace JSCastingHelpers = JSC::JSCastingHelpers;
 
+namespace {
+
+void FormatMaterializedStack(JSC::ErrorInstance* thisObject,
+                             JSC::JSGlobalObject* globalObject) {
+  JSC::VM& vm = globalObject->vm();
+  JSC::PropertyOffset offset =
+      thisObject->getDirectOffset(vm, vm.propertyNames->stack);
+  if (offset == JSC::invalidOffset) return;
+
+  JSC::JSValue rawVal = thisObject->getDirect(offset);
+  if (!rawVal.isString()) return;
+
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
+  WTF::String rawStack = rawVal.toWTFString(globalObject);
+  if (scope.exception()) {
+    (void)scope.tryClearException();
+    return;
+  }
+
+  WTF::String header;
+  if (thisObject->isStackOverflowError() || thisObject->isOutOfMemoryError() ||
+      vm.hasPendingTerminationException()) {
+    header = thisObject->sanitizedToString(globalObject);
+    if (scope.exception()) (void)scope.tryClearException();
+  } else {
+    WTF::String nameStr = "Error"_s;
+    JSC::JSValue nameVal =
+        thisObject->get(globalObject, vm.propertyNames->name);
+    if (scope.exception()) {
+      (void)scope.tryClearException();
+    } else if (!nameVal.isUndefined()) {
+      WTF::String s = nameVal.toWTFString(globalObject);
+      if (scope.exception()) {
+        (void)scope.tryClearException();
+      } else {
+        nameStr = WTF::move(s);
+      }
+    }
+
+    WTF::String msgStr;
+    JSC::JSValue msgVal =
+        thisObject->get(globalObject, vm.propertyNames->message);
+    if (scope.exception()) {
+      (void)scope.tryClearException();
+    } else if (!msgVal.isUndefined()) {
+      WTF::String s = msgVal.toWTFString(globalObject);
+      if (scope.exception()) {
+        (void)scope.tryClearException();
+      } else {
+        msgStr = WTF::move(s);
+      }
+    }
+
+    if (nameStr.isEmpty()) {
+      header = msgStr;
+    } else if (msgStr.isEmpty()) {
+      header = nameStr;
+    } else {
+      header = WTF::makeString(nameStr, ": "_s, msgStr);
+    }
+  }
+
+  if (header.isEmpty()) return;
+
+  WTF::String formatted;
+  if (rawStack.isEmpty()) {
+    formatted = header;
+  } else if (rawStack == header ||
+             (rawStack.startsWith(header) &&
+              rawStack.length() > header.length() &&
+              rawStack[header.length()] == '\n')) {
+    return;
+  } else {
+    formatted = WTF::makeString(header, '\n', rawStack);
+  }
+
+  thisObject->putDirect(
+      vm, vm.propertyNames->stack, JSC::jsString(vm, WTF::move(formatted)),
+      static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+}
+
+// Zero-overhead JSC::ErrorInstance subclass whose ClassInfo MethodTable hooks
+// stack materialization to prepend Node/V8's "${name}: ${message}\n" header
+// for all JS-constructed and engine-thrown Error instances.
+class CorkErrorInstance final : public JSC::ErrorInstance {
+ public:
+  using Base = JSC::ErrorInstance;
+  static constexpr unsigned StructureFlags = Base::StructureFlags;
+  static constexpr JSC::DestructionMode needsDestruction = Base::needsDestruction;
+
+  DECLARE_INFO;
+
+  static JSC::Structure* createStructure(JSC::VM& vm,
+                                         JSC::JSGlobalObject* globalObject,
+                                         JSC::JSValue prototype) {
+    return JSC::Structure::create(
+        vm, globalObject, prototype,
+        JSC::TypeInfo(JSC::ErrorInstanceType, StructureFlags), info());
+  }
+
+  static bool getOwnPropertySlot(JSC::JSObject* object,
+                                 JSC::JSGlobalObject* globalObject,
+                                 JSC::PropertyName propertyName,
+                                 JSC::PropertySlot& slot) {
+    JSC::VM& vm = globalObject->vm();
+    auto* thisObject = static_cast<JSC::ErrorInstance*>(object);
+    if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
+      FormatMaterializedStack(thisObject, globalObject);
+    }
+    return Base::getOwnPropertySlot(object, globalObject, propertyName, slot);
+  }
+
+  static void getOwnSpecialPropertyNames(
+      JSC::JSObject* object, JSC::JSGlobalObject* globalObject,
+      JSC::PropertyNameArrayBuilder& propertyNames,
+      JSC::DontEnumPropertiesMode mode) {
+    JSC::VM& vm = globalObject->vm();
+    auto* thisObject = static_cast<JSC::ErrorInstance*>(object);
+    if (mode == JSC::DontEnumPropertiesMode::Include &&
+        thisObject->materializeErrorInfoIfNeeded(vm)) {
+      FormatMaterializedStack(thisObject, globalObject);
+    }
+    Base::getOwnSpecialPropertyNames(object, globalObject, propertyNames, mode);
+  }
+
+  static bool defineOwnProperty(JSC::JSObject* object,
+                                JSC::JSGlobalObject* globalObject,
+                                JSC::PropertyName propertyName,
+                                const JSC::PropertyDescriptor& descriptor,
+                                bool shouldThrow) {
+    JSC::VM& vm = globalObject->vm();
+    auto* thisObject = static_cast<JSC::ErrorInstance*>(object);
+    if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
+      FormatMaterializedStack(thisObject, globalObject);
+    }
+    return Base::defineOwnProperty(object, globalObject, propertyName,
+                                   descriptor, shouldThrow);
+  }
+
+  static bool put(JSC::JSCell* cell, JSC::JSGlobalObject* globalObject,
+                  JSC::PropertyName propertyName, JSC::JSValue value,
+                  JSC::PutPropertySlot& slot) {
+    JSC::VM& vm = globalObject->vm();
+    auto* thisObject = static_cast<JSC::ErrorInstance*>(cell);
+    if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
+      if (propertyName != vm.propertyNames->stack) {
+        FormatMaterializedStack(thisObject, globalObject);
+      }
+      slot.disableCaching();
+    }
+    return Base::put(cell, globalObject, propertyName, value, slot);
+  }
+
+  static bool deleteProperty(JSC::JSCell* cell,
+                             JSC::JSGlobalObject* globalObject,
+                             JSC::PropertyName propertyName,
+                             JSC::DeletePropertySlot& slot) {
+    JSC::VM& vm = globalObject->vm();
+    auto* thisObject = static_cast<JSC::ErrorInstance*>(cell);
+    if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
+      if (propertyName != vm.propertyNames->stack) {
+        FormatMaterializedStack(thisObject, globalObject);
+      }
+      slot.disableCaching();
+    }
+    return Base::deleteProperty(cell, globalObject, propertyName, slot);
+  }
+};
+
+static_assert(sizeof(CorkErrorInstance) == sizeof(JSC::ErrorInstance),
+              "CorkErrorInstance must not add data members");
+
+const JSC::ClassInfo CorkErrorInstance::s_info = {
+    "Error"_s,
+    &JSC::ErrorInstance::s_info,
+    nullptr,
+    nullptr,
+    CREATE_METHOD_TABLE(CorkErrorInstance)};
+
+}  // namespace
+
 // className "global" (lowercase, matching JSC's JSGlobalObject) so
 // Object.prototype.toString.call(globalThis) yields '[object global]' like
 // Node/V8.
@@ -351,7 +546,36 @@ CorkGlobalObject* CorkGlobalObject::create(JSC::VM& vm,
       CorkGlobalObject(vm, structure);
   cell->cork_ = cork;
   cell->finishCreation(vm);
+  cell->installErrorStackFormatting(vm);
   return cell;
+}
+
+void CorkGlobalObject::installErrorStackFormatting(JSC::VM& vm) {
+  auto installFor = [&](JSC::LazyClassStructure& lcs) {
+    if (!lcs.get(this)) return;
+    JSC::JSObject* proto = lcs.prototype(this);
+    if (!proto) return;
+    JSC::Strong<JSC::JSObject> rootedProto(vm, proto);
+    pending_error_proto_ = proto;
+    lcs.initLater([](JSC::LazyClassStructure::Initializer& init) {
+      auto* self = static_cast<CorkGlobalObject*>(init.global);
+      init.setPrototype(self->pending_error_proto_);
+      init.setStructure(CorkErrorInstance::createStructure(
+          init.vm, init.global, self->pending_error_proto_));
+    });
+    (void)lcs.get(this);
+    pending_error_proto_ = nullptr;
+  };
+
+  installFor(m_errorStructure);
+  installFor(m_evalErrorStructure);
+  installFor(m_rangeErrorStructure);
+  installFor(m_referenceErrorStructure);
+  installFor(m_syntaxErrorStructure);
+  installFor(m_typeErrorStructure);
+  installFor(m_URIErrorStructure);
+  installFor(m_aggregateErrorStructure);
+  installFor(m_suppressedErrorStructure);
 }
 
 JSC::Structure* CorkGlobalObject::createStructure(JSC::VM& vm,
