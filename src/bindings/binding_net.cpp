@@ -377,12 +377,12 @@ EncodedJSValue js_connectPipe(JSGlobalObject* global, JSC::CallFrame* frame) {
   std::string norm_path = NormalizePipePath(path);
   int crc = uv_pipe_connect2(&s->connect_req, reinterpret_cast<uv_pipe_t*>(s->handle),
                              norm_path.data(), norm_path.size(), UV_PIPE_NO_TRUNCATE, OnConnect);
-  if (crc < 0) OnConnect(&s->connect_req, crc);
+  return JSValue::encode(JSC::jsNumber(crc));
 #else
   uv_pipe_connect(&s->connect_req, reinterpret_cast<uv_pipe_t*>(s->handle),
                   path.c_str(), OnConnect);
+  return JSValue::encode(JSC::jsNumber(0));
 #endif
-  return JSValue::encode(jsUndefined());
 }
 
 // bind(id, host, port, flags, family) — host '' => 0.0.0.0. Port 0 =>
