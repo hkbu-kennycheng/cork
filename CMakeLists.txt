@@ -265,7 +265,11 @@ if(CORK_ENABLE_JSC)
     "${_cork_ssl}" "${_cork_crypto}" "${_cork_z}"
     m pthread dl rt
   )
-  find_library(_cork_atomic_lib atomic)
+  if(CORK_STATIC_DEPS)
+    find_library(_cork_atomic_lib NAMES libatomic.a atomic)
+  else()
+    find_library(_cork_atomic_lib atomic)
+  endif()
   if(_cork_atomic_lib)
     target_link_libraries(cork_engine PUBLIC "${_cork_atomic_lib}")
   endif()

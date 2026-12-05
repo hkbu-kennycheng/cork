@@ -244,6 +244,13 @@ jobs:
             deps/webkit/Source/bmalloc
           key: jsc-x32-v1-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-x32.sh') }}
 
+      - name: Restore static-deps-x32 cache
+        id: static-deps-x32-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/deps/static-x32
+          key: static-deps-x32-v1-${{ hashFiles('scripts/build-static-deps-x32.sh') }}
+
       - name: Pre-fetch sources & pinned npm on host
         shell: bash
         run: |
@@ -251,6 +258,13 @@ jobs:
           mkdir -p deps/.cache
           curl -fsSL "https://registry.npmjs.org/npm/-/npm-${NPM_VERSION}.tgz" \
             -o "deps/.cache/npm-${NPM_VERSION}.tgz"
+          if [ ! -f build/deps/static-x32/lib/libicudata.a ]; then
+            [ -f deps/.cache/zlib-1.3.1.tar.gz ] || curl -fsSL "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz" -o deps/.cache/zlib-1.3.1.tar.gz
+            [ -f deps/.cache/zstd-1.5.7.tar.gz ] || curl -fsSL "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz" -o deps/.cache/zstd-1.5.7.tar.gz
+            [ -f deps/.cache/brotli-1.1.0.tar.gz ] || curl -fsSL "https://github.com/google/brotli/archive/refs/tags/v1.1.0.tar.gz" -o deps/.cache/brotli-1.1.0.tar.gz
+            [ -f deps/.cache/openssl-3.4.1.tar.gz ] || curl -fsSL "https://github.com/openssl/openssl/releases/download/openssl-3.4.1/openssl-3.4.1.tar.gz" -o deps/.cache/openssl-3.4.1.tar.gz
+            [ -f deps/.cache/icu4c-78.3-sources.tgz ] || curl -fsSL "https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz" -o deps/.cache/icu4c-78.3-sources.tgz
+          fi
           if [ ! -f build/deps/libuv-x32/libuv.a ]; then
             source deps/libuv.pin
             curl -fsSL "$LIBUV_URL" -o "deps/.cache/libuv-$LIBUV_TAG.tar.gz"
@@ -353,6 +367,53 @@ jobs:
             bash /cork/scripts/bundle-npm.sh /cork/dist/cork-linux-x32
           tar -C /cork/dist -czf /cork/dist/cork-linux-x32.tar.gz cork-linux-x32
           ls -lh /cork/dist/cork-linux-x32.tar.gz
+
+          echo "=== Building cork-linux-x32-static.tar.gz (100% static ELF + bundled npm) ==="
+          if [ -f /usr/libx32/libc.a ]; then
+            if [ ! -f /cork/build/deps/static-x32/lib/libicudata.a ]; then
+              JOBS="\${JOBS}" bash /cork/scripts/build-static-deps-x32.sh
+            fi
+            if cmake -S /cork -B /tmp/cork-rel-x32-static -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+              -DCMAKE_C_FLAGS="-mx32 -O2" \
+              -DCMAKE_CXX_FLAGS="-mx32 -O2" \
+              -DCMAKE_EXE_LINKER_FLAGS="-mx32" \
+              -DCMAKE_SHARED_LINKER_FLAGS="-mx32" \
+              -DCMAKE_MODULE_LINKER_FLAGS="-mx32" \
+              -DCMAKE_PREFIX_PATH=/cork/build/deps/static-x32 \
+              -DCMAKE_LIBRARY_PATH=/cork/build/deps/static-x32/lib \
+              -DCORK_ABI=x32 \
+              -DCORK_ENABLE_JSC=ON \
+              -DCORK_FULLY_STATIC=ON \
+              -DCORK_JSC_BUILD_DIR=/cork/build/jsc-x32 \
+              -DCORK_LIBUV_BUILD_DIR=/cork/build/deps/libuv-x32 \
+              -DCORK_RUST_PREBUILT_LIB="\${RUST_X32_LIB}" \
+              && cmake --build /tmp/cork-rel-x32-static -j "\${JOBS}" --target cork; then
+              strip /tmp/cork-rel-x32-static/cork
+              file /tmp/cork-rel-x32-static/cork
+              file /tmp/cork-rel-x32-static/cork | grep -q "ELF 32-bit LSB"
+              file /tmp/cork-rel-x32-static/cork | grep -q "statically linked"
+              /tmp/cork-rel-x32-static/cork --version
+              /tmp/cork-rel-x32-static/cork /cork/tests/npm-smoke/run_smoke.js
+
+              rm -rf /cork/dist/cork-linux-x32-static
+              mkdir -p /cork/dist/cork-linux-x32-static/bin /cork/dist/cork-linux-x32-static/include
+              cp /tmp/cork-rel-x32-static/cork /cork/dist/cork-linux-x32-static/bin/cork
+              cp -r /cork/include/node /cork/dist/cork-linux-x32-static/include/node
+              cp /cork/README.md /cork/dist/cork-linux-x32-static/
+              [ -f /cork/LICENSE ] && cp /cork/LICENSE /cork/dist/cork-linux-x32-static/ || true
+              NPM_VERSION="\${NPM_VERSION}" \
+                NPM_TARBALL_PATH="/cork/deps/.cache/npm-\${NPM_VERSION}.tgz" \
+                bash /cork/scripts/bundle-npm.sh /cork/dist/cork-linux-x32-static
+              tar -C /cork/dist -czf /cork/dist/cork-linux-x32-static.tar.gz cork-linux-x32-static
+              ls -lh /cork/dist/cork-linux-x32-static.tar.gz
+            else
+              echo "WARNING: fully-static x32 build failed; continuing with dynamic x32 archive." >&2
+            fi
+          else
+            echo "WARNING: /usr/libx32/libc.a not found in x32 rootfs; skipping fully-static x32 archive." >&2
+          fi
           GUEST_EOF
           scripts/run-x32-qemu-ci.sh /tmp/cork-x32-release-guest.sh
 
@@ -384,11 +445,18 @@ jobs:
             deps/webkit/Source/bmalloc
           key: jsc-x32-v1-${{ hashFiles('deps/webkit.pin', 'deps/webkit-patches/*.patch', 'scripts/build-jsc-x32.sh') }}
 
-      - name: Upload x32 tarball
+      - name: Save static-deps-x32 cache
+        if: always() && steps.static-deps-x32-cache.outputs.cache-hit != 'true' && hashFiles('build/deps/static-x32/lib/libicudata.a') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: build/deps/static-x32
+          key: static-deps-x32-v1-${{ hashFiles('scripts/build-static-deps-x32.sh') }}
+
+      - name: Upload x32 tarballs
         uses: actions/upload-artifact@v4
         with:
           name: cork-tarballs-x32
-          path: dist/cork-linux-x32.tar.gz
+          path: dist/cork-linux-x32*.tar.gz
 
   # ---------------------------------------------------------------------------
   # Job 3 — Combine tarballs, generate SHA256SUMS.txt, and publish Release

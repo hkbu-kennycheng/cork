@@ -14,12 +14,13 @@ Cork is a lightweight, Node.js-compatible JavaScript runtime powered by **JavaSc
 
 ## Installation (GitHub Releases)
 
-Download a prebuilt standalone release archive from [GitHub Releases](https://github.com/hkbu-kennycheng/cork/releases) (latest: [`v0.1.0`](https://github.com/hkbu-kennycheng/cork/releases/tag/v0.1.0)):
+Download a prebuilt standalone release archive from [GitHub Releases](https://github.com/hkbu-kennycheng/cork/releases) (latest: [`v0.1.1`](https://github.com/hkbu-kennycheng/cork/releases/tag/v0.1.1)):
 
 | Archive | Target | Linking | Best For |
 | :--- | :--- | :--- | :--- |
 | `cork-linux-x86_64-static.tar.gz` | Linux `x86_64` | 100% static ELF (`-static`, zero `.so` deps) | Minimal containers, scratch images, zero-dependency deployment |
 | `cork-linux-x86_64.tar.gz` | Linux `x86_64` | Static third-party deps + dynamic `libc` | Portable `x86_64` with full `.node` N-API addon `dlopen` support |
+| `cork-linux-x32-static.tar.gz` | Linux `x32` (`ILP32`) | 100% static x32 ELF (`-static`, zero `.so` deps) | Runs directly on any `x86_64` Linux kernel with `CONFIG_X86_X32_ABI=y` — no x32 rootfs needed |
 | `cork-linux-x32.tar.gz` | Linux `x32` (`ILP32`) | Static third-party deps + dynamic x32 `libc` | Low-memory Linux x32 environments with x32 `.node` addon support |
 
 ```bash
