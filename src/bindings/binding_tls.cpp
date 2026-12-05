@@ -80,12 +80,19 @@ void UnregisterCallback(int32_t id) {
 JSValue CallJs(JSGlobalObject* global, JsCallback* cb,
                const std::vector<JSValue>& args) {
   if (!cb || !cb->fn) return jsUndefined();
+  JSC::VM& vm = global->vm();
+  auto scope = DECLARE_THROW_SCOPE(vm);
   JSC::CallData call_data = JSC::getCallData(cb->fn.get());
   if (call_data.type == JSC::CallData::Type::None) return jsUndefined();
   JSC::MarkedArgumentBuffer argv;
   for (JSValue v : args) argv.append(v);
-  return JSC::call(global, cb->fn.get(), call_data, jsUndefined(),
-                   JSC::ArgList(argv));
+  JSValue res = JSC::call(global, cb->fn.get(), call_data, jsUndefined(),
+                          JSC::ArgList(argv));
+  if (scope.exception()) {
+    (void)scope.tryClearException();
+    return jsUndefined();
+  }
+  return res ? res : jsUndefined();
 }
 
 // --- C trampolines invoked from OpenSSL (same thread as JS) ----------------
