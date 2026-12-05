@@ -345,17 +345,17 @@ void cork_tls_ctx_set_sni_cb(int32_t id, cork_tls_sni_cb cb, void* user) {
 }
 
 static int new_session_cb(SSL* ssl, SSL_SESSION* session) {
-  ctx_slot* s = (ctx_slot*)SSL_CTX_get_ex_data(SSL_get_SSL_CTX(ssl),
-                                               g_ctx_ex_idx);
-  int32_t ctx_id;
+  int32_t ctx_id = (int32_t)(intptr_t)SSL_CTX_get_ex_data(SSL_get_SSL_CTX(ssl),
+                                                          g_ctx_ex_idx);
+  ctx_slot* s;
   int ssl_id;
   unsigned char* pem = NULL;
   int pem_len;
   const unsigned char* sid;
   unsigned int sid_len;
-  if (!s || !s->new_session_cb) return 0;
-  ctx_id = (int32_t)(intptr_t)SSL_CTX_get_ex_data(SSL_get_SSL_CTX(ssl),
-                                                  g_ctx_ex_idx);
+  if (ctx_id <= 0 || ctx_id >= MAX_CTX || !g_ctx[ctx_id].ctx) return 0;
+  s = &g_ctx[ctx_id];
+  if (!s->new_session_cb) return 0;
   ssl_id = find_ssl_id(ssl);
   sid = SSL_SESSION_get_id(session, &sid_len);
   pem_len = i2d_SSL_SESSION(session, &pem);
@@ -365,18 +365,19 @@ static int new_session_cb(SSL* ssl, SSL_SESSION* session) {
     OPENSSL_free(pem);
   }
   (void)ssl_id;
-  return 1;
+  return 0;
 }
 
 static void remove_session_cb(SSL_CTX* ctx, SSL_SESSION* session) {
-  ctx_slot* s = (ctx_slot*)SSL_CTX_get_ex_data(ctx, g_ctx_ex_idx);
-  int32_t ctx_id;
+  int32_t ctx_id = (int32_t)(intptr_t)SSL_CTX_get_ex_data(ctx, g_ctx_ex_idx);
+  ctx_slot* s;
   unsigned char* pem = NULL;
   int pem_len;
   const unsigned char* sid;
   unsigned int sid_len;
-  if (!s || !s->remove_session_cb) return;
-  ctx_id = (int32_t)(intptr_t)SSL_CTX_get_ex_data(ctx, g_ctx_ex_idx);
+  if (ctx_id <= 0 || ctx_id >= MAX_CTX || !g_ctx[ctx_id].ctx) return;
+  s = &g_ctx[ctx_id];
+  if (!s->remove_session_cb) return;
   sid = SSL_SESSION_get_id(session, &sid_len);
   pem_len = i2d_SSL_SESSION(session, &pem);
   if (pem_len > 0) {
