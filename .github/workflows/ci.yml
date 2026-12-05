@@ -448,7 +448,7 @@ jobs:
             if [ -d /cork/tests/npm-smoke/packages/node_modules ]; then
               /tmp/cork-build-x32/cork /cork/tests/npm-smoke/packages/run_matrix.js
             fi
-            mkdir -p /cork/reports/x32/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,w6,os} /tmp/x32-napi-addons
+            mkdir -p /cork/reports/x32/{w1,w2p,w2s,w3p,w3e,w3s,w4p,w4w,w5-napi,w6,w7,os} /tmp/x32-napi-addons
             python3 /cork/scripts/build-upstream-napi-addons.py --arch-mode x32 \
               --out-root /tmp/x32-napi-addons --jobs "\${JOBS}"
             export CORK_NAPI_ADDON_ROOT=/tmp/x32-napi-addons
