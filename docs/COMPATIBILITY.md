@@ -4,13 +4,13 @@ Cork targets **Node.js v24 (`v24.22.3` upstream test suite)** across **Linux x32
 
 ## Executed Suite Baseline (Waves 1–6 + `os` + npm Matrix)
 
-- **Total Node.js v24.22.3 compatibility**: **2,396/2,396 (100%)** across all 3 CI builds (`Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (QEMU)`, and `Build C · x86_64 + JIT`):
+- **Total Node.js v24.22.3 compatibility**: **2,453/2,453 (100%)** across all 3 CI builds (`Build A · x86_64 + ASan/UBSan`, `Build B · linux-x32 (QEMU)`, and `Build C · x86_64 + JIT`):
   - **Wave 1 (`w1`)**: **30/30 (100%)**
   - **Wave 2 (`w2p` + `w2s`)**: **171/171 (100%)** (`w2p` 169, `w2s` 2)
   - **Wave 3 (`w3p` + `w3e` + `w3s`)**: **631/631 (100%)** (`w3p` 551, `w3e` 78, `w3s` 2)
   - **Wave 4 (`w4p` + `w4w`)**: **1,088/1,088 (100%)** (`w4p` 1,065, `w4w` 23)
   - **Wave 5 N-API (`js-native-api` + `node-api`)**: **101/101 (100%)** (`js-native-api` **56/56**, `node-api` **45/45**; 1 V8 diagnostic report test skipped) — including `x86_64 + ASan/UBSan` with zero ASan/UBSan errors.
-  - **Wave 6 (`w6`)**: **313/313 (100%)** (`diagnostics_channel` + `TracingChannel`, `stream2`, WHATWG Encoding/Events/URL/WebStreams, extended `Buffer`, `console`, `performance`, `vm`, `async_hooks`/`AsyncLocalStorage`, `util`, `zlib`, `domain`, `child_process`, `worker_threads`, `cluster`, `stdio`/`tty`, signals, promises, `repl`, and `events`)
+  - **Wave 6 (`w6`)**: **370/370 (100%)** (`diagnostics_channel` + `TracingChannel`, `stream2`, WHATWG Encoding/Events/URL/WebStreams, extended `Buffer`, `console`, `performance`, `vm`, `async_hooks`/`AsyncLocalStorage`, `util`, `zlib`, `domain`, `child_process`, `worker_threads`, `cluster`, `stdio`/`tty`, signals, promises, `repl`, and `events`)
   - **Wave 7 (`w7`)**: **56/56 (100%)** (`http2` client/server/compat API, framing, streams, and h2/h2c with OpenSSL enabled)
   - **`os` Suite**: **6/6 (100%)**
 - **CTest & Rust unit tests**: **15/15 (100%)** on `x86_64`, **16/16 (100%)** on `linux-x32 (QEMU)` (adds x32 ABI guard), and **39/39 (100%)** `cargo test` in `rust/cork_rust/`.
