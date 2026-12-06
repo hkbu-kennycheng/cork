@@ -43,6 +43,8 @@
 #include <JavaScriptCore/StructureInlines.h>
 #include <JavaScriptCore/ErrorInstance.h>
 #include <JavaScriptCore/LazyClassStructureInlines.h>
+#include <JavaScriptCore/CrossTaskToken.h>
+#include <JavaScriptCore/MicrotaskQueue.h>
 #include <JavaScriptCore/ThrowScope.h>
 #include <JavaScriptCore/CatchScope.h>
 #include <JavaScriptCore/VM.h>
@@ -320,6 +322,111 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
     }
   }
   return inspected;
+}
+
+}  // namespace
+
+
+namespace {
+
+JSC::JSValue CallAlsHookMethod(JSC::JSGlobalObject* global,
+                               WTF::ASCIILiteral methodName,
+                               JSC::JSValue arg,
+                               bool hasArg) {
+  JSC::VM& vm = global->vm();
+  JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm);
+  JSC::Symbol* sym = JSC::Symbol::create(
+      vm, vm.symbolRegistry().symbolForKey("cork.alsHook"_s));
+  JSC::JSValue hookVal = global->get(global, JSC::Identifier::fromUid(sym->uid()));
+  if (scope.exception()) {
+    (void)scope.tryClearException();
+    return JSC::jsUndefined();
+  }
+  if (!hookVal.isObject()) return JSC::jsUndefined();
+  JSC::JSObject* hookObj = hookVal.getObject();
+  JSC::JSValue fnVal =
+      hookObj->get(global, JSC::Identifier::fromString(vm, methodName));
+  if (scope.exception()) {
+    (void)scope.tryClearException();
+    return JSC::jsUndefined();
+  }
+  auto callData = JSC::getCallData(fnVal);
+  if (callData.type == JSC::CallData::Type::None) return JSC::jsUndefined();
+  JSC::MarkedArgumentBuffer args;
+  if (hasArg) args.append(arg);
+  JSC::JSValue ret = JSC::call(global, fnVal, callData, hookObj, args);
+  if (scope.exception()) {
+    (void)scope.tryClearException();
+    return JSC::jsUndefined();
+  }
+  return ret;
+}
+
+class CorkAlsMicrotaskDispatcher final : public JSC::MicrotaskDispatcher {
+ public:
+  static WTF::Ref<CorkAlsMicrotaskDispatcher> create(
+      JSC::VM& vm, JSC::JSGlobalObject* globalObject, JSC::JSValue snapshot) {
+    return WTF::adoptRef(*new CorkAlsMicrotaskDispatcher(vm, globalObject, snapshot));
+  }
+
+  JSC::QueuedTaskResult run(JSC::QueuedTask& task) final {
+    JSC::JSGlobalObject* globalObject = global_.get();
+    if (!globalObject) return JSC::QueuedTask::Result::Discard;
+    JSC::VM& vm = globalObject->vm();
+    JSC::JSValue prev =
+        CallAlsHookMethod(globalObject, "swap"_s, snapshot_.get(), true);
+    JSC::Strong<JSC::Unknown> rootedPrev(vm, prev);
+    JSC::runMicrotaskWithDebugger(globalObject, vm, task);
+    (void)CallAlsHookMethod(globalObject, "swap"_s, rootedPrev.get(), true);
+    return JSC::QueuedTask::Result::Executed;
+  }
+
+  bool isRunnable() const final { return true; }
+
+ private:
+  CorkAlsMicrotaskDispatcher(JSC::VM& vm, JSC::JSGlobalObject* globalObject,
+                             JSC::JSValue snapshot)
+      : JSC::MicrotaskDispatcher(JSC::MicrotaskDispatcher::Type::JSCDebuggable),
+        global_(vm, globalObject),
+        snapshot_(vm, snapshot) {}
+
+  JSC::Strong<JSC::JSGlobalObject> global_;
+  JSC::Strong<JSC::Unknown> snapshot_;
+};
+
+class CorkAlsCrossTaskToken final : public JSC::CrossTaskToken {
+ public:
+  static WTF::Ref<CorkAlsCrossTaskToken> create() {
+    return WTF::adoptRef(*new CorkAlsCrossTaskToken());
+  }
+
+  WTF::RefPtr<JSC::MicrotaskDispatcher> createMicrotaskDispatcher(
+      JSC::VM& vm, JSC::JSGlobalObject* globalObject) final {
+    if (!globalObject) return nullptr;
+    JSC::JSValue snap =
+        CallAlsHookMethod(globalObject, "capture"_s, JSC::jsUndefined(), false);
+    if (snap.isUndefinedOrNull()) return nullptr;
+    return CorkAlsMicrotaskDispatcher::create(vm, globalObject, snap);
+  }
+
+ private:
+  CorkAlsCrossTaskToken() { setShouldPropagateToMicroTask(true); }
+};
+
+JSC_DEFINE_HOST_FUNCTION(SetAlsActiveTrampoline,
+                         (JSC::JSGlobalObject* global, JSC::CallFrame* frame)) {
+  JSC::VM& vm = global->vm();
+  bool active = frame->argument(0).toBoolean(global);
+  if (active) {
+    if (!vm.crossTaskToken()) {
+      vm.setCrossTaskToken(CorkAlsCrossTaskToken::create());
+    }
+  } else {
+    if (vm.crossTaskToken()) {
+      vm.setCrossTaskToken(nullptr);
+    }
+  }
+  return JSC::JSValue::encode(JSC::jsUndefined());
 }
 
 }  // namespace
@@ -971,6 +1078,11 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
                 vm, this, 1, "internalBinding"_s,
                 InternalBindingTrampoline,
                 JSC::ImplementationVisibility::Public));
+  putDirect(vm, JSC::Identifier::fromString(vm, "__corkSetAlsActive"_s),
+            JSC::JSFunction::create(vm, this, 1, "__corkSetAlsActive"_s,
+                                    SetAlsActiveTrampoline,
+                                    JSC::ImplementationVisibility::Public),
+            static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
 
   // __corkRequire / __corkResolveFilename / __corkResolvePaths /
   // __corkBuiltinIds / __corkIsBuiltin / __corkCompileWrapper.
