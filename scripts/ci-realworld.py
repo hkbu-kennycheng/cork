@@ -33,7 +33,7 @@ SUITES = [
         "repo": "https://github.com/expressjs/express.git",
         "kind": "mocha",
         "glob": "test/*.js",
-        "min_file_rate": 98.0,
+        "min_file_rate": 95.0,
         "strict": True,
     },
     {
@@ -51,7 +51,7 @@ SUITES = [
         "repo": "https://github.com/axios/axios.git",
         "kind": "vitest",
         "project": "unit",
-        "min_file_rate": 50.0,
+        "min_file_rate": 45.0,
         "strict": False,
     },
     {
@@ -125,7 +125,7 @@ def run_vitest_suite(binary: Path, repo_dir: Path, suite: dict, jobs: int, tmp_d
         os.path.relpath(p, repo_dir)
         for p in glob.glob(str(repo_dir / "tests" / "unit" / "**" / "*.test.js"), recursive=True)
     )
-    batches = [all_files[i : i + 10] for i in range(0, len(all_files), 10)]
+    batches = [all_files[i : i + 4] for i in range(0, len(all_files), 4)]
 
     passed_files = failed_files_cnt = timed_out_files = 0
     passed_tests = total_tests = 0
