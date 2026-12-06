@@ -1131,7 +1131,7 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "    };"
       "    Object.defineProperties(req, {"
       "      main: { get() { return typeof process !== 'undefined' ? process.mainModule : undefined; }, enumerable: true, configurable: true },"
-      "      cache: { get() { try { return __require('module', parent, false)._cache; } catch (_) { return undefined; } }, enumerable: true, configurable: true },"
+      "      cache: { get() { try { return __require('module', parent, false)._cache; } catch (_) { return undefined; } }, set(v) { Object.defineProperty(this, 'cache', { value: v, writable: true, enumerable: true, configurable: true }); }, enumerable: true, configurable: true },"
       "      extensions: { get() { try { return __require('module', parent, false)._extensions; } catch (_) { return undefined; } }, enumerable: true, configurable: true },"
       "    });"
       "    return req;"
