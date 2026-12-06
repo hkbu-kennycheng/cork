@@ -92,7 +92,8 @@ int32_t cork_tls_ctx_new(int32_t is_server) {
   SSL_CTX_set_ex_data(ctx, g_ctx_ex_idx, (void*)(intptr_t)id);
   SSL_CTX_set_mode(ctx, SSL_MODE_ENABLE_PARTIAL_WRITE |
                            SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
-  /* Node defaults: min TLSv1.2, max TLSv1.3, session cache on client side. */
+  /* Node defaults: SECLEVEL=1 (permits 1024-bit RSA test certs), min TLSv1.2, max TLSv1.3. */
+  SSL_CTX_set_security_level(ctx, 1);
   SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
   SSL_CTX_set_max_proto_version(ctx, TLS1_3_VERSION);
   return id;

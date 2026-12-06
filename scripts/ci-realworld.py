@@ -68,8 +68,10 @@ SUITES = [
         "repo": "https://github.com/nodejs/undici.git",
         "kind": "node_test",
         "glob": "test/*.js",
+        "build_check": "node_modules/@metcoder95/https-pem/cert.pem",
+        "build_cmd": ["node", "node_modules/@metcoder95/https-pem/install.js"],
         "timeout_s": 20,
-        "min_file_rate": 55.0,
+        "min_file_rate": 60.0,
         "strict": False,
     },
 ]

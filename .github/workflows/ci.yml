@@ -706,7 +706,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .realworld-cache
-          key: realworld-suites-v2-${{ runner.os }}
+          key: realworld-suites-v3-${{ runner.os }}
 
       - name: Real-world official suites (x86_64 JIT)
         shell: bash
