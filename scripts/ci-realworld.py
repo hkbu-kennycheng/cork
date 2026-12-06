@@ -12,6 +12,7 @@ import concurrent.futures
 import glob
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -32,7 +33,6 @@ SUITES = [
         "repo": "https://github.com/expressjs/express.git",
         "kind": "mocha",
         "glob": "test/*.js",
-        "exclude": {"test/support"},
         "min_file_rate": 98.0,
         "strict": True,
     },
@@ -41,15 +41,26 @@ SUITES = [
         "repo": "https://github.com/koajs/koa.git",
         "kind": "node_test",
         "glob": "tests/**/*.test.js",
+        "build_check": "dist/koa.mjs",
+        "build_cmd": ["npm", "run", "build"],
         "min_file_rate": 100.0,
         "strict": True,
+    },
+    {
+        "name": "axios",
+        "repo": "https://github.com/axios/axios.git",
+        "kind": "vitest",
+        "project": "unit",
+        "min_file_rate": 50.0,
+        "strict": False,
     },
     {
         "name": "fastify",
         "repo": "https://github.com/fastify/fastify.git",
         "kind": "node_test",
         "glob": "test/**/*.test.js",
-        "min_file_rate": 65.0,
+        "timeout_s": 30,
+        "min_file_rate": 75.0,
         "strict": False,
     },
     {
@@ -57,7 +68,8 @@ SUITES = [
         "repo": "https://github.com/nodejs/undici.git",
         "kind": "node_test",
         "glob": "test/*.js",
-        "min_file_rate": 45.0,
+        "timeout_s": 20,
+        "min_file_rate": 55.0,
         "strict": False,
     },
 ]
@@ -81,10 +93,112 @@ def ensure_repo(cache_dir: Path, suite: dict) -> Path:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
         )
+    if suite.get("build_check") and not (dest / suite["build_check"]).exists():
+        subprocess.run(
+            suite["build_cmd"],
+            cwd=str(dest),
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+    if suite["kind"] == "vitest" and platform.system() == "Linux" and platform.machine() == "x86_64":
+        rolldown_binding = dest / "node_modules" / "@rolldown" / "binding-linux-x64-gnu"
+        if not rolldown_binding.exists():
+            subprocess.run(
+                ["npm", "install", "--no-save", "--no-audit", "--no-fund", "@rolldown/binding-linux-x64-gnu"],
+                cwd=str(dest),
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
     return dest
 
 
+def run_vitest_suite(binary: Path, repo_dir: Path, suite: dict, jobs: int, tmp_dir: Path) -> dict:
+    t0 = time.monotonic()
+    env = os.environ.copy()
+    env["TMPDIR"] = str(tmp_dir)
+    env["CI"] = "true"
+    vitest_bin = str(repo_dir / "node_modules" / "vitest" / "vitest.mjs")
+
+    all_files = sorted(
+        os.path.relpath(p, repo_dir)
+        for p in glob.glob(str(repo_dir / "tests" / "unit" / "**" / "*.test.js"), recursive=True)
+    )
+    batches = [all_files[i : i + 10] for i in range(0, len(all_files), 10)]
+
+    passed_files = failed_files_cnt = timed_out_files = 0
+    passed_tests = total_tests = 0
+    failed_files = []
+
+    for idx, batch in enumerate(batches):
+        out_json = tmp_dir / f"vitest-{suite['name']}-{idx}.json"
+        if out_json.exists():
+            out_json.unlink()
+        cmd = [
+            str(binary),
+            vitest_bin,
+            "run",
+            "--project",
+            suite["project"],
+            "--maxWorkers",
+            str(min(jobs, 4)),
+            "--reporter=json",
+            f"--outputFile={out_json}",
+            *batch,
+        ]
+        try:
+            subprocess.run(
+                cmd,
+                cwd=str(repo_dir),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=40,
+            )
+        except subprocess.TimeoutExpired:
+            timed_out_files += len(batch)
+            failed_files.append(f"batch-{idx} ({batch[0]}..{batch[-1]}) (TIMEOUT)")
+            continue
+        if out_json.exists():
+            data = json.loads(out_json.read_text(encoding="utf-8"))
+            trs = data.get("testResults", [])
+            passed_files += sum(1 for tr in trs if tr.get("status") == "passed")
+            failed_files_cnt += sum(1 for tr in trs if tr.get("status") != "passed")
+            total_tests += int(data.get("numTotalTests", 0))
+            passed_tests += int(data.get("numPassedTests", 0))
+            for tr in data.get("testResults", []):
+                if tr.get("status") != "passed":
+                    failed_files.append(os.path.relpath(tr.get("name", ""), repo_dir))
+        else:
+            failed_files_cnt += len(batch)
+            failed_files.append(f"batch-{idx} (NO JSON)")
+
+    total_files = len(all_files)
+    file_rate = (passed_files * 100.0 / total_files) if total_files else 0.0
+    test_rate = (passed_tests * 100.0 / total_tests) if total_tests else 0.0
+    elapsed = time.monotonic() - t0
+    return {
+        "name": suite["name"],
+        "strict": suite["strict"],
+        "min_file_rate": suite["min_file_rate"],
+        "files_passed": passed_files,
+        "files_total": total_files,
+        "files_failed": failed_files_cnt,
+        "files_timeout": timed_out_files,
+        "file_rate": round(file_rate, 1),
+        "tests_passed": passed_tests,
+        "tests_total": total_tests,
+        "test_rate": round(test_rate, 1),
+        "elapsed_s": round(elapsed, 1),
+        "failed_files": failed_files[:15],
+    }
+
+
 def run_suite(binary: Path, repo_dir: Path, suite: dict, jobs: int, tmp_dir: Path) -> dict:
+    if suite["kind"] == "vitest":
+        return run_vitest_suite(binary, repo_dir, suite, jobs, tmp_dir)
+
     t0 = time.monotonic()
     env = os.environ.copy()
     env["TMPDIR"] = str(tmp_dir)
@@ -101,14 +215,13 @@ def run_suite(binary: Path, repo_dir: Path, suite: dict, jobs: int, tmp_dir: Pat
             files = [f for f in files if "/bench/" not in f.replace("\\", "/")]
 
     mocha_bin = str(repo_dir / "node_modules" / "mocha" / "bin" / "mocha.js")
+    default_timeout = suite.get("timeout_s", 25 if kind == "mocha" else 20)
 
     def run_one(filepath: str):
         if kind == "mocha":
             cmd = [str(binary), mocha_bin, "--exit", "--timeout", "10000", "--reporter", "spec", filepath]
-            timeout_s = 25
         else:
             cmd = [str(binary), filepath]
-            timeout_s = 20
         try:
             p = subprocess.run(
                 cmd,
@@ -116,7 +229,7 @@ def run_suite(binary: Path, repo_dir: Path, suite: dict, jobs: int, tmp_dir: Pat
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=timeout_s,
+                timeout=default_timeout,
             )
             ok_c = nok_c = 0
             if kind == "mocha":
