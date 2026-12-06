@@ -60,7 +60,7 @@ SUITES = [
         "kind": "node_test",
         "glob": "test/**/*.test.js",
         "timeout_s": 30,
-        "min_file_rate": 75.0,
+        "min_file_rate": 80.0,
         "strict": False,
     },
     {
