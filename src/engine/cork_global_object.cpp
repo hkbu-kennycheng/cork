@@ -229,12 +229,15 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
           (!code.empty() && code.rfind("ERR_", 0) == 0 && base_label.find('[') == std::string::npos)
               ? (base_label + " [" + code + "]")
               : base_label;
+      bool msg_rewritten = false;
+      std::string orig_msg = msg;
       if (base_label == "SyntaxError" && msg.rfind("Importing binding name '", 0) == 0) {
         size_t q2 = msg.find('\'', 24);
         if (q2 != std::string::npos) {
           std::string binding = msg.substr(24, q2 - 24);
           std::string spec = g_last_esm_specifier.empty() ? std::string("module") : g_last_esm_specifier;
           msg = "The requested module '" + spec + "' does not provide an export named '" + binding + "'";
+          msg_rewritten = true;
         }
       }
       std::string tla_prefix;
@@ -281,16 +284,17 @@ std::string FormatFatalException(JSC::JSGlobalObject* global,
       }
       std::string suffix = code.empty() ? std::string() : ("\n{\n  code: '" + code + "'\n}");
       if (!stack.empty()) {
+        const std::string& header_msg = msg_rewritten ? orig_msg : msg;
         std::string plain_header =
             (nm.empty() ? std::string("Error") : nm) +
-            (msg.empty() ? std::string() : ": " + msg);
+            (header_msg.empty() ? std::string() : ": " + header_msg);
         std::string stack_body = stack;
         if (stack == plain_header) {
           stack_body.clear();
         } else if (stack.rfind(plain_header + "\n", 0) == 0) {
           stack_body = stack.substr(plain_header.size() + 1);
         }
-        if (!req_mod.empty() || !req_stack_str.empty()) {
+        if (msg_rewritten || !req_mod.empty() || !req_stack_str.empty()) {
           return tla_prefix + label + (msg.empty() ? std::string() : ": " + msg) +
                  req_stack_str +
                  (stack_body.empty() ? std::string() : "\n" + stack_body) + suffix;
