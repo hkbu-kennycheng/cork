@@ -478,6 +478,43 @@ void FormatMaterializedStack(JSC::ErrorInstance* thisObject,
     return;
   }
 
+  static thread_local bool in_prepare_stack = false;
+  if (!in_prepare_stack && !thisObject->isStackOverflowError() &&
+      !thisObject->isOutOfMemoryError() && !vm.hasPendingTerminationException()) {
+    JSC::JSValue errCtor = globalObject->getDirect(vm, vm.propertyNames->Error);
+    if (JSC::JSObject* errCtorObj = errCtor.isObject() ? errCtor.getObject() : nullptr) {
+      JSC::JSValue prep = errCtorObj->getDirect(
+          vm, JSC::Identifier::fromString(vm, "prepareStackTrace"_s));
+      if (prep && prep.isCallable()) {
+        JSC::JSValue helper = globalObject->getDirect(
+            vm, JSC::Identifier::fromString(vm, "__corkFormatPreparedStack"_s));
+        if (helper && helper.isCallable()) {
+          in_prepare_stack = true;
+          JSC::CallData cd = JSC::getCallData(helper);
+          JSC::MarkedArgumentBuffer args;
+          args.append(thisObject);
+          args.append(JSC::jsString(vm, rawStack));
+          JSC::JSValue prepared = JSC::call(globalObject, helper, cd, JSC::jsUndefined(), args);
+          in_prepare_stack = false;
+          if (scope.exception()) {
+            (void)scope.tryClearException();
+          } else {
+            JSC::PropertyDescriptor desc;
+            bool hasOwn = thisObject->getOwnPropertyDescriptor(
+                globalObject, vm.propertyNames->stack, desc);
+            if (scope.exception()) (void)scope.tryClearException();
+            if (!hasOwn || (!desc.isAccessorDescriptor() && desc.writable())) {
+              thisObject->putDirect(
+                  vm, vm.propertyNames->stack, prepared,
+                  static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+            }
+            return;
+          }
+        }
+      }
+    }
+  }
+
   WTF::String header;
   if (thisObject->isStackOverflowError() || thisObject->isOutOfMemoryError() ||
       vm.hasPendingTerminationException()) {

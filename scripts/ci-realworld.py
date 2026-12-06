@@ -51,7 +51,7 @@ SUITES = [
         "repo": "https://github.com/axios/axios.git",
         "kind": "vitest",
         "project": "unit",
-        "min_file_rate": 70.0,
+        "min_file_rate": 80.0,
         "strict": False,
     },
     {
