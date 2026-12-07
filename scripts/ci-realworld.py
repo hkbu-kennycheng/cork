@@ -60,7 +60,7 @@ SUITES = [
         "kind": "node_test",
         "glob": "test/**/*.test.js",
         "timeout_s": 30,
-        "min_file_rate": 85.0,
+        "min_file_rate": 90.0,
         "strict": False,
     },
     {
@@ -71,7 +71,7 @@ SUITES = [
         "build_check": "node_modules/@metcoder95/https-pem/cert.pem",
         "build_cmd": ["node", "node_modules/@metcoder95/https-pem/install.js"],
         "timeout_s": 20,
-        "min_file_rate": 65.0,
+        "min_file_rate": 72.0,
         "strict": False,
     },
 ]
