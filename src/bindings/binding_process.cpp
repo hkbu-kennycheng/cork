@@ -216,7 +216,8 @@ EncodedJSValue js_exit(JSGlobalObject* global, JSC::CallFrame* frame) {
   }
 
   cork::napi_impl::CleanupDefaultEnv();
-  std::exit(code);
+  std::fflush(nullptr);
+  std::_Exit(code);
   return JSValue::encode(jsUndefined());  // unreachable
 }
 EncodedJSValue js_abort(JSGlobalObject* global, JSC::CallFrame*) {
