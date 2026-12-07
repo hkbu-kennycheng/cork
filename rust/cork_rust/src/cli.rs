@@ -367,6 +367,7 @@ pub fn parse_cli(argv0: &str, argv: &[String], node_options: Option<&str>) -> Cl
                 | "--use-strict"
                 | "--abort-on-uncaught-exception"
         ) || arg.starts_with("--redirect-warnings=")
+            || arg.starts_with("--disable-warning=")
             || arg.starts_with("--title=")
         {
             if let Some(t) = arg.strip_prefix("--title=") {

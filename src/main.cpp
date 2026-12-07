@@ -319,7 +319,8 @@ int main(int argc, char** argv) {
   }
   if (!ok) {
     const int code = vm.RequestedExitCode();
-    return code > 0 ? code : 1;
+    std::fflush(nullptr);
+    std::_Exit(code > 0 ? code : 1);
   }
 
   return vm.Run();
