@@ -323,6 +323,8 @@ int main(int argc, char** argv) {
     std::_Exit(code > 0 ? code : 1);
   }
 
-  return vm.Run();
+  const int rc = vm.Run();
+  std::fflush(nullptr);
+  std::_Exit(rc);
 #endif
 }
