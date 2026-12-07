@@ -486,8 +486,9 @@ void FormatMaterializedStack(JSC::ErrorInstance* thisObject,
       JSC::JSValue prep = errCtorObj->getDirect(
           vm, JSC::Identifier::fromString(vm, "prepareStackTrace"_s));
       if (prep && prep.isCallable()) {
+        auto symUid = vm.symbolRegistry().symbolForKey("cork.formatPreparedStack"_s);
         JSC::JSValue helper = globalObject->getDirect(
-            vm, JSC::Identifier::fromString(vm, "__corkFormatPreparedStack"_s));
+            vm, JSC::Identifier::fromUid(symUid));
         if (helper && helper.isCallable()) {
           in_prepare_stack = true;
           JSC::CallData cd = JSC::getCallData(helper);
