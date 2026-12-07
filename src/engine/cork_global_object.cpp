@@ -1152,7 +1152,7 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "    const req = function require(id) {"
       "      if (typeof id !== 'string') { const e = new TypeError('The \"id\" argument must be of type string. Received ' + id); e.code = 'ERR_INVALID_ARG_TYPE'; throw e; }"
       "      if (id === '') { const e = new TypeError(\`The argument 'id' must be a non-empty string. Received ''\`); e.code = 'ERR_INVALID_ARG_VALUE'; throw e; }"
-      "      if (id !== 'module' && globalThis.__corkModuleLoad && globalThis.__corkModuleExts && Object.keys(globalThis.__corkModuleExts).length > 3) return globalThis.__corkModuleLoad(id, mod || { id: parent, filename: parent }, false);\n"
+      "      const __M = globalThis[Symbol.for('cork.Module')]; if (id !== 'module' && __M && __M._hasCustomHooks && __M._hasCustomHooks()) return __M._load(id, mod || { id: parent, filename: parent }, false);\n"
       "      return __require(id, parent, false);"
       "    };"
       "    req.resolve = function resolve(id, options) {"
