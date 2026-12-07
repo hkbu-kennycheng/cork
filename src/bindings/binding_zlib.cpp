@@ -76,6 +76,7 @@ struct ZlibContext {
   // 0 = "not specified": WindowBitsForMode picks the mode default.
   int windowBits = 0;
   bool is_deflate = false;
+  size_t total_in = 0;
 #if defined(CORK_HAS_BROTLI)
   BrotliEncoderState* br_enc = nullptr;
   BrotliDecoderState* br_dec = nullptr;
@@ -177,6 +178,7 @@ bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
         ? BROTLI_OPERATION_FINISH
         : (flush == Z_SYNC_FLUSH || flush == Z_FULL_FLUSH ? BROTLI_OPERATION_FLUSH : BROTLI_OPERATION_PROCESS);
     size_t avail_in = in_len;
+    ctx->total_in += in_len;
     const uint8_t* next_in = in;
     uint8_t tmp[65536];
     for (int iter = 0; iter < 100000; ++iter) {
@@ -239,7 +241,7 @@ bool StepStream(ZlibContext* ctx, const uint8_t* in, size_t in_len, int flush,
         break;
       }
       if (rc == BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT) {
-        if (flush == Z_FINISH && !ctx->stream_end) {
+        if (flush == Z_FINISH && !ctx->stream_end && (in_len > 0 || ctx->total_in > 0)) {
           *err_code = Z_DATA_ERROR;
           *err_op = 2;
           return false;
@@ -706,6 +708,11 @@ EncodedJSValue ProvideZlib(JSC::JSGlobalObject* global, const std::string& name)
   add("unzipSync", js_unzipSync);
   add("brotliCompressSync", js_brotliCompressSync);
   add("brotliDecompressSync", js_brotliDecompressSync);
+#if defined(CORK_HAS_ZSTD)
+  SetProperty(global, binding, "hasZstd", JSC::jsBoolean(true));
+#else
+  SetProperty(global, binding, "hasZstd", JSC::jsBoolean(false));
+#endif
   add("zstdCompressSync", js_zstdCompressSync);
   add("zstdDecompressSync", js_zstdDecompressSync);
 #if defined(CORK_HAS_BROTLI)
