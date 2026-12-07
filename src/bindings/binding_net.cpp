@@ -530,29 +530,12 @@ EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
     data.assign(buf, buf + len);
   }
 
-  const int32_t token = cork_rust_net_next_write_token();
-  size_t offset = 0;
-  if (data.size() > 0 && s->handle->type == UV_TCP) {
-    uv_buf_t try_iov = uv_buf_init(reinterpret_cast<char*>(data.data()),
-                                    static_cast<unsigned int>(data.size()));
-    int n = uv_try_write(s->handle, &try_iov, 1);
-    if (n == static_cast<int>(data.size())) {
-      EnqueueEvent(s, 6, 0, token);
-      return JSValue::encode(JSC::jsNumber(token));
-    }
-    if (n > 0) {
-      offset = static_cast<size_t>(n);
-    }
-  }
   auto* w = new WriteReq;
   w->socket_id = s->id;
-  w->token = token;
-  if (offset > 0) {
-    w->data.assign(data.begin() + static_cast<ptrdiff_t>(offset), data.end());
-  } else {
-    w->data = std::move(data);
-  }
+  w->token = cork_rust_net_next_write_token();
+  w->data = std::move(data);
   w->req.data = w;
+  const int32_t token = w->token;
   uv_buf_t iov = uv_buf_init(reinterpret_cast<char*>(w->data.data()),
                               static_cast<unsigned int>(w->data.size()));
   int rc = uv_write(&w->req, s->handle, &iov, 1, OnWrite);

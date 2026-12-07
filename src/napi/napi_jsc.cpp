@@ -801,6 +801,22 @@ bool DrainPendingFinalizers(JSC::JSGlobalObject* global) {
   return false;
 }
 
+void MaybeCollectForGcGlobal(JSC::JSGlobalObject* global) {
+  napi_env env = g_current_env;
+  if (!env || env->global != global) return;
+  if (!env->pending_finalizers.empty()) {
+    DrainPendingFinalizers(global);
+  }
+  if (!env->wraps.empty() && HasExecArgvFlag(env, "--gc-global")) {
+    JSC::VM& vm = global->vm();
+    JSC::sanitizeStackForVM(vm);
+    vm.finalizeSynchronousJSExecution();
+    vm.heap.collectNow(JSC::Synchronousness::Sync,
+                       JSC::GCRequest(JSC::CollectionScope::Full));
+    DrainPendingFinalizers(global);
+  }
+}
+
 void RunPreExitFinalizers(JSC::JSGlobalObject* global) {
   napi_env env = g_current_env;
   if (!env) return;

@@ -14,6 +14,7 @@
 //
 // x32 ABI: int32_t/int64_t/size_t only; no `long`.
 #include "bindings/binding_common.hpp"
+#include "napi/napi_jsc.hpp"
 
 #include "loop/event_loop.hpp"
 
@@ -246,6 +247,7 @@ EncodedJSValue js_setImmediate(JSGlobalObject* global, JSC::CallFrame* frame) {
       JSC::JSGlobalObject* global_obj = args->global.get();
       JSC::VM& vm2 = global_obj->vm();
       JSC::JSLockHolder lock(vm2);
+      cork::napi_impl::MaybeCollectForGcGlobal(global_obj);
       JSC::ThrowScope scope = DECLARE_THROW_SCOPE(vm2);
       JSC::JSValue cb = args->captured[0].get();
       JSC::CallData call_data = JSC::getCallData(cb);
