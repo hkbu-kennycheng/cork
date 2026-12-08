@@ -1209,9 +1209,26 @@ EncodedJSValue js_ipcClose(JSGlobalObject* global, JSC::CallFrame* frame) {
   AsyncChild* c = FindChild(pid);
   if (!c) return JSValue::encode(jsUndefined());
   if (c->ipc_open && !uv_is_closing(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe))) {
-    uv_read_stop(reinterpret_cast<uv_stream_t*>(&c->ipc_pipe));
-    uv_close(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe), OnIpcClose);
+    auto* stream = reinterpret_cast<uv_stream_t*>(&c->ipc_pipe);
+    uv_read_stop(stream);
     c->ipc_eof = true;
+    if (stream->write_queue_size > 0) {
+      uv_ref(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe));
+      auto* sreq = new uv_shutdown_t;
+      sreq->data = c;
+      if (uv_shutdown(sreq, stream, [](uv_shutdown_t* req, int) {
+            auto* child = static_cast<AsyncChild*>(req->data);
+            delete req;
+            if (child->ipc_open && !uv_is_closing(reinterpret_cast<uv_handle_t*>(&child->ipc_pipe))) {
+              uv_close(reinterpret_cast<uv_handle_t*>(&child->ipc_pipe), OnIpcClose);
+            }
+            CheckDue(child);
+          }) == 0) {
+        return JSValue::encode(jsUndefined());
+      }
+      delete sreq;
+    }
+    uv_close(reinterpret_cast<uv_handle_t*>(&c->ipc_pipe), OnIpcClose);
     CheckDue(c);
   }
   return JSValue::encode(jsUndefined());
@@ -1272,7 +1289,23 @@ EncodedJSValue js_closeProcessIpc(JSGlobalObject* global, JSC::CallFrame* frame)
   ch->eof = true;
   ch->eof_emitted = true;
   if (ch->open && !uv_is_closing(reinterpret_cast<uv_handle_t*>(&ch->pipe))) {
-    uv_read_stop(reinterpret_cast<uv_stream_t*>(&ch->pipe));
+    auto* stream = reinterpret_cast<uv_stream_t*>(&ch->pipe);
+    uv_read_stop(stream);
+    if (stream->write_queue_size > 0) {
+      uv_ref(reinterpret_cast<uv_handle_t*>(&ch->pipe));
+      auto* sreq = new uv_shutdown_t;
+      sreq->data = ch;
+      if (uv_shutdown(sreq, stream, [](uv_shutdown_t* req, int) {
+            auto* c = static_cast<ProcessIpcChannel*>(req->data);
+            delete req;
+            if (c->open && !uv_is_closing(reinterpret_cast<uv_handle_t*>(&c->pipe))) {
+              uv_close(reinterpret_cast<uv_handle_t*>(&c->pipe), OnProcIpcClose);
+            }
+          }) == 0) {
+        return JSValue::encode(jsUndefined());
+      }
+      delete sreq;
+    }
     uv_close(reinterpret_cast<uv_handle_t*>(&ch->pipe), OnProcIpcClose);
   }
   return JSValue::encode(jsUndefined());
