@@ -193,6 +193,76 @@ assert.throws(() => new WebAssembly.Module(new Uint8Array([0, 1, 2, 3])), WebAss
   assert.ok(module instanceof WebAssembly.Module);
   assert.strictEqual(instance.exports.div(42, 6), 7);
   assert.throws(() => instance.exports.div(42, 0), WebAssembly.RuntimeError);
+  // 5. wasm-x32 JIT: re-entrant JS -> Wasm -> JS -> Wasm + host memory.grow + OOB trap recovery
+  {
+    const mem = new WebAssembly.Memory({ initial: 1, maximum: 4 });
+    let instRef = null;
+    // type 0: (i32) -> (i32)
+    const tSec = section(1, [1, 0x60, 1, 0x7f, 1, 0x7f]);
+    const iSec = section(2, [
+      2,
+      ...str('env'), ...str('reenter'), 0x00, 0,
+      ...str('env'), ...str('mem'), 0x02, 0x01, 1, 4,
+    ]);
+    // func 1: outer(n) -> calls reenter(n), then loads i32 from byte offset 65536 (page 1 grown by host)
+    // func 2: inner(x) -> returns x * 3 + 1
+    // func 3: loadAt(addr) -> i32.load(addr)
+    const fSec = section(3, [3, 0, 0, 0]);
+    const eSec = section(7, [
+      3,
+      ...str('outer'), 0x00, 1,
+      ...str('inner'), 0x00, 2,
+      ...str('loadAt'), 0x00, 3,
+    ]);
+    const outerBody = [
+      0,
+      0x20, 0,           // local.get 0
+      0x10, 0,           // call reenter (grows mem to 2 pages, writes 777 at 65536, calls inner)
+      0x41, ...uleb(65536),
+      0x28, 2, 0,        // i32.load offset=0 (must see grown page 1 via refreshed r14/r15!)
+      0x6a,              // i32.add
+      0x0b,
+    ];
+    const innerBody = [
+      0,
+      0x20, 0,
+      0x41, 3,
+      0x6c,              // i32.mul
+      0x41, 1,
+      0x6a,              // i32.add
+      0x0b,
+    ];
+    const loadAtBody = [
+      0,
+      0x20, 0,
+      0x28, 2, 0,        // i32.load
+      0x0b,
+    ];
+    const cSec = section(10, [
+      3,
+      ...uleb(outerBody.length), ...outerBody,
+      ...uleb(innerBody.length), ...innerBody,
+      ...uleb(loadAtBody.length), ...loadAtBody,
+    ]);
+    const mBytes = wasmModule([tSec, iSec, fSec, eSec, cSec]);
+    instRef = new WebAssembly.Instance(new WebAssembly.Module(mBytes), {
+      env: {
+        mem,
+        reenter(n) {
+          assert.strictEqual(mem.grow(1), 1);
+          new Int32Array(mem.buffer)[65536 / 4] = 777;
+          return instRef.exports.inner(n);
+        },
+      },
+    });
+    // inner(10) = 31; page1[0] = 777; outer(10) = 808
+    assert.strictEqual(instRef.exports.outer(10), 808);
+    // Out-of-bounds memory trap via Mode A guard page + signal recovery
+    assert.throws(() => instRef.exports.loadAt(131072), WebAssembly.RuntimeError);
+    // Subsequent valid call must still succeed cleanly after signal-based trap recovery
+    assert.strictEqual(instRef.exports.loadAt(65536), 777);
+  }
+
   console.log('ALL WASM UNIT TESTS PASSED');
 })().catch((err) => {
   console.error(err);

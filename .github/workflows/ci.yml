@@ -95,7 +95,7 @@ jobs:
           path: |
             rust/cork_rust/target
             ~/.cargo/bin
-          key: cargo-asan-x86_64-${{ hashFiles('rust/cork_rust/Cargo.toml', 'rust/cork_rust/src/**') }}
+          key: cargo-asan-x86_64-${{ hashFiles('rust/cork_rust/Cargo.toml', 'rust/cork_rust/src/**', 'rust/wasm-x32/**') }}
           restore-keys: |
             cargo-asan-x86_64-
 
@@ -264,7 +264,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            qemu-system-x86 qemu-utils busybox-static cpio gzip xz-utils zstd e2fsprogs
+            qemu-system-x86 qemu-utils busybox-static cpio gzip xz-utils zstd e2fsprogs g++-multilib
 
       - name: Ensure Rust toolchain (x86_64 + linux-x32 targets)
         shell: bash
@@ -573,7 +573,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: rust/cork_rust/target
-          key: cargo-jit-x86_64-${{ hashFiles('rust/cork_rust/Cargo.toml', 'rust/cork_rust/src/**') }}
+          key: cargo-jit-x86_64-${{ hashFiles('rust/cork_rust/Cargo.toml', 'rust/cork_rust/src/**', 'rust/wasm-x32/**') }}
           restore-keys: |
             cargo-jit-x86_64-
 
