@@ -530,6 +530,18 @@ EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
     data.assign(buf, buf + len);
   }
 
+  if (s->handle->write_queue_size == 0 && !data.empty()) {
+    uv_buf_t try_iov = uv_buf_init(reinterpret_cast<char*>(data.data()),
+                                   static_cast<unsigned int>(data.size()));
+    int n = uv_try_write(s->handle, &try_iov, 1);
+    if (n == static_cast<int>(data.size())) {
+      return JSValue::encode(JSC::jsNumber(0));
+    }
+    if (n > 0 && static_cast<size_t>(n) < data.size()) {
+      data.erase(data.begin(), data.begin() + n);
+    }
+  }
+
   auto* w = new WriteReq;
   w->socket_id = s->id;
   w->token = cork_rust_net_next_write_token();
