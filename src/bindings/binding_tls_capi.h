@@ -73,7 +73,6 @@ void cork_tls_ctx_enable_session_callbacks(int32_t id);
 /* --- Session (SSL) management -------------------------------------------- */
 int32_t cork_tls_session_new(int32_t ctx_id, int32_t is_server);
 void cork_tls_session_free(int32_t id);
-int32_t cork_tls_session_set_ctx(int32_t ssl_id, int32_t ctx_id);
 int32_t cork_tls_session_set_servername(int32_t ssl_id, const char* name);
 const char* cork_tls_session_get_servername(int32_t ssl_id);
 int32_t cork_tls_session_feed(int32_t ssl_id, const uint8_t* data, size_t len);
@@ -95,6 +94,8 @@ void cork_tls_session_shutdown(int32_t ssl_id);
 int32_t cork_tls_session_set_verify(int32_t ssl_id, int32_t request_cert,
                                     int32_t reject_unauthorized);
 int32_t cork_tls_session_renegotiate(int32_t ssl_id);
+int32_t cork_tls_session_set_ctx(int32_t ssl_id, int32_t ctx_id);
+int32_t cork_tls_session_get_handshake_count(int32_t ssl_id);
 /* Protocol info. */
 const char* cork_tls_session_get_protocol(int32_t ssl_id);
 /* Cipher JSON: {"name":..., "version":..., "size":n, "standardName":...} */
