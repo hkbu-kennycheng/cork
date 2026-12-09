@@ -103,7 +103,7 @@ impl<'a> Reader<'a> {
 }
 
 fn is_valtype(b: u8) -> bool {
-    matches!(b, 0x7F | 0x7E | 0x7D | 0x7C | 0x70 | 0x6F)
+    matches!(b, 0x7F | 0x7E | 0x7D | 0x7C | 0x7B | 0x70 | 0x6F)
 }
 
 fn is_reftype(b: u8) -> bool {
@@ -152,6 +152,14 @@ fn skip_const_expr(r: &mut Reader<'_>) -> Result<(), &'static str> {
             }
             0x44 => {
                 let _ = r.read_bytes(8)?;
+            }
+            0xFD => {
+                let sub = r.read_u32()?;
+                if sub == 0x0C {
+                    let _ = r.read_bytes(16)?;
+                } else {
+                    return Err("unsupported SIMD const expr opcode");
+                }
             }
             0x23 => {
                 // global.get
