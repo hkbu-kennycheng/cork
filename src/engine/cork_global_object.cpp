@@ -814,13 +814,130 @@ void FormatMaterializedStack(JSC::ErrorInstance* thisObject,
       static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
 }
 
+void RewriteReadonlyPropertyErrorMessage(JSC::ErrorInstance* thisObject,
+                                         JSC::VM& vm) {
+  if (thisObject->errorType() != JSC::ErrorType::TypeError) return;
+  auto* trace = thisObject->stackTrace();
+  if (!trace || trace->isEmpty()) return;
+
+  JSC::PropertyOffset msgOff =
+      thisObject->getDirectOffset(vm, vm.propertyNames->message);
+  if (msgOff == JSC::invalidOffset) return;
+  JSC::JSValue msgVal = thisObject->getDirect(msgOff);
+  auto* msgStr = WTF::dynamicDowncast<JSC::JSString>(msgVal);
+  if (!msgStr) return;
+  WTF::String curMsg = msgStr->tryGetValue();
+  if (curMsg != "Attempted to assign to readonly property."_s) return;
+
+  const auto& topFrame = trace->at(0);
+  JSC::CodeBlock* cb = topFrame.codeBlock();
+  if (!cb) return;
+  JSC::LineColumn lc = topFrame.computeLineAndColumn();
+  if (lc.line == 0) return;
+
+  WTF::StringView sv = cb->source().provider()->source();
+  auto utf8 = sv.utf8();
+  const char* data = utf8.span().data();
+  size_t totalLen = utf8.span().size();
+
+  // Locate 1-based lc.line in source.
+  size_t lineStart = 0;
+  unsigned curLine = 1;
+  while (lineStart < totalLen && curLine < lc.line) {
+    if (data[lineStart] == '\n') curLine++;
+    lineStart++;
+  }
+  if (curLine != lc.line) return;
+  size_t lineEnd = lineStart;
+  while (lineEnd < totalLen && data[lineEnd] != '\n' && data[lineEnd] != '\r') {
+    lineEnd++;
+  }
+  size_t lineLen = lineEnd - lineStart;
+  if (lineLen == 0) return;
+
+  const char* line = data + lineStart;
+  size_t col = (lc.column > 0) ? static_cast<size_t>(lc.column - 1) : 0;
+  if (col >= lineLen) col = lineLen - 1;
+
+  auto isIdentChar = [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_' || c == '$';
+  };
+  auto isIdentStart = [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           c == '_' || c == '$';
+  };
+
+  // Find assignment '=' near col (skipping ==, ===, !=, <=, >=, =>).
+  size_t eqPos = lineLen;
+  for (size_t i = col; i < lineLen; ++i) {
+    if (line[i] == '=') {
+      char prev = (i > 0) ? line[i - 1] : '\0';
+      char next = (i + 1 < lineLen) ? line[i + 1] : '\0';
+      if (next == '=' || next == '>') {
+        i++;
+        continue;
+      }
+      if (prev == '!' || prev == '<' || prev == '>' || prev == '=') continue;
+      eqPos = i;
+      break;
+    }
+  }
+  if (eqPos == lineLen) {
+    for (size_t i = col; i > 0; --i) {
+      size_t idx = i - 1;
+      if (line[idx] == '=') {
+        char prev = (idx > 0) ? line[idx - 1] : '\0';
+        char next = (idx + 1 < lineLen) ? line[idx + 1] : '\0';
+        if (next == '=' || next == '>' || prev == '!' || prev == '<' ||
+            prev == '>' || prev == '=') {
+          continue;
+        }
+        eqPos = idx;
+        break;
+      }
+    }
+  }
+  if (eqPos == lineLen || eqPos == 0) return;
+
+  // Step left past compound assignment op (+, -, *, /, %, |, &, ^) and spaces.
+  size_t end = eqPos;
+  if (end > 0 && (line[end - 1] == '+' || line[end - 1] == '-' ||
+                  line[end - 1] == '*' || line[end - 1] == '/' ||
+                  line[end - 1] == '%' || line[end - 1] == '|' ||
+                  line[end - 1] == '&' || line[end - 1] == '^')) {
+    end--;
+  }
+  while (end > 0 && (line[end - 1] == ' ' || line[end - 1] == '\t')) end--;
+  size_t start = end;
+  while (start > 0 && isIdentChar(line[start - 1])) start--;
+  if (start == end || !isIdentStart(line[start])) return;
+  // Require preceding '.' so we only rewrite member property assignments.
+  size_t dotPos = start;
+  while (dotPos > 0 && (line[dotPos - 1] == ' ' || line[dotPos - 1] == '\t')) {
+    dotPos--;
+  }
+  if (dotPos == 0 || line[dotPos - 1] != '.') return;
+
+  WTF::String propName = WTF::String::fromUTF8(
+      std::span<const char>(line + start, end - start));
+  if (propName.isEmpty()) return;
+
+  WTF::String v8Msg = WTF::makeString(
+      "Cannot assign to read only property '"_s, propName,
+      "' of object '#<Object>'"_s);
+  thisObject->putDirect(
+      vm, vm.propertyNames->message, JSC::jsString(vm, WTF::move(v8Msg)),
+      static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+}
+
 // Zero-overhead JSC::ErrorInstance subclass whose ClassInfo MethodTable hooks
 // stack materialization to prepend Node/V8's "${name}: ${message}\n" header
 // for all JS-constructed and engine-thrown Error instances.
 class CorkErrorInstance final : public JSC::ErrorInstance {
  public:
   using Base = JSC::ErrorInstance;
-  static constexpr unsigned StructureFlags = Base::StructureFlags;
+  static constexpr unsigned StructureFlags = Base::StructureFlags | JSC::GetOwnPropertySlotIsImpure;
   static constexpr JSC::DestructionMode needsDestruction = Base::needsDestruction;
 
   DECLARE_INFO;
@@ -839,6 +956,7 @@ class CorkErrorInstance final : public JSC::ErrorInstance {
                                  JSC::PropertySlot& slot) {
     JSC::VM& vm = globalObject->vm();
     auto* thisObject = static_cast<JSC::ErrorInstance*>(object);
+    RewriteReadonlyPropertyErrorMessage(thisObject, vm);
     if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
       FormatMaterializedStack(thisObject, globalObject);
     }
@@ -851,6 +969,7 @@ class CorkErrorInstance final : public JSC::ErrorInstance {
       JSC::DontEnumPropertiesMode mode) {
     JSC::VM& vm = globalObject->vm();
     auto* thisObject = static_cast<JSC::ErrorInstance*>(object);
+    RewriteReadonlyPropertyErrorMessage(thisObject, vm);
     if (mode == JSC::DontEnumPropertiesMode::Include &&
         thisObject->materializeErrorInfoIfNeeded(vm)) {
       FormatMaterializedStack(thisObject, globalObject);
@@ -865,6 +984,7 @@ class CorkErrorInstance final : public JSC::ErrorInstance {
                                 bool shouldThrow) {
     JSC::VM& vm = globalObject->vm();
     auto* thisObject = static_cast<JSC::ErrorInstance*>(object);
+    RewriteReadonlyPropertyErrorMessage(thisObject, vm);
     if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
       FormatMaterializedStack(thisObject, globalObject);
     }
@@ -877,6 +997,7 @@ class CorkErrorInstance final : public JSC::ErrorInstance {
                   JSC::PutPropertySlot& slot) {
     JSC::VM& vm = globalObject->vm();
     auto* thisObject = static_cast<JSC::ErrorInstance*>(cell);
+    RewriteReadonlyPropertyErrorMessage(thisObject, vm);
     if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
       if (propertyName != vm.propertyNames->stack) {
         FormatMaterializedStack(thisObject, globalObject);
@@ -892,6 +1013,7 @@ class CorkErrorInstance final : public JSC::ErrorInstance {
                              JSC::DeletePropertySlot& slot) {
     JSC::VM& vm = globalObject->vm();
     auto* thisObject = static_cast<JSC::ErrorInstance*>(cell);
+    RewriteReadonlyPropertyErrorMessage(thisObject, vm);
     if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
       if (propertyName != vm.propertyNames->stack) {
         FormatMaterializedStack(thisObject, globalObject);
