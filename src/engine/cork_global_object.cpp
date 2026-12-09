@@ -570,7 +570,41 @@ void FormatMaterializedStack(JSC::ErrorInstance* thisObject,
               rawStack[header.length()] == '\n')) {
     return;
   } else {
-    formatted = WTF::makeString(header, '\n', rawStack);
+    WTF::StringBuilder sb;
+    sb.append(header);
+    unsigned pos = 0;
+    const unsigned len = rawStack.length();
+    while (pos < len) {
+      size_t nlFound = rawStack.find('\n', pos);
+      unsigned nl = (nlFound == WTF::notFound) ? len : static_cast<unsigned>(nlFound);
+      auto line = rawStack.substring(pos, nl - pos);
+      pos = nl + 1;
+      if (line.isEmpty()) continue;
+      sb.append('\n');
+      if (line.startsWith("    at "_s) || line.startsWith("at "_s)) {
+        sb.append(line);
+        continue;
+      }
+      size_t atFound = line.find('@');
+      if (atFound == WTF::notFound) {
+        sb.append(line);
+        continue;
+      }
+      unsigned atIdx = static_cast<unsigned>(atFound);
+      auto fnName = line.left(atIdx);
+      auto loc = line.substring(atIdx + 1);
+      bool isToplevel = fnName.isEmpty() || fnName == "global code"_s ||
+                        fnName == "module code"_s || fnName == "eval code"_s;
+      WTF::String locStr = (loc == "[native code]"_s)
+                               ? "native"_s
+                               : (loc.isEmpty() ? "<anonymous>"_s : loc);
+      if (isToplevel) {
+        sb.append("    at "_s, locStr);
+      } else {
+        sb.append("    at "_s, fnName, " ("_s, locStr, ')');
+      }
+    }
+    formatted = sb.toString();
   }
 
   thisObject->putDirect(

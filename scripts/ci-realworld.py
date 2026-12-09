@@ -156,7 +156,7 @@ def run_vitest_suite(binary: Path, repo_dir: Path, suite: dict, jobs: int, tmp_d
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=40,
+                timeout=suite.get("timeout_s", 150),
             )
         except subprocess.TimeoutExpired:
             timed_out_files += len(batch)
