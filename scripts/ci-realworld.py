@@ -70,6 +70,7 @@ SUITES = [
         "glob": "test/*.js",
         "build_check": "node_modules/@metcoder95/https-pem/cert.pem",
         "build_cmd": ["node", "node_modules/@metcoder95/https-pem/install.js"],
+        "node_args": ["--expose-gc"],
         "timeout_s": 20,
         "min_file_rate": 72.0,
         "strict": False,
@@ -219,11 +220,13 @@ def run_suite(binary: Path, repo_dir: Path, suite: dict, jobs: int, tmp_dir: Pat
     mocha_bin = str(repo_dir / "node_modules" / "mocha" / "bin" / "mocha.js")
     default_timeout = suite.get("timeout_s", 25 if kind == "mocha" else 20)
 
+    node_args = list(suite.get("node_args", []))
+
     def run_one(filepath: str):
         if kind == "mocha":
-            cmd = [str(binary), mocha_bin, "--exit", "--timeout", "10000", "--reporter", "spec", filepath]
+            cmd = [str(binary), *node_args, mocha_bin, "--exit", "--timeout", "10000", "--reporter", "spec", filepath]
         else:
-            cmd = [str(binary), filepath]
+            cmd = [str(binary), *node_args, filepath]
         try:
             p = subprocess.run(
                 cmd,
