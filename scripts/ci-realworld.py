@@ -2,7 +2,7 @@
 """Run real-world official npm package test suites under Cork in CI.
 
 Usage:
-  python3 scripts/ci-realworld.py --binary ./build-jit/cork --cache-dir .realworld-cache
+  python3 scripts/ci-realworld.py --binary ./build-jit/cork --cache-dir realworld-cache
 """
 
 from __future__ import annotations
