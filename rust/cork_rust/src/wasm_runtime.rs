@@ -19,6 +19,7 @@ pub enum ValType {
     I64 = 0x7E,
     F32 = 0x7D,
     F64 = 0x7C,
+    V128 = 0x7B,
     FuncRef = 0x70,
     ExternRef = 0x6F,
     Void = 0x40,
@@ -31,6 +32,7 @@ impl ValType {
             0x7E => Some(ValType::I64),
             0x7D => Some(ValType::F32),
             0x7C => Some(ValType::F64),
+            0x7B => Some(ValType::V128),
             0x70 => Some(ValType::FuncRef),
             0x6F => Some(ValType::ExternRef),
             _ => None,
@@ -65,6 +67,7 @@ pub struct WasmVal {
     pub val_type: u8,
     pub _pad: [u8; 7],
     pub bits: u64,
+    pub hi: u64,
 }
 
 impl WasmVal {
@@ -73,6 +76,7 @@ impl WasmVal {
             val_type: ValType::I32 as u8,
             _pad: [0; 7],
             bits: (v as u32) as u64,
+            hi: 0,
         }
     }
     pub fn i64(v: i64) -> Self {
@@ -80,6 +84,7 @@ impl WasmVal {
             val_type: ValType::I64 as u8,
             _pad: [0; 7],
             bits: v as u64,
+            hi: 0,
         }
     }
     pub fn f32(v: f32) -> Self {
@@ -87,6 +92,7 @@ impl WasmVal {
             val_type: ValType::F32 as u8,
             _pad: [0; 7],
             bits: v.to_bits() as u64,
+            hi: 0,
         }
     }
     pub fn f64(v: f64) -> Self {
@@ -94,13 +100,26 @@ impl WasmVal {
             val_type: ValType::F64 as u8,
             _pad: [0; 7],
             bits: v.to_bits(),
+            hi: 0,
         }
+    }
+    pub fn v128(v: u128) -> Self {
+        Self {
+            val_type: ValType::V128 as u8,
+            _pad: [0; 7],
+            bits: v as u64,
+            hi: (v >> 64) as u64,
+        }
+    }
+    pub fn from_v128_bytes(b: [u8; 16]) -> Self {
+        Self::v128(u128::from_le_bytes(b))
     }
     pub fn ref_val(t: ValType, idx: i32) -> Self {
         Self {
             val_type: t as u8,
             _pad: [0; 7],
             bits: (idx as u32) as u64,
+            hi: 0,
         }
     }
     pub fn zero(t: ValType) -> Self {
@@ -110,8 +129,17 @@ impl WasmVal {
                 val_type: t as u8,
                 _pad: [0; 7],
                 bits: 0,
+                hi: 0,
             },
         }
+    }
+    #[inline]
+    pub fn as_v128(self) -> u128 {
+        u128::from(self.bits) | (u128::from(self.hi) << 64)
+    }
+    #[inline]
+    pub fn as_v128_bytes(self) -> [u8; 16] {
+        self.as_v128().to_le_bytes()
     }
     #[inline]
     pub fn as_i32(self) -> i32 {
@@ -190,11 +218,12 @@ pub struct MemoryDecl {
 #[derive(Clone, Debug)]
 pub struct ExprInstr {
     pub op: u8,
-    pub subop: u8,
+    pub subop: u32,
     pub offset: u32,
     pub imm0: u32,
     pub imm1: u32,
     pub imm64: i64,
+    pub imm128: [u8; 16],
     pub br_targets: Vec<u32>,
 }
 
@@ -321,8 +350,8 @@ impl<'a> Reader<'a> {
             shift += 7;
             if (b & 0x80) == 0 {
                 if i == 4 {
-                    let sign = if (b & 0x08) != 0 { 0xF0 } else { 0x00 };
-                    if (b & 0xF0) != sign {
+                    let sign = if (b & 0x08) != 0 { 0x70 } else { 0x00 };
+                    if (b & 0x70) != sign {
                         return None;
                     }
                 }
@@ -339,15 +368,15 @@ impl<'a> Reader<'a> {
         let mut shift: u32 = 0;
         for i in 0..10 {
             let b = self.read_byte()?;
-            if i == 9 {
-                let sign = if (b & 0x01) != 0 { 0xFE } else { 0x00 };
-                if (b & 0xFE) != sign {
-                    return None;
-                }
-            }
             result |= u64::from(b & 0x7F) << shift;
             shift += 7;
             if (b & 0x80) == 0 {
+                if i == 9 {
+                    let sign = if (b & 0x01) != 0 { 0x7E } else { 0x00 };
+                    if (b & 0x7E) != sign {
+                        return None;
+                    }
+                }
                 if shift < 64 && (b & 0x40) != 0 {
                     result |= !0u64 << shift;
                 }
@@ -431,6 +460,7 @@ fn decode_expr(r: &mut Reader) -> Result<Vec<ExprInstr>, String> {
             imm0: 0,
             imm1: 0,
             imm64: 0,
+            imm128: [0; 16],
             br_targets: Vec::new(),
         };
 
@@ -529,7 +559,7 @@ fn decode_expr(r: &mut Reader) -> Result<Vec<ExprInstr>, String> {
                 if sub > 17 {
                     return Err("invalid 0xFC opcode".to_string());
                 }
-                ins.subop = sub as u8;
+                ins.subop = sub;
                 match sub {
                     0..=7 => {}
                     8 => {
@@ -573,6 +603,24 @@ fn decode_expr(r: &mut Reader) -> Result<Vec<ExprInstr>, String> {
                         ins.imm0 = r.read_u32().ok_or_else(|| "truncated table op".to_string())?;
                     }
                     _ => return Err("invalid 0xFC opcode".to_string()),
+                }
+            }
+            0xFD => {
+                let sub = r.read_u32().ok_or_else(|| "invalid 0xFD SIMD opcode".to_string())?;
+                ins.subop = sub;
+                match sub {
+                    0x00 | 0x0B => {
+                        // v128.load, v128.store
+                        ins.imm1 = r.read_u32().ok_or_else(|| "truncated SIMD memarg".to_string())?;
+                        ins.imm0 = r.read_u32().ok_or_else(|| "truncated SIMD memarg".to_string())?;
+                    }
+                    0x0C => {
+                        // v128.const
+                        let b = r.read_bytes(16).ok_or_else(|| "truncated v128.const".to_string())?;
+                        ins.imm128.copy_from_slice(b);
+                    }
+                    0x0F | 0x23..=0x2C | 0x4D..=0x53 | 0x63 | 0x64 | 0x6B..=0x6E | 0x71 => {}
+                    _ => return Err(format!("unsupported 0xFD SIMD opcode: {sub}")),
                 }
             }
             0x45..=0xC4 => {}
@@ -1094,6 +1142,7 @@ pub fn eval_const_expr(expr: &[ExprInstr], ops: &WasmHostOps) -> WasmVal {
             0x42 => res = WasmVal::i64(ins.imm64),
             0x43 => res = WasmVal::f32(f32::from_bits(ins.imm64 as u32)),
             0x44 => res = WasmVal::f64(f64::from_bits(ins.imm64 as u64)),
+            0xFD if ins.subop == 0x0C => res = WasmVal::from_v128_bytes(ins.imm128),
             0x23 => {
                 let mut v = WasmVal::i32(0);
                 if (ops.global_get)(ops.ctx, ins.imm0, &mut v) != 0 {
@@ -1998,6 +2047,164 @@ pub fn call_function(
                 }
                 _ => return Err(trap("unsupported 0xFC opcode", ins.offset)),
             },
+            0xFD => match ins.subop {
+                0x00 => {
+                    // v128.load
+                    let ea = stack.pop().unwrap().as_u32();
+                    let addr = u64::from(ea) + u64::from(ins.imm0);
+                    let mut ptr: *mut u8 = core::ptr::null_mut();
+                    let mut byte_len: usize = 0;
+                    if (ops.mem_data)(ops.ctx, 0, &mut ptr, &mut byte_len) == 0
+                        || addr + 16 > byte_len as u64
+                    {
+                        return Err(trap("memory access out of bounds", ins.offset));
+                    }
+                    let mem = unsafe { slice::from_raw_parts(ptr, byte_len) };
+                    let mut buf = [0u8; 16];
+                    buf.copy_from_slice(&mem[addr as usize..addr as usize + 16]);
+                    stack.push(WasmVal::from_v128_bytes(buf));
+                }
+                0x0B => {
+                    // v128.store
+                    let val = stack.pop().unwrap().as_v128_bytes();
+                    let ea = stack.pop().unwrap().as_u32();
+                    let addr = u64::from(ea) + u64::from(ins.imm0);
+                    let mut ptr: *mut u8 = core::ptr::null_mut();
+                    let mut byte_len: usize = 0;
+                    if (ops.mem_data)(ops.ctx, 0, &mut ptr, &mut byte_len) == 0
+                        || addr + 16 > byte_len as u64
+                    {
+                        return Err(trap("memory access out of bounds", ins.offset));
+                    }
+                    let mem = unsafe { slice::from_raw_parts_mut(ptr, byte_len) };
+                    mem[addr as usize..addr as usize + 16].copy_from_slice(&val);
+                }
+                0x0C => {
+                    // v128.const
+                    stack.push(WasmVal::from_v128_bytes(ins.imm128));
+                }
+                0x0F => {
+                    // i8x16.splat
+                    let v = stack.pop().unwrap().as_u32() as u8;
+                    stack.push(WasmVal::from_v128_bytes([v; 16]));
+                }
+                0x23..=0x2C => {
+                    // i8x16 comparisons
+                    let b = stack.pop().unwrap().as_v128_bytes();
+                    let a = stack.pop().unwrap().as_v128_bytes();
+                    let mut out = [0u8; 16];
+                    for i in 0..16 {
+                        let cond = match ins.subop {
+                            0x23 => a[i] == b[i],
+                            0x24 => a[i] != b[i],
+                            0x25 => (a[i] as i8) < (b[i] as i8),
+                            0x26 => a[i] < b[i],
+                            0x27 => (a[i] as i8) > (b[i] as i8),
+                            0x28 => a[i] > b[i],
+                            0x29 => (a[i] as i8) <= (b[i] as i8),
+                            0x2A => a[i] <= b[i],
+                            0x2B => (a[i] as i8) >= (b[i] as i8),
+                            0x2C => a[i] >= b[i],
+                            _ => false,
+                        };
+                        out[i] = if cond { 0xFF } else { 0x00 };
+                    }
+                    stack.push(WasmVal::from_v128_bytes(out));
+                }
+                0x4D => {
+                    // v128.not
+                    let a = stack.pop().unwrap().as_v128();
+                    stack.push(WasmVal::v128(!a));
+                }
+                0x4E => {
+                    // v128.and
+                    let b = stack.pop().unwrap().as_v128();
+                    let a = stack.pop().unwrap().as_v128();
+                    stack.push(WasmVal::v128(a & b));
+                }
+                0x4F => {
+                    // v128.andnot
+                    let b = stack.pop().unwrap().as_v128();
+                    let a = stack.pop().unwrap().as_v128();
+                    stack.push(WasmVal::v128(a & !b));
+                }
+                0x50 => {
+                    // v128.or
+                    let b = stack.pop().unwrap().as_v128();
+                    let a = stack.pop().unwrap().as_v128();
+                    stack.push(WasmVal::v128(a | b));
+                }
+                0x51 => {
+                    // v128.xor
+                    let b = stack.pop().unwrap().as_v128();
+                    let a = stack.pop().unwrap().as_v128();
+                    stack.push(WasmVal::v128(a ^ b));
+                }
+                0x52 => {
+                    // v128.bitselect
+                    let c = stack.pop().unwrap().as_v128();
+                    let v2 = stack.pop().unwrap().as_v128();
+                    let v1 = stack.pop().unwrap().as_v128();
+                    stack.push(WasmVal::v128((v1 & c) | (v2 & !c)));
+                }
+                0x53 => {
+                    // v128.any_true
+                    let a = stack.pop().unwrap().as_v128();
+                    stack.push(WasmVal::i32(if a != 0 { 1 } else { 0 }));
+                }
+                0x63 => {
+                    // i8x16.all_true
+                    let a = stack.pop().unwrap().as_v128_bytes();
+                    stack.push(WasmVal::i32(if a.iter().all(|&x| x != 0) { 1 } else { 0 }));
+                }
+                0x64 => {
+                    // i8x16.bitmask
+                    let a = stack.pop().unwrap().as_v128_bytes();
+                    let mut mask: u32 = 0;
+                    for i in 0..16 {
+                        if (a[i] & 0x80) != 0 {
+                            mask |= 1u32 << i;
+                        }
+                    }
+                    stack.push(WasmVal::i32(mask as i32));
+                }
+                0x6B..=0x6D => {
+                    // i8x16.shl, i8x16.shr_s, i8x16.shr_u
+                    let shift = stack.pop().unwrap().as_u32() & 7;
+                    let a = stack.pop().unwrap().as_v128_bytes();
+                    let mut out = [0u8; 16];
+                    for i in 0..16 {
+                        out[i] = match ins.subop {
+                            0x6B => a[i].wrapping_shl(shift),
+                            0x6C => ((a[i] as i8).wrapping_shr(shift)) as u8,
+                            0x6D => a[i].wrapping_shr(shift),
+                            _ => 0,
+                        };
+                    }
+                    stack.push(WasmVal::from_v128_bytes(out));
+                }
+                0x6E => {
+                    // i8x16.add
+                    let b = stack.pop().unwrap().as_v128_bytes();
+                    let a = stack.pop().unwrap().as_v128_bytes();
+                    let mut out = [0u8; 16];
+                    for i in 0..16 {
+                        out[i] = a[i].wrapping_add(b[i]);
+                    }
+                    stack.push(WasmVal::from_v128_bytes(out));
+                }
+                0x71 => {
+                    // i8x16.sub
+                    let b = stack.pop().unwrap().as_v128_bytes();
+                    let a = stack.pop().unwrap().as_v128_bytes();
+                    let mut out = [0u8; 16];
+                    for i in 0..16 {
+                        out[i] = a[i].wrapping_sub(b[i]);
+                    }
+                    stack.push(WasmVal::from_v128_bytes(out));
+                }
+                _ => return Err(trap("unsupported 0xFD SIMD opcode", ins.offset)),
+            },
             _ => return Err(trap("unsupported opcode", ins.offset)),
         }
 
@@ -2083,5 +2290,90 @@ mod tests {
             .expect("call failed");
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].as_i32(), 42);
+    }
+
+    #[test]
+    fn leb128_signed_5byte_i32_and_10byte_i64() {
+        // i32::MIN (-2147483648) = 0x80 0x80 0x80 0x80 0x78
+        let mut r = Reader::new(&[0x80, 0x80, 0x80, 0x80, 0x78]);
+        assert_eq!(r.read_i32(), Some(i32::MIN));
+        // i32::MAX (2147483647) = 0xFF 0xFF 0xFF 0xFF 0x07
+        let mut r = Reader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0x07]);
+        assert_eq!(r.read_i32(), Some(i32::MAX));
+        // Invalid sign-extension bits on 5th byte (0x18 instead of 0x78)
+        let mut r = Reader::new(&[0x80, 0x80, 0x80, 0x80, 0x18]);
+        assert_eq!(r.read_i32(), None);
+        // i64::MIN = 9x 0x80 + 0x7F
+        let mut r = Reader::new(&[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x7F]);
+        assert_eq!(r.read_i64(), Some(i64::MIN));
+        // i64::MAX = 9x 0xFF + 0x00
+        let mut r = Reader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00]);
+        assert_eq!(r.read_i64(), Some(i64::MAX));
+        // Invalid sign-extension bits on 10th byte (0x01 instead of 0x7F)
+        let mut r = Reader::new(&[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01]);
+        assert_eq!(r.read_i64(), None);
+    }
+
+    #[test]
+    fn simd_v128_i8x16_ops() {
+        // Test v128.const, i8x16.eq, i8x16.lt_u, v128.or, v128.bitselect, i8x16.shr_s, i8x16.add, i8x16.bitmask
+        // func () -> i32:
+        //   v128.const [1, 2, 3, 250, 0..0, 0x80]
+        //   v128.const [1, 5, 2, 10,  0..0, 0x7F]
+        //   i8x16.lt_u  => lane 1 is 0xFF (bitmask = 2)
+        //   i8x16.bitmask
+        let mut body: Vec<u8> = vec![0x00, 0xFD, 0x0C];
+        body.extend_from_slice(&[1, 2, 3, 250, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80]);
+        body.extend_from_slice(&[0xFD, 0x0C]);
+        body.extend_from_slice(&[1, 5, 2, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x7F]);
+        body.extend_from_slice(&[0xFD, 0x26, 0xFD, 0x64, 0x0B]);
+
+        let mut wasm: Vec<u8> = vec![
+            0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00,
+            0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7F,
+            0x03, 0x02, 0x01, 0x00,
+            0x07, 0x05, 0x01, 0x01, b'f', 0x00, 0x00,
+            0x0A, (body.len() + 2) as u8, 0x01, body.len() as u8,
+        ];
+        wasm.extend_from_slice(&body);
+
+        let m = compile_module(&wasm).expect("compile SIMD module failed");
+        extern "C" fn no_mem(_: *mut core::ffi::c_void, _: u32, _: *mut *mut u8, _: *mut usize) -> u8 { 0 }
+        extern "C" fn no_pages(_: *mut core::ffi::c_void, _: u32) -> u32 { 0 }
+        extern "C" fn no_grow(_: *mut core::ffi::c_void, _: u32, _: u32) -> i32 { -1 }
+        extern "C" fn no_tsize(_: *mut core::ffi::c_void, _: u32) -> u32 { 0 }
+        extern "C" fn no_tget(_: *mut core::ffi::c_void, _: u32, _: u32, _: *mut i32, _: *mut u8) -> u8 { 0 }
+        extern "C" fn no_tset(_: *mut core::ffi::c_void, _: u32, _: u32, _: i32) -> u8 { 0 }
+        extern "C" fn no_tgrow(_: *mut core::ffi::c_void, _: u32, _: u32, _: i32) -> i32 { -1 }
+        extern "C" fn no_gget(_: *mut core::ffi::c_void, _: u32, _: *mut WasmVal) -> u8 { 0 }
+        extern "C" fn no_gset(_: *mut core::ffi::c_void, _: u32, _: WasmVal) -> u8 { 0 }
+        extern "C" fn no_hcall(_: *mut core::ffi::c_void, _: u32, _: *const WasmVal, _: usize, _: *mut WasmVal, _: usize, _: *mut usize, _: *mut c_char, _: usize) -> u8 { 0 }
+
+        let ops = WasmHostOps {
+            ctx: core::ptr::null_mut(),
+            mem_data: no_mem,
+            mem_pages: no_pages,
+            mem_grow: no_grow,
+            table_size: no_tsize,
+            table_get: no_tget,
+            table_set: no_tset,
+            table_grow: no_tgrow,
+            global_get: no_gget,
+            global_set: no_gset,
+            host_call: no_hcall,
+        };
+        let mut inst = WasmInstance {
+            funcs: vec![FuncEntry {
+                is_host: false,
+                body_idx: 0,
+                host_id: 0,
+                sig: m.types[0].clone(),
+            }],
+            data_dropped: Vec::new(),
+            elem_dropped: Vec::new(),
+            module: m,
+        };
+        let out = call_function(&mut inst, &ops, 0, &[], 0).expect("SIMD call failed");
+        assert_eq!(out[0].as_i32(), 2);
     }
 }

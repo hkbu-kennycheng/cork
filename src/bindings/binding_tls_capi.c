@@ -37,6 +37,7 @@ typedef struct ctx_slot {
 typedef struct ssl_slot {
   SSL* ssl;
   int32_t ctx_id;
+  int32_t handshake_count;
 } ssl_slot;
 
 static ctx_slot g_ctx[MAX_CTX];
@@ -92,7 +93,8 @@ int32_t cork_tls_ctx_new(int32_t is_server) {
   SSL_CTX_set_ex_data(ctx, g_ctx_ex_idx, (void*)(intptr_t)id);
   SSL_CTX_set_mode(ctx, SSL_MODE_ENABLE_PARTIAL_WRITE |
                            SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
-  /* Node defaults: min TLSv1.2, max TLSv1.3, session cache on client side. */
+  /* Node defaults: SECLEVEL=1 (permits 1024-bit RSA test certs), min TLSv1.2, max TLSv1.3. */
+  SSL_CTX_set_security_level(ctx, 1);
   SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
   SSL_CTX_set_max_proto_version(ctx, TLS1_3_VERSION);
   return id;
@@ -405,8 +407,7 @@ void cork_tls_ctx_set_remove_session_cb(int32_t id, cork_tls_session_cb cb,
 
 void cork_tls_ctx_enable_session_callbacks(int32_t id) {
   if (id <= 0 || id >= MAX_CTX || !g_ctx[id].ctx) return;
-  SSL_CTX_set_session_cache_mode(g_ctx[id].ctx, SSL_SESS_CACHE_CLIENT);
-  SSL_CTX_set_session_cache_mode(g_ctx[id].ctx, SSL_SESS_CACHE_SERVER);
+  SSL_CTX_set_session_cache_mode(g_ctx[id].ctx, SSL_SESS_CACHE_BOTH);
 }
 
 static void keylog_cb(const SSL* ssl, const char* line) {
@@ -428,6 +429,16 @@ void cork_tls_ctx_set_keylog_cb(int32_t id, cork_tls_keylog_cb cb, void* user) {
 }
 
 /* ------------------------------------------------------------------ ssl --- */
+
+static void ssl_info_cb(const SSL* ssl, int where, int ret) {
+  (void)ret;
+  if (where & SSL_CB_HANDSHAKE_DONE) {
+    int32_t ssl_id = find_ssl_id((SSL*)ssl);
+    if (ssl_id > 0 && ssl_id < MAX_SSL) {
+      g_ssl[ssl_id].handshake_count++;
+    }
+  }
+}
 
 int32_t cork_tls_session_new(int32_t ctx_id, int32_t is_server) {
   int32_t id;
@@ -455,7 +466,9 @@ int32_t cork_tls_session_new(int32_t ctx_id, int32_t is_server) {
   }
   g_ssl[id].ssl = ssl;
   g_ssl[id].ctx_id = ctx_id;
+  g_ssl[id].handshake_count = 0;
   SSL_set_ex_data(ssl, g_ssl_ex_idx, (void*)(intptr_t)id);
+  SSL_set_info_callback(ssl, ssl_info_cb);
   if (is_server) {
     SSL_set_accept_state(ssl);
   } else {
@@ -471,14 +484,6 @@ void cork_tls_session_free(int32_t id) {
     SSL_free(g_ssl[id].ssl);
     g_ssl[id].ssl = NULL;
   }
-}
-
-int32_t cork_tls_session_set_ctx(int32_t ssl_id, int32_t ctx_id) {
-  if (ssl_id <= 0 || ssl_id >= MAX_SSL || !g_ssl[ssl_id].ssl) return 0;
-  if (ctx_id <= 0 || ctx_id >= MAX_CTX || !g_ctx[ctx_id].ctx) return 0;
-  if (SSL_set_SSL_CTX(g_ssl[ssl_id].ssl, g_ctx[ctx_id].ctx) == NULL) return 0;
-  g_ssl[ssl_id].ctx_id = ctx_id;
-  return 1;
 }
 
 int32_t cork_tls_session_set_servername(int32_t ssl_id, const char* name) {
@@ -621,8 +626,43 @@ int32_t cork_tls_session_set_verify(int32_t ssl_id, int32_t request_cert,
 }
 
 int32_t cork_tls_session_renegotiate(int32_t ssl_id) {
+  SSL* ssl;
+  int rc;
   if (ssl_id <= 0 || ssl_id >= MAX_SSL || !g_ssl[ssl_id].ssl) return 0;
-  return SSL_renegotiate(g_ssl[ssl_id].ssl) == 1;
+  ssl = g_ssl[ssl_id].ssl;
+  if (SSL_renegotiate(ssl) != 1) return 0;
+  /* Drive SSL_do_handshake once to emit HelloRequest into the outgoing BIO. */
+  rc = SSL_do_handshake(ssl);
+  if (rc <= 0) {
+    int err = SSL_get_error(ssl, rc);
+    if (err != SSL_ERROR_WANT_READ && err != SSL_ERROR_WANT_WRITE) {
+      ERR_clear_error();
+    }
+  }
+  return 1;
+}
+
+int32_t cork_tls_session_set_ctx(int32_t ssl_id, int32_t ctx_id) {
+  SSL* ssl;
+  uint64_t opts;
+  int min_v, max_v;
+  if (ssl_id <= 0 || ssl_id >= MAX_SSL || !g_ssl[ssl_id].ssl) return 0;
+  if (ctx_id <= 0 || ctx_id >= MAX_CTX || !g_ctx[ctx_id].ctx) return 0;
+  ssl = g_ssl[ssl_id].ssl;
+  opts = SSL_get_options(ssl);
+  min_v = SSL_get_min_proto_version(ssl);
+  max_v = SSL_get_max_proto_version(ssl);
+  if (SSL_set_SSL_CTX(ssl, g_ctx[ctx_id].ctx) == NULL) return 0;
+  SSL_set_options(ssl, opts);
+  if (min_v) SSL_set_min_proto_version(ssl, min_v);
+  if (max_v) SSL_set_max_proto_version(ssl, max_v);
+  g_ssl[ssl_id].ctx_id = ctx_id;
+  return 1;
+}
+
+int32_t cork_tls_session_get_handshake_count(int32_t ssl_id) {
+  if (ssl_id <= 0 || ssl_id >= MAX_SSL || !g_ssl[ssl_id].ssl) return 0;
+  return g_ssl[ssl_id].handshake_count;
 }
 
 const char* cork_tls_session_get_protocol(int32_t ssl_id) {

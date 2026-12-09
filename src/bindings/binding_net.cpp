@@ -98,6 +98,11 @@ struct NetSocket {
   // setJSObject; the registry entry is unregistered when the uv handle
   // finishes closing (DrainAll erase pass, JSC lock held).
   int64_t active_id = 0;
+  // Budget for consecutive synchronous uv_try_write calls before yielding to
+  // the event loop via async uv_write. Prevents tight JS write loops (e.g.
+  // Readable/iterable HTTP bodies) from starving the event loop on loopback.
+  size_t sync_try_write_bytes = 0;
+  uint32_t sync_try_write_count = 0;
 };
 
 thread_local std::unordered_map<int32_t, std::unique_ptr<NetSocket>> g_sockets;
@@ -137,6 +142,8 @@ void OnRead(uv_stream_t* stream, ssize_t nread, const uv_buf_t* buf) {
   auto* s = static_cast<NetSocket*>(stream->data);
   if (!s) { delete[] buf->base; return; }
   if (nread > 0) {
+    s->sync_try_write_bytes = 0;
+    s->sync_try_write_count = 0;
     std::vector<uint8_t> data(buf->base, buf->base + nread);
     EnqueueEvent(s, 0, 0, 0, std::move(data));
   } else if (nread < 0) {
@@ -153,6 +160,8 @@ void OnWrite(uv_write_t* req, int status) {
   auto* w = static_cast<WriteReq*>(req->data);
   auto it = g_sockets.find(w->socket_id);
   if (it != g_sockets.end()) {
+    it->second->sync_try_write_bytes = 0;
+    it->second->sync_try_write_count = 0;
     EnqueueEvent(it->second.get(), 6, status, w->token);
   }
   // Note: uv_write may invoke this callback synchronously (e.g. on a closed
@@ -515,20 +524,42 @@ EncodedJSValue js_readStop(JSGlobalObject* global, JSC::CallFrame* frame) {
 EncodedJSValue js_write(JSGlobalObject* global, JSC::CallFrame* frame) {
   NetSocket* s = Find(frame, global);
   if (!s || !s->handle || s->closing || s->closed) { return JSValue::encode(JSC::jsNumber(-1)); }
-  std::vector<uint8_t> data;
+  const uint8_t* raw_ptr = nullptr;
+  size_t raw_len = 0;
   uint8_t* buf = nullptr;
-  size_t len = 0;
   JSValue data_v = frame->argument(1);
   std::string str;
   if (data_v.isString()) {
     str = ToUtf8(global, data_v);
-    data.assign(str.begin(), str.end());
-  } else if (!GetBackingStore(data_v, &buf, &len)) {
+    raw_ptr = reinterpret_cast<const uint8_t*>(str.data());
+    raw_len = str.size();
+  } else if (!GetBackingStore(data_v, &buf, &raw_len)) {
     Throw(global, NewError(global, "net: write data must be a string, Buffer, TypedArray, or ArrayBuffer"));
     return JSValue::encode(jsUndefined());
   } else {
-    data.assign(buf, buf + len);
+    raw_ptr = buf;
   }
+
+  constexpr size_t kMaxSyncTryWriteBytes = 128 * 1024;
+  constexpr uint32_t kMaxSyncTryWriteCount = 4096;
+  size_t offset = 0;
+  if (s->handle->write_queue_size == 0 && raw_len > 0 &&
+      s->sync_try_write_bytes < kMaxSyncTryWriteBytes &&
+      s->sync_try_write_count < kMaxSyncTryWriteCount) {
+    uv_buf_t try_iov = uv_buf_init(const_cast<char*>(reinterpret_cast<const char*>(raw_ptr)),
+                                   static_cast<unsigned int>(raw_len));
+    int n = uv_try_write(s->handle, &try_iov, 1);
+    if (n == static_cast<int>(raw_len)) {
+      s->sync_try_write_bytes += raw_len;
+      s->sync_try_write_count += 1;
+      return JSValue::encode(JSC::jsNumber(0));
+    }
+    if (n > 0 && static_cast<size_t>(n) < raw_len) {
+      offset = static_cast<size_t>(n);
+    }
+  }
+
+  std::vector<uint8_t> data(raw_ptr + offset, raw_ptr + raw_len);
 
   auto* w = new WriteReq;
   w->socket_id = s->id;

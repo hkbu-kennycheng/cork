@@ -702,6 +702,19 @@ jobs:
           fi
           ./build-jit/cork ./tests/bench/run_benchmarks.js --json reports/x86_64-jit/bench.json
 
+      - name: Cache real-world official suites
+        uses: actions/cache@v4
+        with:
+          path: realworld-cache
+          key: realworld-suites-v4-${{ runner.os }}
+
+      - name: Real-world official suites (x86_64 JIT)
+        shell: bash
+        run: |
+          set -euo pipefail
+          JOBS="$(nproc 2>/dev/null || echo 4)"
+          python3 scripts/ci-realworld.py             --binary "$PWD/build-jit/cork"             --cache-dir "$PWD/realworld-cache"             --jobs "${JOBS}"             --json-out reports/x86_64-jit/realworld.json
+
       - name: Publish test report summary
         if: always()
         shell: bash

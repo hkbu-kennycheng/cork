@@ -300,6 +300,21 @@ pub fn parse_cli(argv0: &str, argv: &[String], node_options: Option<&str>) -> Cl
             i += 1;
             continue;
         }
+        if arg == "--conditions" || arg == "-C" {
+            cfg.net_flags.push(arg);
+            if i + 1 < raw_args.len() {
+                cfg.net_flags.push(raw_args[i + 1].clone());
+                i += 2;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if arg.starts_with("--conditions=") {
+            cfg.net_flags.push(arg);
+            i += 1;
+            continue;
+        }
         if arg == "--trace-require-module" || arg.starts_with("--trace-require-module=") {
             cfg.net_flags.push(arg);
             i += 1;
@@ -314,6 +329,8 @@ pub fn parse_cli(argv0: &str, argv: &[String], node_options: Option<&str>) -> Cl
                 | "--experimental-vm-modules"
                 | "--no-experimental-modules"
                 | "--experimental-stream-iter"
+                | "--experimental-import-meta-resolve"
+                | "--no-experimental-import-meta-resolve"
                 | "--preserve-symlinks"
                 | "--preserve-symlinks-main"
                 | "--tls-min-v1.0"
@@ -350,6 +367,7 @@ pub fn parse_cli(argv0: &str, argv: &[String], node_options: Option<&str>) -> Cl
                 | "--use-strict"
                 | "--abort-on-uncaught-exception"
         ) || arg.starts_with("--redirect-warnings=")
+            || arg.starts_with("--disable-warning=")
             || arg.starts_with("--title=")
         {
             if let Some(t) = arg.strip_prefix("--title=") {

@@ -42,6 +42,15 @@
 #include <JavaScriptCore/SourceTaintedOrigin.h>
 #include <JavaScriptCore/StructureInlines.h>
 #include <JavaScriptCore/ErrorInstance.h>
+#include <JavaScriptCore/Options.h>
+#include <JavaScriptCore/NativeCallee.h>
+#include <JavaScriptCore/StackVisitor.h>
+#include <JavaScriptCore/CodeBlock.h>
+#include <JavaScriptCore/FunctionExecutable.h>
+#include <JavaScriptCore/Interpreter.h>
+#include <JavaScriptCore/JSInternalFieldObjectImpl.h>
+#include <JavaScriptCore/StackFrame.h>
+#include <JavaScriptCore/VMEntryRecord.h>
 #include <JavaScriptCore/LazyClassStructureInlines.h>
 #include <JavaScriptCore/CrossTaskToken.h>
 #include <JavaScriptCore/MicrotaskQueue.h>
@@ -55,6 +64,7 @@
 #include <fstream>
 #include <filesystem>
 #include <string>
+#include <mutex>
 #include <unordered_set>
 #include <unistd.h>
 #include <vector>
@@ -461,6 +471,492 @@ namespace JSCastingHelpers = JSC::JSCastingHelpers;
 
 namespace {
 
+WTF::SymbolImpl& ErrorFrameTypesUid() {
+  static WTF::SymbolImpl& uid =
+      WTF::PrivateSymbolImpl::create(*WTF::String("cork.errorFrameTypes"_s).impl()).leakRef();
+  return uid;
+}
+
+WTF::String ExtractReceiverTypeName(JSC::VM& vm,
+                                    JSC::JSGlobalObject* globalObject,
+                                    JSC::JSValue thisVal) {
+  if (!thisVal || !thisVal.isObject()) return WTF::String();
+  JSC::JSObject* recv = thisVal.getObject();
+  if (recv == globalObject || recv->isGlobalObject() || recv->isCallable()) {
+    return WTF::String();
+  }
+  JSC::JSObject* cur = recv;
+  for (int depth = 0; depth < 8 && cur; ++depth) {
+    if (cur->type() == JSC::ProxyObjectType) return WTF::String();
+    JSC::PropertyOffset off =
+        cur->getDirectOffset(vm, vm.propertyNames->constructor);
+    if (off != JSC::invalidOffset) {
+      JSC::JSValue ctorVal = cur->getDirect(off);
+      if (!ctorVal || ctorVal.isGetterSetter() || !ctorVal.isObject()) {
+        return WTF::String();
+      }
+      JSC::JSObject* ctorObj = ctorVal.getObject();
+      WTF::String name;
+      if (auto* jsFn = WTF::dynamicDowncast<JSC::JSFunction>(ctorObj)) {
+        name = jsFn->nameWithoutGC(vm);
+      } else if (auto* intFn =
+                     WTF::dynamicDowncast<JSC::InternalFunction>(ctorObj)) {
+        name = intFn->name();
+      } else {
+        JSC::PropertyOffset nameOff =
+            ctorObj->getDirectOffset(vm, vm.propertyNames->name);
+        if (nameOff != JSC::invalidOffset) {
+          JSC::JSValue nameVal = ctorObj->getDirect(nameOff);
+          if (auto* s = WTF::dynamicDowncast<JSC::JSString>(nameVal)) {
+            name = s->tryGetValue();
+          }
+        }
+      }
+      if (name.isEmpty() || name == "Object"_s || name == "Function"_s) {
+        return WTF::String();
+      }
+      return name;
+    }
+    JSC::JSValue protoVal = cur->getPrototypeDirect();
+    if (!protoVal.isObject()) break;
+    cur = protoVal.getObject();
+  }
+  return WTF::String();
+}
+
+void AttachFrameTypeNames(JSC::JSGlobalObject* globalObject,
+                          JSC::CallFrame* callFrame,
+                          JSC::ErrorInstance* errObj,
+                          JSC::JSCell* subclassCaller) {
+  if (!callFrame || !errObj || errObj->isStackOverflowError() ||
+      errObj->isOutOfMemoryError()) {
+    return;
+  }
+  JSC::VM& vm = globalObject->vm();
+  size_t maxStackSize = globalObject->stackTraceLimit().value_or(
+      JSC::Options::defaultErrorStackTraceLimit());
+  if (maxStackSize == 0) return;
+
+  size_t skippedFrames = 0;
+  constexpr size_t kFramesToSkip = 1;
+  bool foundCaller = (subclassCaller == nullptr);
+  size_t recorded = 0;
+  bool anyNonEmpty = false;
+  WTF::StringBuilder sb;
+
+  JSC::StackVisitor::visit(
+      callFrame, vm, [&](JSC::StackVisitor& visitor) -> WTF::IterationStatus {
+        if (recorded >= maxStackSize) return WTF::IterationStatus::Done;
+        if (skippedFrames < kFramesToSkip) {
+          skippedFrames++;
+          return WTF::IterationStatus::Continue;
+        }
+        if (!foundCaller) {
+          if (!visitor->callee().isNativeCallee() &&
+              visitor->callee().asCell() == subclassCaller) {
+            foundCaller = true;
+          }
+          skippedFrames++;
+          return WTF::IterationStatus::Continue;
+        }
+        if (visitor->isImplementationVisibilityPrivate()) {
+          return WTF::IterationStatus::Continue;
+        }
+        if (visitor->isNativeCalleeFrame()) {
+          auto* nc = visitor->callee().asNativeCallee();
+          if (nc->category() == JSC::NativeCallee::Category::InlineCache) {
+            return WTF::IterationStatus::Continue;
+          }
+        }
+        WTF::String typeName;
+        if (!visitor->isInlinedDFGFrame() &&
+            visitor->codeType() == JSC::StackVisitor::Frame::Function &&
+            visitor->callFrame()) {
+          typeName = ExtractReceiverTypeName(
+              vm, globalObject, visitor->callFrame()->thisValue());
+          if (!typeName.isEmpty()) anyNonEmpty = true;
+        }
+        if (recorded > 0) sb.append('\n');
+        sb.append(typeName);
+        recorded++;
+        return WTF::IterationStatus::Continue;
+      });
+
+  if (anyNonEmpty) {
+    errObj->putDirect(
+        vm, JSC::Identifier::fromUid(ErrorFrameTypesUid()),
+        JSC::jsString(vm, sb.toString()),
+        static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+  }
+}
+
+
+// Layout mirror of JSC::JSPromiseReaction (not in PrivateHeaders) for reading
+// the target promise of a pending promise's forwarding reaction.
+struct PromiseReactionLayout : public JSC::JSCell {
+  JSC::WriteBarrier<JSC::Unknown> m_promise;
+  WTF::CompactPointerTuple<JSC::JSCell*, uint16_t> m_next;
+};
+
+static JSC::JSPromise* GetForwardedPromise(JSC::JSPromise* promise) {
+  if (!promise || promise->status() != JSC::JSPromise::Status::Pending) {
+    return nullptr;
+  }
+  const auto* packed = reinterpret_cast<
+      const WTF::CompactPointerTuple<JSC::JSCell*, uint16_t>*>(
+      reinterpret_cast<const uint8_t*>(promise) +
+      JSC::JSPromise::offsetOfPacked());
+  JSC::JSCell* payload = packed->pointer();
+  if (!payload) return nullptr;
+
+  // JSPromise m_packed flags bits 4-5 encode InlineReactionKind.
+  auto reactionKind = static_cast<JSC::JSPromise::InlineReactionKind>(
+      (packed->type() >> 4) & 0x3u);
+  switch (reactionKind) {
+    case JSC::JSPromise::InlineReactionKind::InternalMicrotask:
+    case JSC::JSPromise::InlineReactionKind::FulfillHandler:
+    case JSC::JSPromise::InlineReactionKind::RejectHandler:
+      if (payload->type() == JSC::JSPromiseType) {
+        return static_cast<JSC::JSPromise*>(payload);
+      }
+      return nullptr;
+    case JSC::JSPromise::InlineReactionKind::None: {
+      JSC::JSCell* cur = payload;
+      for (unsigned hops = 0; cur && hops < 8; ++hops) {
+        if (cur->type() != JSC::JSSlimPromiseReactionType &&
+            cur->type() != JSC::JSFullPromiseReactionType) {
+          return nullptr;
+        }
+        const auto* r = reinterpret_cast<const PromiseReactionLayout*>(cur);
+        JSC::JSValue target = r->m_promise.get();
+        if (target && target.isCell() && target.asCell()->type() == JSC::JSPromiseType) {
+          return static_cast<JSC::JSPromise*>(target.asCell());
+        }
+        cur = r->m_next.pointer();
+      }
+      return nullptr;
+    }
+  }
+  return nullptr;
+}
+
+static JSC::JSCell* GetDirectParentGeneratorFromPromise(
+    JSC::JSPromise* promise) {
+  if (!promise) return nullptr;
+  JSC::JSValue ctx = promise->asyncStackTraceContext();
+  if (!ctx) return nullptr;
+  if (ctx.isCell() && ctx.asCell()->type() == JSC::JSAsyncFunctionGeneratorType) {
+    return ctx.asCell();
+  }
+  if (ctx.isCell() && ctx.asCell()->type() == JSC::JSPromiseType) {
+    JSC::JSValue parentCtx =
+        static_cast<JSC::JSPromise*>(ctx.asCell())->asyncStackTraceContext();
+    if (parentCtx && parentCtx.isCell() &&
+        parentCtx.asCell()->type() == JSC::JSAsyncFunctionGeneratorType) {
+      return parentCtx.asCell();
+    }
+  }
+  return nullptr;
+}
+
+static JSC::JSCell* GetForwardedParentGeneratorFromPromise(
+    JSC::JSPromise* awaitedPromise) {
+  if (!awaitedPromise) return nullptr;
+  JSC::JSPromise* visited[16];
+  unsigned visitedCount = 0;
+  JSC::JSPromise* cur = awaitedPromise;
+  for (unsigned hop = 0; hop < 16; ++hop) {
+    JSC::JSPromise* next = GetForwardedPromise(cur);
+    if (!next || next == cur) return nullptr;
+    for (unsigned i = 0; i < visitedCount; ++i) {
+      if (visited[i] == next) return nullptr;
+    }
+    if (visitedCount < 16) visited[visitedCount++] = next;
+    if (JSC::JSCell* parentGen = GetDirectParentGeneratorFromPromise(next)) {
+      return parentGen;
+    }
+    cur = next;
+  }
+  return nullptr;
+}
+
+static JSC::JSPromise* GetAwaitedPromiseFromGenerator(JSC::JSCell* genCell) {
+  if (!genCell || genCell->type() != JSC::JSAsyncFunctionGeneratorType) {
+    return nullptr;
+  }
+  const auto* gen =
+      reinterpret_cast<const JSC::JSInternalFieldObjectImpl<5>*>(genCell);
+  // JSAsyncFunctionGenerator::Field::Context == 4
+  JSC::JSValue ctxVal = gen->internalField(4).get();
+  if (ctxVal && ctxVal.isCell() && ctxVal.asCell()->type() == JSC::JSPromiseType) {
+    return static_cast<JSC::JSPromise*>(ctxVal.asCell());
+  }
+  return nullptr;
+}
+
+static JSC::JSFunction* GetAsyncFunctionFromGenerator(JSC::JSCell* genCell) {
+  const auto* gen =
+      reinterpret_cast<const JSC::JSInternalFieldObjectImpl<5>*>(genCell);
+  // JSAsyncFunctionGenerator::Field::Next == 1
+  return WTF::dynamicDowncast<JSC::JSFunction>(gen->internalField(1).get());
+}
+
+static JSC::BytecodeIndex ComputeAsyncGeneratorBytecodeIndex(
+    JSC::CodeBlock* codeBlock, JSC::JSCell* genCell) {
+  JSC::BytecodeIndex bytecodeIndex(0);
+  const auto* gen =
+      reinterpret_cast<const JSC::JSInternalFieldObjectImpl<5>*>(genCell);
+  // JSAsyncFunctionGenerator::Field::State == 0
+  JSC::JSValue stateValue = gen->internalField(0).get();
+  if (stateValue.isInt32()) {
+    int32_t state = stateValue.asInt32();
+    size_t numberOfJumpTables = codeBlock->numberOfUnlinkedSwitchJumpTables();
+    if (state > 0 && numberOfJumpTables > 0) {
+      size_t lastTableIndex = numberOfJumpTables - 1;
+      const JSC::UnlinkedSimpleJumpTable& jumpTable =
+          codeBlock->unlinkedSwitchJumpTable(static_cast<int>(lastTableIndex));
+      int32_t offset = jumpTable.offsetForValue(state);
+      if (offset > 0) bytecodeIndex = JSC::BytecodeIndex(static_cast<uint32_t>(offset));
+    }
+  }
+  return bytecodeIndex;
+}
+
+// JSC's built-in Interpreter::getAsyncStackTrace stops when an async function
+// returns a Promise without `await` (e.g. `async function get() { return this.request(); }`),
+// because the inner promise's forwarding reaction has `asyncStackTraceContext() == undefined`.
+// Walk past such forwarded pending promises to append the missing parent async frames.
+static void AppendForwardedAsyncStackFrames(
+    JSC::VM& vm, JSC::CallFrame* callFrame, JSC::JSCell* owner,
+    WTF::Vector<JSC::StackFrame>& stackTrace, size_t framesToSkip,
+    size_t maxStackSize, JSC::JSCell* caller) {
+  if (!JSC::Options::useAsyncStackTrace() || !callFrame || maxStackSize == 0) {
+    return;
+  }
+
+  size_t skippedFrames = 0;
+  bool foundCaller = !caller;
+  size_t syncCount = 0;
+  JSC::JSCell* originGenerator = nullptr;
+  size_t asyncInsertPos = 0;
+  JSC::EntryFrame* previousEntryFrame = nullptr;
+  size_t previousEntryFrameInsertPos = 0;
+
+  auto updateOrigin = [&]() {
+    auto* record = JSC::vmEntryRecord(previousEntryFrame);
+    if (record && record->m_context &&
+        record->m_context->type() == JSC::JSAsyncFunctionGeneratorType) {
+      originGenerator = record->m_context;
+      asyncInsertPos = previousEntryFrameInsertPos;
+    }
+  };
+
+  JSC::StackVisitor::visit(
+      callFrame, vm, [&](JSC::StackVisitor& visitor) -> WTF::IterationStatus {
+        if (syncCount >= maxStackSize) return WTF::IterationStatus::Done;
+        if (skippedFrames < framesToSkip) {
+          skippedFrames++;
+          return WTF::IterationStatus::Continue;
+        }
+        if (!foundCaller) {
+          if (!visitor->callee().isNativeCallee() &&
+              visitor->callee().asCell() == caller) {
+            foundCaller = true;
+          }
+          skippedFrames++;
+          return WTF::IterationStatus::Continue;
+        }
+        auto* currentEntryFrame = visitor->entryFrame();
+        if (currentEntryFrame != previousEntryFrame && previousEntryFrame) {
+          updateOrigin();
+        }
+        if (!visitor->isImplementationVisibilityPrivate()) {
+          bool counted = true;
+          if (visitor->isNativeCalleeFrame()) {
+            auto* nc = visitor->callee().asNativeCallee();
+            if (nc->category() == JSC::NativeCallee::Category::InlineCache) {
+              counted = false;
+            }
+          }
+          if (counted) {
+            syncCount++;
+            previousEntryFrame = currentEntryFrame;
+            previousEntryFrameInsertPos = syncCount;
+          }
+        }
+        return WTF::IterationStatus::Continue;
+      });
+
+  if (!originGenerator && previousEntryFrame) {
+    updateOrigin();
+  }
+  if (!originGenerator) return;
+
+  // Step 1: Advance through the direct chain already collected by JSC.
+  size_t existingAsyncFrames = 0;
+  JSC::JSCell* currentGen = originGenerator;
+  JSC::JSPromise* gapPromise = nullptr;
+  for (unsigned step = 0; currentGen && step < 64; ++step) {
+    JSC::JSPromise* awaited = GetAwaitedPromiseFromGenerator(currentGen);
+    if (!awaited) return;
+    JSC::JSCell* directParent = GetDirectParentGeneratorFromPromise(awaited);
+    if (!directParent) {
+      gapPromise = awaited;
+      break;
+    }
+    if (auto* fn = GetAsyncFunctionFromGenerator(directParent)) {
+      if (!fn->isHostOrBuiltinFunction() && fn->jsExecutable()) {
+        existingAsyncFrames++;
+      }
+    }
+    currentGen = directParent;
+  }
+  if (!gapPromise || existingAsyncFrames >= maxStackSize) return;
+
+  // Step 2: Cross the promise-forwarding gap and collect missing async frames.
+  JSC::JSCell* nextGen = GetForwardedParentGeneratorFromPromise(gapPromise);
+  if (!nextGen) return;
+
+  WTF::Vector<JSC::StackFrame> extraFrames;
+  for (unsigned step = 0;
+       nextGen && (existingAsyncFrames + extraFrames.size()) < maxStackSize &&
+       step < 64;
+       ++step) {
+    if (auto* fn = GetAsyncFunctionFromGenerator(nextGen)) {
+      if (!fn->isHostOrBuiltinFunction()) {
+        if (JSC::FunctionExecutable* executable = fn->jsExecutable()) {
+          if (JSC::CodeBlock* codeBlock =
+                  reinterpret_cast<JSC::CodeBlock*>(executable->codeBlockForCall())) {
+            JSC::BytecodeIndex bytecodeIndex =
+                ComputeAsyncGeneratorBytecodeIndex(codeBlock, nextGen);
+            extraFrames.append(JSC::StackFrame(vm, owner, fn, codeBlock,
+                                               bytecodeIndex,
+                                               /* isAsyncFrame */ true));
+          } else {
+            extraFrames.append(
+                JSC::StackFrame(vm, owner, fn, /* isAsyncFrame */ true));
+          }
+        }
+      }
+    }
+    JSC::JSPromise* awaited = GetAwaitedPromiseFromGenerator(nextGen);
+    if (!awaited) break;
+    JSC::JSCell* parent = GetDirectParentGeneratorFromPromise(awaited);
+    if (!parent) parent = GetForwardedParentGeneratorFromPromise(awaited);
+    nextGen = parent;
+  }
+
+  if (extraFrames.isEmpty()) return;
+  size_t insertPos = std::min(asyncInsertPos + existingAsyncFrames,
+                              stackTrace.size());
+  stackTrace.insertVector(insertPos, extraFrames);
+}
+
+static JSC::EncodedJSValue JSC_HOST_CALL_ATTRIBUTES
+CorkErrorCaptureStackTrace(JSC::JSGlobalObject* globalObject,
+                           JSC::CallFrame* callFrame) {
+  JSC::VM& vm = globalObject->vm();
+  auto scope = DECLARE_THROW_SCOPE(vm);
+  if (!callFrame->argument(0).isObject()) {
+    JSC::throwTypeError(
+        globalObject, scope,
+        "captureStackTrace expects the first argument to be an object"_s);
+    return {};
+  }
+  JSC::JSObject* object = callFrame->argument(0).getObject();
+  JSC::JSValue callerArg = callFrame->argument(1);
+  JSC::JSCell* caller = (callerArg && callerArg.isCallable()) ? callerArg.asCell() : nullptr;
+
+  WTF::Vector<JSC::StackFrame> stackTrace;
+  constexpr size_t framesToSkip = 1;
+  size_t limit = globalObject->stackTraceLimit().value_or(0);
+  vm.interpreter.getStackTrace(object, stackTrace, framesToSkip, limit, caller);
+  AppendForwardedAsyncStackFrames(vm, callFrame, object, stackTrace,
+                                  framesToSkip, limit, caller);
+
+  object->putDirect(
+      vm, vm.propertyNames->stack,
+      JSC::jsString(vm, JSC::Interpreter::stackTraceAsString(vm, stackTrace)),
+      static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+  if (auto* errorInstance = WTF::dynamicDowncast<JSC::ErrorInstance>(object)) {
+    errorInstance->setStackPropertyAlreadyMaterialized();
+  }
+  return JSC::JSValue::encode(JSC::jsUndefined());
+}
+
+constexpr size_t kNumErrorCtors = 9;
+std::mutex g_errorCtorHookMutex;
+JSC::TaggedNativeFunction g_origErrorCall[kNumErrorCtors];
+JSC::TaggedNativeFunction g_origErrorConstruct[kNumErrorCtors];
+
+template <size_t N, bool IsConstruct>
+JSC::EncodedJSValue JSC_HOST_CALL_ATTRIBUTES
+CorkErrorCtorThunk(JSC::JSGlobalObject* globalObject,
+                   JSC::CallFrame* callFrame) {
+  auto origFn = IsConstruct ? g_origErrorConstruct[N] : g_origErrorCall[N];
+  JSC::EncodedJSValue encoded = origFn(globalObject, callFrame);
+  JSC::JSValue val = JSC::JSValue::decode(encoded);
+  if (val.isObject()) {
+    if (auto* errObj =
+            WTF::dynamicDowncast<JSC::ErrorInstance>(val.getObject())) {
+      JSC::JSCell* subclassCaller = nullptr;
+      if constexpr (IsConstruct) {
+        JSC::JSValue nt = callFrame->newTarget();
+        if (nt.isObject() && nt.asCell() != callFrame->jsCallee()) {
+          subclassCaller = nt.asCell();
+        }
+      }
+      {
+        JSC::VM& vm = globalObject->vm();
+        bool mutated = false;
+        {
+          WTF::Locker locker { errObj->cellLock() };
+          if (auto* trace = errObj->stackTrace()) {
+            size_t beforeSize = trace->size();
+            size_t limit = globalObject->stackTraceLimit().value_or(
+                JSC::Options::defaultErrorStackTraceLimit());
+            AppendForwardedAsyncStackFrames(vm, callFrame, errObj, *trace,
+                                            1, limit, subclassCaller);
+            mutated = (trace->size() != beforeSize);
+          }
+        }
+        if (mutated) vm.writeBarrier(errObj);
+      }
+      AttachFrameTypeNames(globalObject, callFrame, errObj, subclassCaller);
+    }
+  }
+  return encoded;
+}
+
+template <size_t N>
+void HookErrorConstructor(JSC::JSObject* ctorObj) {
+  auto* ctor = WTF::dynamicDowncast<JSC::InternalFunction>(ctorObj);
+  if (!ctor) return;
+  auto callThunk = JSC::toTagged(&CorkErrorCtorThunk<N, false>);
+  auto constructThunk = JSC::toTagged(&CorkErrorCtorThunk<N, true>);
+  {
+    std::lock_guard<std::mutex> lock(g_errorCtorHookMutex);
+    auto curCall = ctor->nativeFunctionFor(JSC::CodeSpecializationKind::CodeForCall);
+    auto curConstruct =
+        ctor->nativeFunctionFor(JSC::CodeSpecializationKind::CodeForConstruct);
+    if (!g_origErrorCall[N] && curCall && curCall != callThunk) {
+      g_origErrorCall[N] = curCall;
+    }
+    if (!g_origErrorConstruct[N] && curConstruct &&
+        curConstruct != constructThunk) {
+      g_origErrorConstruct[N] = curConstruct;
+    }
+  }
+  if (g_origErrorCall[N]) {
+    ctor->setNativeFunctionForDebugger(
+        JSC::CodeSpecializationKind::CodeForCall, callThunk);
+  }
+  if (g_origErrorConstruct[N]) {
+    ctor->setNativeFunctionForDebugger(
+        JSC::CodeSpecializationKind::CodeForConstruct, constructThunk);
+  }
+}
+
 void FormatMaterializedStack(JSC::ErrorInstance* thisObject,
                              JSC::JSGlobalObject* globalObject) {
   JSC::VM& vm = globalObject->vm();
@@ -476,6 +972,44 @@ void FormatMaterializedStack(JSC::ErrorInstance* thisObject,
   if (scope.exception()) {
     (void)scope.tryClearException();
     return;
+  }
+
+  static thread_local bool in_prepare_stack = false;
+  if (!in_prepare_stack && !thisObject->isStackOverflowError() &&
+      !thisObject->isOutOfMemoryError() && !vm.hasPendingTerminationException()) {
+    JSC::JSValue errCtor = globalObject->getDirect(vm, vm.propertyNames->Error);
+    if (JSC::JSObject* errCtorObj = errCtor.isObject() ? errCtor.getObject() : nullptr) {
+      JSC::JSValue prep = errCtorObj->getDirect(
+          vm, JSC::Identifier::fromString(vm, "prepareStackTrace"_s));
+      if (prep && prep.isCallable()) {
+        auto symUid = vm.symbolRegistry().symbolForKey("cork.formatPreparedStack"_s);
+        JSC::JSValue helper = globalObject->getDirect(
+            vm, JSC::Identifier::fromUid(symUid));
+        if (helper && helper.isCallable()) {
+          in_prepare_stack = true;
+          JSC::CallData cd = JSC::getCallData(helper);
+          JSC::MarkedArgumentBuffer args;
+          args.append(thisObject);
+          args.append(JSC::jsString(vm, rawStack));
+          JSC::JSValue prepared = JSC::call(globalObject, helper, cd, JSC::jsUndefined(), args);
+          in_prepare_stack = false;
+          if (scope.exception()) {
+            (void)scope.tryClearException();
+          } else {
+            JSC::PropertyDescriptor desc;
+            bool hasOwn = thisObject->getOwnPropertyDescriptor(
+                globalObject, vm.propertyNames->stack, desc);
+            if (scope.exception()) (void)scope.tryClearException();
+            if (!hasOwn || (!desc.isAccessorDescriptor() && desc.writable())) {
+              thisObject->putDirect(
+                  vm, vm.propertyNames->stack, prepared,
+                  static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+            }
+            return;
+          }
+        }
+      }
+    }
   }
 
   WTF::String header;
@@ -532,11 +1066,185 @@ void FormatMaterializedStack(JSC::ErrorInstance* thisObject,
               rawStack[header.length()] == '\n')) {
     return;
   } else {
-    formatted = WTF::makeString(header, '\n', rawStack);
+    WTF::String frameTypes;
+    JSC::PropertyOffset ftOff = thisObject->getDirectOffset(
+        vm, JSC::Identifier::fromUid(ErrorFrameTypesUid()));
+    if (ftOff != JSC::invalidOffset) {
+      JSC::JSValue ftVal = thisObject->getDirect(ftOff);
+      if (auto* ftStr = WTF::dynamicDowncast<JSC::JSString>(ftVal)) {
+        frameTypes = ftStr->tryGetValue();
+      }
+    }
+    unsigned ftPos = 0;
+    const unsigned ftLen = frameTypes.length();
+
+    WTF::StringBuilder sb;
+    sb.append(header);
+    unsigned pos = 0;
+    const unsigned len = rawStack.length();
+    while (pos < len) {
+      size_t nlFound = rawStack.find('\n', pos);
+      unsigned nl = (nlFound == WTF::notFound) ? len : static_cast<unsigned>(nlFound);
+      auto line = rawStack.substring(pos, nl - pos);
+      pos = nl + 1;
+      if (line.isEmpty()) continue;
+      WTF::String typeName;
+      if (ftPos <= ftLen && !frameTypes.isEmpty()) {
+        size_t ftNlFound = frameTypes.find('\n', ftPos);
+        unsigned ftNl = (ftNlFound == WTF::notFound) ? ftLen : static_cast<unsigned>(ftNlFound);
+        typeName = frameTypes.substring(ftPos, ftNl - ftPos);
+        ftPos = ftNl + 1;
+      }
+      sb.append('\n');
+      if (line.startsWith("    at "_s) || line.startsWith("at "_s)) {
+        sb.append(line);
+        continue;
+      }
+      size_t atFound = line.find('@');
+      if (atFound == WTF::notFound) {
+        sb.append(line);
+        continue;
+      }
+      unsigned atIdx = static_cast<unsigned>(atFound);
+      auto fnName = line.left(atIdx);
+      auto loc = line.substring(atIdx + 1);
+      bool isToplevel = fnName.isEmpty() || fnName == "global code"_s ||
+                        fnName == "module code"_s || fnName == "eval code"_s;
+      WTF::String locStr = (loc == "[native code]"_s)
+                               ? "native"_s
+                               : (loc.isEmpty() ? "<anonymous>"_s : loc);
+      if (isToplevel) {
+        sb.append("    at "_s, locStr);
+      } else if (!typeName.isEmpty() && fnName != typeName &&
+                 !fnName.startsWith("async "_s) &&
+                 fnName.find('.') == WTF::notFound) {
+        sb.append("    at "_s, typeName, '.', fnName, " ("_s, locStr, ')');
+      } else {
+        sb.append("    at "_s, fnName, " ("_s, locStr, ')');
+      }
+    }
+    formatted = sb.toString();
   }
 
   thisObject->putDirect(
       vm, vm.propertyNames->stack, JSC::jsString(vm, WTF::move(formatted)),
+      static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+}
+
+void RewriteReadonlyPropertyErrorMessage(JSC::ErrorInstance* thisObject,
+                                         JSC::VM& vm) {
+  if (thisObject->errorType() != JSC::ErrorType::TypeError) return;
+  auto* trace = thisObject->stackTrace();
+  if (!trace || trace->isEmpty()) return;
+
+  JSC::PropertyOffset msgOff =
+      thisObject->getDirectOffset(vm, vm.propertyNames->message);
+  if (msgOff == JSC::invalidOffset) return;
+  JSC::JSValue msgVal = thisObject->getDirect(msgOff);
+  auto* msgStr = WTF::dynamicDowncast<JSC::JSString>(msgVal);
+  if (!msgStr) return;
+  WTF::String curMsg = msgStr->tryGetValue();
+  if (curMsg != "Attempted to assign to readonly property."_s) return;
+
+  const auto& topFrame = trace->at(0);
+  JSC::CodeBlock* cb = topFrame.codeBlock();
+  if (!cb) return;
+  JSC::LineColumn lc = topFrame.computeLineAndColumn();
+  if (lc.line == 0) return;
+
+  WTF::StringView sv = cb->source().provider()->source();
+  auto utf8 = sv.utf8();
+  const char* data = utf8.span().data();
+  size_t totalLen = utf8.span().size();
+
+  // Locate 1-based lc.line in source.
+  size_t lineStart = 0;
+  unsigned curLine = 1;
+  while (lineStart < totalLen && curLine < lc.line) {
+    if (data[lineStart] == '\n') curLine++;
+    lineStart++;
+  }
+  if (curLine != lc.line) return;
+  size_t lineEnd = lineStart;
+  while (lineEnd < totalLen && data[lineEnd] != '\n' && data[lineEnd] != '\r') {
+    lineEnd++;
+  }
+  size_t lineLen = lineEnd - lineStart;
+  if (lineLen == 0) return;
+
+  const char* line = data + lineStart;
+  size_t col = (lc.column > 0) ? static_cast<size_t>(lc.column - 1) : 0;
+  if (col >= lineLen) col = lineLen - 1;
+
+  auto isIdentChar = [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_' || c == '$';
+  };
+  auto isIdentStart = [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           c == '_' || c == '$';
+  };
+
+  // Find assignment '=' near col (skipping ==, ===, !=, <=, >=, =>).
+  size_t eqPos = lineLen;
+  for (size_t i = col; i < lineLen; ++i) {
+    if (line[i] == '=') {
+      char prev = (i > 0) ? line[i - 1] : '\0';
+      char next = (i + 1 < lineLen) ? line[i + 1] : '\0';
+      if (next == '=' || next == '>') {
+        i++;
+        continue;
+      }
+      if (prev == '!' || prev == '<' || prev == '>' || prev == '=') continue;
+      eqPos = i;
+      break;
+    }
+  }
+  if (eqPos == lineLen) {
+    for (size_t i = col; i > 0; --i) {
+      size_t idx = i - 1;
+      if (line[idx] == '=') {
+        char prev = (idx > 0) ? line[idx - 1] : '\0';
+        char next = (idx + 1 < lineLen) ? line[idx + 1] : '\0';
+        if (next == '=' || next == '>' || prev == '!' || prev == '<' ||
+            prev == '>' || prev == '=') {
+          continue;
+        }
+        eqPos = idx;
+        break;
+      }
+    }
+  }
+  if (eqPos == lineLen || eqPos == 0) return;
+
+  // Step left past compound assignment op (+, -, *, /, %, |, &, ^) and spaces.
+  size_t end = eqPos;
+  if (end > 0 && (line[end - 1] == '+' || line[end - 1] == '-' ||
+                  line[end - 1] == '*' || line[end - 1] == '/' ||
+                  line[end - 1] == '%' || line[end - 1] == '|' ||
+                  line[end - 1] == '&' || line[end - 1] == '^')) {
+    end--;
+  }
+  while (end > 0 && (line[end - 1] == ' ' || line[end - 1] == '\t')) end--;
+  size_t start = end;
+  while (start > 0 && isIdentChar(line[start - 1])) start--;
+  if (start == end || !isIdentStart(line[start])) return;
+  // Require preceding '.' so we only rewrite member property assignments.
+  size_t dotPos = start;
+  while (dotPos > 0 && (line[dotPos - 1] == ' ' || line[dotPos - 1] == '\t')) {
+    dotPos--;
+  }
+  if (dotPos == 0 || line[dotPos - 1] != '.') return;
+
+  WTF::String propName = WTF::String::fromUTF8(
+      std::span<const char>(line + start, end - start));
+  if (propName.isEmpty()) return;
+
+  WTF::String v8Msg = WTF::makeString(
+      "Cannot assign to read only property '"_s, propName,
+      "' of object '#<Object>'"_s);
+  thisObject->putDirect(
+      vm, vm.propertyNames->message, JSC::jsString(vm, WTF::move(v8Msg)),
       static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
 }
 
@@ -546,7 +1254,7 @@ void FormatMaterializedStack(JSC::ErrorInstance* thisObject,
 class CorkErrorInstance final : public JSC::ErrorInstance {
  public:
   using Base = JSC::ErrorInstance;
-  static constexpr unsigned StructureFlags = Base::StructureFlags;
+  static constexpr unsigned StructureFlags = Base::StructureFlags | JSC::GetOwnPropertySlotIsImpure;
   static constexpr JSC::DestructionMode needsDestruction = Base::needsDestruction;
 
   DECLARE_INFO;
@@ -565,6 +1273,7 @@ class CorkErrorInstance final : public JSC::ErrorInstance {
                                  JSC::PropertySlot& slot) {
     JSC::VM& vm = globalObject->vm();
     auto* thisObject = static_cast<JSC::ErrorInstance*>(object);
+    RewriteReadonlyPropertyErrorMessage(thisObject, vm);
     if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
       FormatMaterializedStack(thisObject, globalObject);
     }
@@ -577,6 +1286,7 @@ class CorkErrorInstance final : public JSC::ErrorInstance {
       JSC::DontEnumPropertiesMode mode) {
     JSC::VM& vm = globalObject->vm();
     auto* thisObject = static_cast<JSC::ErrorInstance*>(object);
+    RewriteReadonlyPropertyErrorMessage(thisObject, vm);
     if (mode == JSC::DontEnumPropertiesMode::Include &&
         thisObject->materializeErrorInfoIfNeeded(vm)) {
       FormatMaterializedStack(thisObject, globalObject);
@@ -591,6 +1301,7 @@ class CorkErrorInstance final : public JSC::ErrorInstance {
                                 bool shouldThrow) {
     JSC::VM& vm = globalObject->vm();
     auto* thisObject = static_cast<JSC::ErrorInstance*>(object);
+    RewriteReadonlyPropertyErrorMessage(thisObject, vm);
     if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
       FormatMaterializedStack(thisObject, globalObject);
     }
@@ -603,6 +1314,7 @@ class CorkErrorInstance final : public JSC::ErrorInstance {
                   JSC::PutPropertySlot& slot) {
     JSC::VM& vm = globalObject->vm();
     auto* thisObject = static_cast<JSC::ErrorInstance*>(cell);
+    RewriteReadonlyPropertyErrorMessage(thisObject, vm);
     if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
       if (propertyName != vm.propertyNames->stack) {
         FormatMaterializedStack(thisObject, globalObject);
@@ -618,6 +1330,7 @@ class CorkErrorInstance final : public JSC::ErrorInstance {
                              JSC::DeletePropertySlot& slot) {
     JSC::VM& vm = globalObject->vm();
     auto* thisObject = static_cast<JSC::ErrorInstance*>(cell);
+    RewriteReadonlyPropertyErrorMessage(thisObject, vm);
     if (thisObject->materializeErrorInfoIfNeeded(vm, propertyName)) {
       if (propertyName != vm.propertyNames->stack) {
         FormatMaterializedStack(thisObject, globalObject);
@@ -678,15 +1391,30 @@ void CorkGlobalObject::installErrorStackFormatting(JSC::VM& vm) {
     pending_error_proto_ = nullptr;
   };
 
-  installFor(m_errorStructure);
-  installFor(m_evalErrorStructure);
-  installFor(m_rangeErrorStructure);
-  installFor(m_referenceErrorStructure);
-  installFor(m_syntaxErrorStructure);
-  installFor(m_typeErrorStructure);
-  installFor(m_URIErrorStructure);
-  installFor(m_aggregateErrorStructure);
-  installFor(m_suppressedErrorStructure);
+  auto installAndHook = [&](JSC::LazyClassStructure& lcs, auto hookFn) {
+    if (!lcs.get(this)) return;
+    JSC::JSObject* ctor = lcs.constructor(this);
+    installFor(lcs);
+    if (ctor) hookFn(ctor);
+  };
+
+  installAndHook(m_errorStructure, HookErrorConstructor<0>);
+  if (JSC::JSObject* errCtor = m_errorStructure.constructor(this)) {
+    errCtor->putDirect(
+        vm, vm.propertyNames->captureStackTrace,
+        JSC::JSFunction::create(
+            vm, this, 2, "captureStackTrace"_s, CorkErrorCaptureStackTrace,
+            JSC::ImplementationVisibility::Public, JSC::NoIntrinsic),
+        static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+  }
+  installAndHook(m_evalErrorStructure, HookErrorConstructor<1>);
+  installAndHook(m_rangeErrorStructure, HookErrorConstructor<2>);
+  installAndHook(m_referenceErrorStructure, HookErrorConstructor<3>);
+  installAndHook(m_syntaxErrorStructure, HookErrorConstructor<4>);
+  installAndHook(m_typeErrorStructure, HookErrorConstructor<5>);
+  installAndHook(m_URIErrorStructure, HookErrorConstructor<6>);
+  installAndHook(m_aggregateErrorStructure, HookErrorConstructor<7>);
+  installAndHook(m_suppressedErrorStructure, HookErrorConstructor<8>);
 }
 
 JSC::Structure* CorkGlobalObject::createStructure(JSC::VM& vm,
@@ -1114,7 +1842,7 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "    const req = function require(id) {"
       "      if (typeof id !== 'string') { const e = new TypeError('The \"id\" argument must be of type string. Received ' + id); e.code = 'ERR_INVALID_ARG_TYPE'; throw e; }"
       "      if (id === '') { const e = new TypeError(\`The argument 'id' must be a non-empty string. Received ''\`); e.code = 'ERR_INVALID_ARG_VALUE'; throw e; }"
-      "      if (id !== 'module' && globalThis.__corkModuleLoad && globalThis.__corkModuleExts && Object.keys(globalThis.__corkModuleExts).length > 3) return globalThis.__corkModuleLoad(id, mod || { id: parent, filename: parent }, false);\n"
+      "      const __M = globalThis[Symbol.for('cork.Module')]; if (id !== 'module' && __M && __M._hasCustomHooks && __M._hasCustomHooks()) return __M._load(id, mod || { id: parent, filename: parent }, false);\n"
       "      return __require(id, parent, false);"
       "    };"
       "    req.resolve = function resolve(id, options) {"
@@ -1131,7 +1859,7 @@ void CorkGlobalObject::installNodeGlobals(const std::string& exec_path,
       "    };"
       "    Object.defineProperties(req, {"
       "      main: { get() { return typeof process !== 'undefined' ? process.mainModule : undefined; }, enumerable: true, configurable: true },"
-      "      cache: { get() { try { return __require('module', parent, false)._cache; } catch (_) { return undefined; } }, enumerable: true, configurable: true },"
+      "      cache: { get() { try { return __require('module', parent, false)._cache; } catch (_) { return undefined; } }, set(v) { Object.defineProperty(this, 'cache', { value: v, writable: true, enumerable: true, configurable: true }); }, enumerable: true, configurable: true },"
       "      extensions: { get() { try { return __require('module', parent, false)._extensions; } catch (_) { return undefined; } }, enumerable: true, configurable: true },"
       "    });"
       "    return req;"

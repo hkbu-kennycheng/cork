@@ -61,6 +61,7 @@ bool IsAddonPath(const std::string& path);
 // Run async cleanup hooks, env cleanup hooks, and instance_data finalizer
 // for the current thread's N-API environment.
 bool DrainPendingFinalizers(JSC::JSGlobalObject* global);
+void MaybeCollectForGcGlobal(JSC::JSGlobalObject* global);
 void RunPreExitFinalizers(JSC::JSGlobalObject* global);
 void CleanupDefaultEnv();
 

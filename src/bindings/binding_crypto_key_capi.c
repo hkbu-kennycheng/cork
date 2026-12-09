@@ -429,7 +429,14 @@ int32_t ck_export_key(ck_key_id id, int32_t encoding, int32_t format,
         OPENSSL_free(pem);
         return dlen;
       }
-      len = i2d_PrivateKey(k->pkey, &der);
+      if (format == 1) { /* pkcs8 */
+        PKCS8_PRIV_KEY_INFO* p8 = EVP_PKEY2PKCS8(k->pkey);
+        if (!p8) return -1;
+        len = i2d_PKCS8_PRIV_KEY_INFO(p8, &der);
+        PKCS8_PRIV_KEY_INFO_free(p8);
+      } else {
+        len = i2d_PrivateKey(k->pkey, &der);
+      }
     } else {
       len = i2d_PUBKEY(k->pkey, &der);
     }

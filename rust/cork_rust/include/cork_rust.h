@@ -30,6 +30,7 @@ typedef struct CorkRustWasmVal {
   uint8_t val_type;
   uint8_t _pad[7];
   uint64_t bits;
+  uint64_t hi;
 } CorkRustWasmVal;
 
 typedef struct CorkRustWasmHostOps {

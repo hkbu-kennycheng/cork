@@ -500,6 +500,18 @@ EncodedJSValue js_renegotiate(JSGlobalObject* global, JSC::CallFrame* frame) {
       jsBoolean(cork_tls_session_renegotiate(ArgInt(global, frame, 0)) == 1));
 }
 
+EncodedJSValue js_setCtx(JSGlobalObject* global, JSC::CallFrame* frame) {
+  return JSValue::encode(jsBoolean(
+      cork_tls_session_set_ctx(ArgInt(global, frame, 0),
+                               ArgInt(global, frame, 1)) == 1));
+}
+
+EncodedJSValue js_getHandshakeCount(JSGlobalObject* global,
+                                    JSC::CallFrame* frame) {
+  return JSValue::encode(
+      jsNumber(cork_tls_session_get_handshake_count(ArgInt(global, frame, 0))));
+}
+
 EncodedJSValue js_getProtocol(JSGlobalObject* global, JSC::CallFrame* frame) {
   const char* p = cork_tls_session_get_protocol(ArgInt(global, frame, 0));
   if (!p || !*p) return JSValue::encode(jsNull());
@@ -779,6 +791,8 @@ EncodedJSValue ProvideTls(JSGlobalObject* global, const std::string& name) {
   add("shutdown", js_shutdown);
   add("setVerifyMode", js_setVerifyMode);
   add("renegotiate", js_renegotiate);
+  add("setCtx", js_setCtx);
+  add("getHandshakeCount", js_getHandshakeCount);
   add("getProtocol", js_getProtocol);
   add("getCipher", js_getCipher);
   add("getPeerCertificate", js_getPeerCertificate);
