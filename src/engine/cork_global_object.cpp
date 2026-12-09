@@ -45,6 +45,12 @@
 #include <JavaScriptCore/Options.h>
 #include <JavaScriptCore/NativeCallee.h>
 #include <JavaScriptCore/StackVisitor.h>
+#include <JavaScriptCore/CodeBlock.h>
+#include <JavaScriptCore/FunctionExecutable.h>
+#include <JavaScriptCore/Interpreter.h>
+#include <JavaScriptCore/JSInternalFieldObjectImpl.h>
+#include <JavaScriptCore/StackFrame.h>
+#include <JavaScriptCore/VMEntryRecord.h>
 #include <JavaScriptCore/LazyClassStructureInlines.h>
 #include <JavaScriptCore/CrossTaskToken.h>
 #include <JavaScriptCore/MicrotaskQueue.h>
@@ -584,6 +590,300 @@ void AttachFrameTypeNames(JSC::JSGlobalObject* globalObject,
   }
 }
 
+
+// Layout mirror of JSC::JSPromiseReaction (not in PrivateHeaders) for reading
+// the target promise of a pending promise's forwarding reaction.
+struct PromiseReactionLayout : public JSC::JSCell {
+  JSC::WriteBarrier<JSC::Unknown> m_promise;
+  WTF::CompactPointerTuple<JSC::JSCell*, uint16_t> m_next;
+};
+
+static JSC::JSPromise* GetForwardedPromise(JSC::JSPromise* promise) {
+  if (!promise || promise->status() != JSC::JSPromise::Status::Pending) {
+    return nullptr;
+  }
+  const auto* packed = reinterpret_cast<
+      const WTF::CompactPointerTuple<JSC::JSCell*, uint16_t>*>(
+      reinterpret_cast<const uint8_t*>(promise) +
+      JSC::JSPromise::offsetOfPacked());
+  JSC::JSCell* payload = packed->pointer();
+  if (!payload) return nullptr;
+
+  // JSPromise m_packed flags bits 4-5 encode InlineReactionKind.
+  auto reactionKind = static_cast<JSC::JSPromise::InlineReactionKind>(
+      (packed->type() >> 4) & 0x3u);
+  switch (reactionKind) {
+    case JSC::JSPromise::InlineReactionKind::InternalMicrotask:
+    case JSC::JSPromise::InlineReactionKind::FulfillHandler:
+    case JSC::JSPromise::InlineReactionKind::RejectHandler:
+      if (payload->type() == JSC::JSPromiseType) {
+        return static_cast<JSC::JSPromise*>(payload);
+      }
+      return nullptr;
+    case JSC::JSPromise::InlineReactionKind::None: {
+      JSC::JSCell* cur = payload;
+      for (unsigned hops = 0; cur && hops < 8; ++hops) {
+        if (cur->type() != JSC::JSSlimPromiseReactionType &&
+            cur->type() != JSC::JSFullPromiseReactionType) {
+          return nullptr;
+        }
+        const auto* r = reinterpret_cast<const PromiseReactionLayout*>(cur);
+        JSC::JSValue target = r->m_promise.get();
+        if (target && target.isCell() && target.asCell()->type() == JSC::JSPromiseType) {
+          return static_cast<JSC::JSPromise*>(target.asCell());
+        }
+        cur = r->m_next.pointer();
+      }
+      return nullptr;
+    }
+  }
+  return nullptr;
+}
+
+static JSC::JSCell* GetDirectParentGeneratorFromPromise(
+    JSC::JSPromise* promise) {
+  if (!promise) return nullptr;
+  JSC::JSValue ctx = promise->asyncStackTraceContext();
+  if (!ctx) return nullptr;
+  if (ctx.isCell() && ctx.asCell()->type() == JSC::JSAsyncFunctionGeneratorType) {
+    return ctx.asCell();
+  }
+  if (ctx.isCell() && ctx.asCell()->type() == JSC::JSPromiseType) {
+    JSC::JSValue parentCtx =
+        static_cast<JSC::JSPromise*>(ctx.asCell())->asyncStackTraceContext();
+    if (parentCtx && parentCtx.isCell() &&
+        parentCtx.asCell()->type() == JSC::JSAsyncFunctionGeneratorType) {
+      return parentCtx.asCell();
+    }
+  }
+  return nullptr;
+}
+
+static JSC::JSCell* GetForwardedParentGeneratorFromPromise(
+    JSC::JSPromise* awaitedPromise) {
+  if (!awaitedPromise) return nullptr;
+  JSC::JSPromise* visited[16];
+  unsigned visitedCount = 0;
+  JSC::JSPromise* cur = awaitedPromise;
+  for (unsigned hop = 0; hop < 16; ++hop) {
+    JSC::JSPromise* next = GetForwardedPromise(cur);
+    if (!next || next == cur) return nullptr;
+    for (unsigned i = 0; i < visitedCount; ++i) {
+      if (visited[i] == next) return nullptr;
+    }
+    if (visitedCount < 16) visited[visitedCount++] = next;
+    if (JSC::JSCell* parentGen = GetDirectParentGeneratorFromPromise(next)) {
+      return parentGen;
+    }
+    cur = next;
+  }
+  return nullptr;
+}
+
+static JSC::JSPromise* GetAwaitedPromiseFromGenerator(JSC::JSCell* genCell) {
+  if (!genCell || genCell->type() != JSC::JSAsyncFunctionGeneratorType) {
+    return nullptr;
+  }
+  const auto* gen =
+      reinterpret_cast<const JSC::JSInternalFieldObjectImpl<5>*>(genCell);
+  // JSAsyncFunctionGenerator::Field::Context == 4
+  JSC::JSValue ctxVal = gen->internalField(4).get();
+  if (ctxVal && ctxVal.isCell() && ctxVal.asCell()->type() == JSC::JSPromiseType) {
+    return static_cast<JSC::JSPromise*>(ctxVal.asCell());
+  }
+  return nullptr;
+}
+
+static JSC::JSFunction* GetAsyncFunctionFromGenerator(JSC::JSCell* genCell) {
+  const auto* gen =
+      reinterpret_cast<const JSC::JSInternalFieldObjectImpl<5>*>(genCell);
+  // JSAsyncFunctionGenerator::Field::Next == 1
+  return WTF::dynamicDowncast<JSC::JSFunction>(gen->internalField(1).get());
+}
+
+static JSC::BytecodeIndex ComputeAsyncGeneratorBytecodeIndex(
+    JSC::CodeBlock* codeBlock, JSC::JSCell* genCell) {
+  JSC::BytecodeIndex bytecodeIndex(0);
+  const auto* gen =
+      reinterpret_cast<const JSC::JSInternalFieldObjectImpl<5>*>(genCell);
+  // JSAsyncFunctionGenerator::Field::State == 0
+  JSC::JSValue stateValue = gen->internalField(0).get();
+  if (stateValue.isInt32()) {
+    int32_t state = stateValue.asInt32();
+    size_t numberOfJumpTables = codeBlock->numberOfUnlinkedSwitchJumpTables();
+    if (state > 0 && numberOfJumpTables > 0) {
+      size_t lastTableIndex = numberOfJumpTables - 1;
+      const JSC::UnlinkedSimpleJumpTable& jumpTable =
+          codeBlock->unlinkedSwitchJumpTable(static_cast<int>(lastTableIndex));
+      int32_t offset = jumpTable.offsetForValue(state);
+      if (offset > 0) bytecodeIndex = JSC::BytecodeIndex(static_cast<uint32_t>(offset));
+    }
+  }
+  return bytecodeIndex;
+}
+
+// JSC's built-in Interpreter::getAsyncStackTrace stops when an async function
+// returns a Promise without `await` (e.g. `async function get() { return this.request(); }`),
+// because the inner promise's forwarding reaction has `asyncStackTraceContext() == undefined`.
+// Walk past such forwarded pending promises to append the missing parent async frames.
+static void AppendForwardedAsyncStackFrames(
+    JSC::VM& vm, JSC::CallFrame* callFrame, JSC::JSCell* owner,
+    WTF::Vector<JSC::StackFrame>& stackTrace, size_t framesToSkip,
+    size_t maxStackSize, JSC::JSCell* caller) {
+  if (!JSC::Options::useAsyncStackTrace() || !callFrame || maxStackSize == 0) {
+    return;
+  }
+
+  size_t skippedFrames = 0;
+  bool foundCaller = !caller;
+  size_t syncCount = 0;
+  JSC::JSCell* originGenerator = nullptr;
+  size_t asyncInsertPos = 0;
+  JSC::EntryFrame* previousEntryFrame = nullptr;
+  size_t previousEntryFrameInsertPos = 0;
+
+  auto updateOrigin = [&]() {
+    auto* record = JSC::vmEntryRecord(previousEntryFrame);
+    if (record && record->m_context &&
+        record->m_context->type() == JSC::JSAsyncFunctionGeneratorType) {
+      originGenerator = record->m_context;
+      asyncInsertPos = previousEntryFrameInsertPos;
+    }
+  };
+
+  JSC::StackVisitor::visit(
+      callFrame, vm, [&](JSC::StackVisitor& visitor) -> WTF::IterationStatus {
+        if (syncCount >= maxStackSize) return WTF::IterationStatus::Done;
+        if (skippedFrames < framesToSkip) {
+          skippedFrames++;
+          return WTF::IterationStatus::Continue;
+        }
+        if (!foundCaller) {
+          if (!visitor->callee().isNativeCallee() &&
+              visitor->callee().asCell() == caller) {
+            foundCaller = true;
+          }
+          skippedFrames++;
+          return WTF::IterationStatus::Continue;
+        }
+        auto* currentEntryFrame = visitor->entryFrame();
+        if (currentEntryFrame != previousEntryFrame && previousEntryFrame) {
+          updateOrigin();
+        }
+        if (!visitor->isImplementationVisibilityPrivate()) {
+          bool counted = true;
+          if (visitor->isNativeCalleeFrame()) {
+            auto* nc = visitor->callee().asNativeCallee();
+            if (nc->category() == JSC::NativeCallee::Category::InlineCache) {
+              counted = false;
+            }
+          }
+          if (counted) {
+            syncCount++;
+            previousEntryFrame = currentEntryFrame;
+            previousEntryFrameInsertPos = syncCount;
+          }
+        }
+        return WTF::IterationStatus::Continue;
+      });
+
+  if (!originGenerator && previousEntryFrame) {
+    updateOrigin();
+  }
+  if (!originGenerator) return;
+
+  // Step 1: Advance through the direct chain already collected by JSC.
+  size_t existingAsyncFrames = 0;
+  JSC::JSCell* currentGen = originGenerator;
+  JSC::JSPromise* gapPromise = nullptr;
+  for (unsigned step = 0; currentGen && step < 64; ++step) {
+    JSC::JSPromise* awaited = GetAwaitedPromiseFromGenerator(currentGen);
+    if (!awaited) return;
+    JSC::JSCell* directParent = GetDirectParentGeneratorFromPromise(awaited);
+    if (!directParent) {
+      gapPromise = awaited;
+      break;
+    }
+    if (auto* fn = GetAsyncFunctionFromGenerator(directParent)) {
+      if (!fn->isHostOrBuiltinFunction() && fn->jsExecutable()) {
+        existingAsyncFrames++;
+      }
+    }
+    currentGen = directParent;
+  }
+  if (!gapPromise || existingAsyncFrames >= maxStackSize) return;
+
+  // Step 2: Cross the promise-forwarding gap and collect missing async frames.
+  JSC::JSCell* nextGen = GetForwardedParentGeneratorFromPromise(gapPromise);
+  if (!nextGen) return;
+
+  WTF::Vector<JSC::StackFrame> extraFrames;
+  for (unsigned step = 0;
+       nextGen && (existingAsyncFrames + extraFrames.size()) < maxStackSize &&
+       step < 64;
+       ++step) {
+    if (auto* fn = GetAsyncFunctionFromGenerator(nextGen)) {
+      if (!fn->isHostOrBuiltinFunction()) {
+        if (JSC::FunctionExecutable* executable = fn->jsExecutable()) {
+          if (JSC::CodeBlock* codeBlock =
+                  reinterpret_cast<JSC::CodeBlock*>(executable->codeBlockForCall())) {
+            JSC::BytecodeIndex bytecodeIndex =
+                ComputeAsyncGeneratorBytecodeIndex(codeBlock, nextGen);
+            extraFrames.append(JSC::StackFrame(vm, owner, fn, codeBlock,
+                                               bytecodeIndex,
+                                               /* isAsyncFrame */ true));
+          } else {
+            extraFrames.append(
+                JSC::StackFrame(vm, owner, fn, /* isAsyncFrame */ true));
+          }
+        }
+      }
+    }
+    JSC::JSPromise* awaited = GetAwaitedPromiseFromGenerator(nextGen);
+    if (!awaited) break;
+    JSC::JSCell* parent = GetDirectParentGeneratorFromPromise(awaited);
+    if (!parent) parent = GetForwardedParentGeneratorFromPromise(awaited);
+    nextGen = parent;
+  }
+
+  if (extraFrames.isEmpty()) return;
+  size_t insertPos = std::min(asyncInsertPos + existingAsyncFrames,
+                              stackTrace.size());
+  stackTrace.insertVector(insertPos, extraFrames);
+}
+
+static JSC::EncodedJSValue JSC_HOST_CALL_ATTRIBUTES
+CorkErrorCaptureStackTrace(JSC::JSGlobalObject* globalObject,
+                           JSC::CallFrame* callFrame) {
+  JSC::VM& vm = globalObject->vm();
+  auto scope = DECLARE_THROW_SCOPE(vm);
+  if (!callFrame->argument(0).isObject()) {
+    JSC::throwTypeError(
+        globalObject, scope,
+        "captureStackTrace expects the first argument to be an object"_s);
+    return {};
+  }
+  JSC::JSObject* object = callFrame->argument(0).getObject();
+  JSC::JSValue callerArg = callFrame->argument(1);
+  JSC::JSCell* caller = (callerArg && callerArg.isCallable()) ? callerArg.asCell() : nullptr;
+
+  WTF::Vector<JSC::StackFrame> stackTrace;
+  constexpr size_t framesToSkip = 1;
+  size_t limit = globalObject->stackTraceLimit().value_or(0);
+  vm.interpreter.getStackTrace(object, stackTrace, framesToSkip, limit, caller);
+  AppendForwardedAsyncStackFrames(vm, callFrame, object, stackTrace,
+                                  framesToSkip, limit, caller);
+
+  object->putDirect(
+      vm, vm.propertyNames->stack,
+      JSC::jsString(vm, JSC::Interpreter::stackTraceAsString(vm, stackTrace)),
+      static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+  if (auto* errorInstance = WTF::dynamicDowncast<JSC::ErrorInstance>(object)) {
+    errorInstance->setStackPropertyAlreadyMaterialized();
+  }
+  return JSC::JSValue::encode(JSC::jsUndefined());
+}
+
 constexpr size_t kNumErrorCtors = 9;
 std::mutex g_errorCtorHookMutex;
 JSC::TaggedNativeFunction g_origErrorCall[kNumErrorCtors];
@@ -605,6 +905,22 @@ CorkErrorCtorThunk(JSC::JSGlobalObject* globalObject,
         if (nt.isObject() && nt.asCell() != callFrame->jsCallee()) {
           subclassCaller = nt.asCell();
         }
+      }
+      {
+        JSC::VM& vm = globalObject->vm();
+        bool mutated = false;
+        {
+          WTF::Locker locker { errObj->cellLock() };
+          if (auto* trace = errObj->stackTrace()) {
+            size_t beforeSize = trace->size();
+            size_t limit = globalObject->stackTraceLimit().value_or(
+                JSC::Options::defaultErrorStackTraceLimit());
+            AppendForwardedAsyncStackFrames(vm, callFrame, errObj, *trace,
+                                            1, limit, subclassCaller);
+            mutated = (trace->size() != beforeSize);
+          }
+        }
+        if (mutated) vm.writeBarrier(errObj);
       }
       AttachFrameTypeNames(globalObject, callFrame, errObj, subclassCaller);
     }
@@ -800,6 +1116,7 @@ void FormatMaterializedStack(JSC::ErrorInstance* thisObject,
       if (isToplevel) {
         sb.append("    at "_s, locStr);
       } else if (!typeName.isEmpty() && fnName != typeName &&
+                 !fnName.startsWith("async "_s) &&
                  fnName.find('.') == WTF::notFound) {
         sb.append("    at "_s, typeName, '.', fnName, " ("_s, locStr, ')');
       } else {
@@ -1082,6 +1399,14 @@ void CorkGlobalObject::installErrorStackFormatting(JSC::VM& vm) {
   };
 
   installAndHook(m_errorStructure, HookErrorConstructor<0>);
+  if (JSC::JSObject* errCtor = m_errorStructure.constructor(this)) {
+    errCtor->putDirect(
+        vm, vm.propertyNames->captureStackTrace,
+        JSC::JSFunction::create(
+            vm, this, 2, "captureStackTrace"_s, CorkErrorCaptureStackTrace,
+            JSC::ImplementationVisibility::Public, JSC::NoIntrinsic),
+        static_cast<unsigned>(JSC::PropertyAttribute::DontEnum));
+  }
   installAndHook(m_evalErrorStructure, HookErrorConstructor<1>);
   installAndHook(m_rangeErrorStructure, HookErrorConstructor<2>);
   installAndHook(m_referenceErrorStructure, HookErrorConstructor<3>);
