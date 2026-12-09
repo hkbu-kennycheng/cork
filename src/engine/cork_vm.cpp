@@ -331,6 +331,12 @@ int CorkVM::Run() {
     bindings::DrainCares(impl_->global);
     bindings::DrainUdp(impl_->global);
     DrainMicrotasks();
+    if (this->vm().deferredWorkTimer->hasImminentlyScheduledWork() &&
+        !this->vm().hasPendingTerminationException() &&
+        bindings::RequestedExitCode() < 0) {
+      this->vm().deferredWorkTimer->doWork(this->vm());
+      DrainMicrotasks();
+    }
   };
   // fs completions are Node pending-phase callbacks: their uv request
   // finishes during iteration N's poll, and their JS callback fires in the

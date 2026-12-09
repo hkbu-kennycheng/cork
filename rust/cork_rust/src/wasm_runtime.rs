@@ -321,8 +321,8 @@ impl<'a> Reader<'a> {
             shift += 7;
             if (b & 0x80) == 0 {
                 if i == 4 {
-                    let sign = if (b & 0x08) != 0 { 0xF0 } else { 0x00 };
-                    if (b & 0xF0) != sign {
+                    let sign = if (b & 0x08) != 0 { 0x70 } else { 0x00 };
+                    if (b & 0x70) != sign {
                         return None;
                     }
                 }
@@ -339,15 +339,15 @@ impl<'a> Reader<'a> {
         let mut shift: u32 = 0;
         for i in 0..10 {
             let b = self.read_byte()?;
-            if i == 9 {
-                let sign = if (b & 0x01) != 0 { 0xFE } else { 0x00 };
-                if (b & 0xFE) != sign {
-                    return None;
-                }
-            }
             result |= u64::from(b & 0x7F) << shift;
             shift += 7;
             if (b & 0x80) == 0 {
+                if i == 9 {
+                    let sign = if (b & 0x01) != 0 { 0x7E } else { 0x00 };
+                    if (b & 0x7E) != sign {
+                        return None;
+                    }
+                }
                 if shift < 64 && (b & 0x40) != 0 {
                     result |= !0u64 << shift;
                 }
@@ -2083,5 +2083,27 @@ mod tests {
             .expect("call failed");
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].as_i32(), 42);
+    }
+
+    #[test]
+    fn leb128_signed_5byte_i32_and_10byte_i64() {
+        // i32::MIN (-2147483648) = 0x80 0x80 0x80 0x80 0x78
+        let mut r = Reader::new(&[0x80, 0x80, 0x80, 0x80, 0x78]);
+        assert_eq!(r.read_i32(), Some(i32::MIN));
+        // i32::MAX (2147483647) = 0xFF 0xFF 0xFF 0xFF 0x07
+        let mut r = Reader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0x07]);
+        assert_eq!(r.read_i32(), Some(i32::MAX));
+        // Invalid sign-extension bits on 5th byte (0x18 instead of 0x78)
+        let mut r = Reader::new(&[0x80, 0x80, 0x80, 0x80, 0x18]);
+        assert_eq!(r.read_i32(), None);
+        // i64::MIN = 9x 0x80 + 0x7F
+        let mut r = Reader::new(&[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x7F]);
+        assert_eq!(r.read_i64(), Some(i64::MIN));
+        // i64::MAX = 9x 0xFF + 0x00
+        let mut r = Reader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00]);
+        assert_eq!(r.read_i64(), Some(i64::MAX));
+        // Invalid sign-extension bits on 10th byte (0x01 instead of 0x7F)
+        let mut r = Reader::new(&[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01]);
+        assert_eq!(r.read_i64(), None);
     }
 }
