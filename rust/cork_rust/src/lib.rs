@@ -20,6 +20,7 @@ mod resolver;
 mod sqlite;
 mod timers;
 mod wasm_runtime;
+mod wasm_x32_bridge;
 mod wasm_validator;
 mod worker;
 
@@ -458,6 +459,7 @@ pub extern "C" fn cork_rust_wasm_instance_new(
         funcs,
         data_dropped,
         elem_dropped,
+        jit: None,
     })))
 }
 

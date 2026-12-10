@@ -285,6 +285,8 @@ pub struct WasmModule {
     pub num_imported_tables: u32,
     pub num_imported_memories: u32,
     pub num_imported_globals: u32,
+    pub raw_bytes: Vec<u8>,
+    pub x32_module: Option<wasm_x32_frontend::ModuleInfo>,
 }
 
 // ---------------------------------------------------------------------------
@@ -653,6 +655,8 @@ pub fn compile_module(bytes: &[u8]) -> Result<Arc<WasmModule>, String> {
         num_imported_tables: 0,
         num_imported_memories: 0,
         num_imported_globals: 0,
+        raw_bytes: bytes.to_vec(),
+        x32_module: wasm_x32_frontend::parse_module(bytes).ok(),
     };
 
     let mut r = Reader::new(&bytes[8..]);
@@ -1123,6 +1127,7 @@ pub struct WasmInstance {
     pub funcs: Vec<FuncEntry>,
     pub data_dropped: Vec<bool>,
     pub elem_dropped: Vec<bool>,
+    pub jit: Option<crate::wasm_x32_bridge::X32JitInstance>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1314,6 +1319,10 @@ pub fn call_function(
         }
         res_buf.truncate(resc);
         return Ok(res_buf);
+    }
+
+    if inst.module.x32_module.is_some() {
+        return crate::wasm_x32_bridge::call_jit(inst, ops, func_idx, args);
     }
 
     let mod_arc = Arc::clone(&inst.module);
@@ -2283,6 +2292,7 @@ mod tests {
             }],
             data_dropped: Vec::new(),
             elem_dropped: Vec::new(),
+            jit: None,
             module: m,
         };
 
@@ -2371,6 +2381,7 @@ mod tests {
             }],
             data_dropped: Vec::new(),
             elem_dropped: Vec::new(),
+            jit: None,
             module: m,
         };
         let out = call_function(&mut inst, &ops, 0, &[], 0).expect("SIMD call failed");

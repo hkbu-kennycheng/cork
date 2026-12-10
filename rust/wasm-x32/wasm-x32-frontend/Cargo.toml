@@ -1,0 +1,8 @@
+[package]
+name = "wasm-x32-frontend"
+version = "0.2.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+wasm-x32-simdutf = { path = "../wasm-x32-simdutf" }
