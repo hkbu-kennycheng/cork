@@ -902,7 +902,7 @@ EncodedJSValue ProvideProcess(JSC::JSGlobalObject* global, const std::string& na
   // test/common/index.js derives hasCrypto from process.versions.openssl.
   // Cork links the system OpenSSL 3 (see CMakeLists: -lcrypto).
   SetProperty(global, versions, "openssl", NewString(vm, OPENSSL_VERSION_STR));
-  SetProperty(global, versions, "cork", NewString(vm, "0.1.0"));
+  SetProperty(global, versions, "cork", NewString(vm, "0.2.0"));
   SetProperty(global, versions, "uv", NewString(vm, uv_version_string()));
   SetProperty(global, versions, "napi", NewString(vm, "8"));
   SetProperty(global, versions, "modules", NewString(vm, "127"));
