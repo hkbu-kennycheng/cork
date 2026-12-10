@@ -189,7 +189,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            qemu-system-x86 qemu-utils busybox-static cpio gzip xz-utils zstd e2fsprogs
+            qemu-system-x86 qemu-utils busybox-static cpio gzip xz-utils zstd e2fsprogs g++-multilib
 
       - name: Ensure Rust toolchain (linux-x32 target)
         shell: bash
